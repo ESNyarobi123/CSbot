@@ -38,12 +38,18 @@ export function listedChoice(text: string, memory: Memory) {
   const listed = memory.productOptions ?? [];
   const exact = listed.find(item => [item.name, item.sku].some(value => value?.toLowerCase() === normalized));
   if (exact) return exact;
-  const ordinal = /^(?:(?:namba|number|option|model|modeli|chaguo|ile|hiyo|the)\s+)?(?:(?:ya|la)\s+)?(\d{1,2}|kwanza|pili|tatu|nne|tano|sita|first|second|third|fourth|fifth|sixth)(?:\s+one)?$/.exec(normalized)?.[1];
-  if (!ordinal) return;
-  const index = Number(ordinal) || ['kwanza', 'pili', 'tatu', 'nne', 'tano', 'sita'].indexOf(ordinal) + 1
-    || ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'].indexOf(ordinal) + 1;
+  const index = listedPosition(text);
+  if (!index) return;
   const id = (memory.lastOptionIds ?? listed.map(item => item.id))[index - 1];
   return listed.find(item => item.id === id);
+}
+
+export function listedPosition(text: string) {
+  const normalized = text.trim().toLowerCase().replace(/[.?!]+$/, '').replace(/\s+/g, ' ');
+  const ordinal = /^(?:(?:bei ya|picha ya|naomba|nataka|nipe|price of|show me)\s+)?(?:namba|number|option|modeli?|chaguo|ile|hiyo|hicho|kile|cha|the)\s+(?:(?:ya|la|cha)\s+)?(\d{1,2}|kwanza|pili|tatu|nne|tano|sita|first|second|third|fourth|fifth|sixth)(?:\s+(?:one|je|ni bei gani|bei gani|mkuu))?$/.exec(normalized)?.[1];
+  if (!ordinal) return;
+  return Number(ordinal) || ['kwanza', 'pili', 'tatu', 'nne', 'tano', 'sita'].indexOf(ordinal) + 1
+    || ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'].indexOf(ordinal) + 1;
 }
 
 async function verifiedSheets(client: PoolClient, items: Item[]) {

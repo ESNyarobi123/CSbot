@@ -20,6 +20,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, supportCheckHelp, supportCheckPending, supportDetails, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
+import { listedChoice, listedPosition } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
 export { customerProfile, emailOf, messageLanguage, smallTalkOnly, supportQuestion } from './customer-text.js';
@@ -381,9 +382,9 @@ function optionOf(item: Priced) {
     price: item.price ? money(item.price) : undefined,
     coverage: coverageOf(item.description)?.high };
 }
-function optionLine(item: { name: string; price?: string; coverage?: number }) {
-  return `• ${item.name}${item.price ? ' — ' + item.price : ''}`
-    + (item.coverage ? ` · hadi mita ${item.coverage}` : '');
+function optionLines(items: { name: string; price?: string; coverage?: number }[], offset = 0) {
+  return items.map((item, index) => `${offset + index + 1}. ${item.name}${item.price ? ' — ' + item.price : ''}`
+    + (item.coverage ? ` · hadi mita ${item.coverage}` : '')).join('\n');
 }
 
 /**
@@ -1028,10 +1029,12 @@ async function answer(
   const asksHuman = fallback(newest, memory).intent === 'human';
   const asksDeviceCapability = memory.documentRequest?.order && coverageQuestion(newest) &&
     !quotationWords.test(newest) && !cableWords.test(newest);
+  const position = !onlyDetect && !photo && memory.productOptions?.length ? listedPosition(newest) : undefined;
+  const selectedOption = position ? listedChoice(newest, memory) : undefined;
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
   if (!onlyDetect && (quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
-      !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval && !asksDeviceCapability && !choosingDevice) {
+      !position && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval && !asksDeviceCapability && !choosingDevice) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     // Older chats could retain the bundle while treating the plan capacity as
     // a hardware count. Recover the immediately preceding plan request.
@@ -1091,7 +1094,8 @@ async function answer(
     }
   }
   const detected = fallback(newest, memory);
-  const decision = knownSymptom || detected.intent === 'human' || detected.intent === 'support'
+  const decision = selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
+    : knownSymptom || detected.intent === 'human' || detected.intent === 'support'
     ? detected : await decide(newest, memory, history, knowledge);
   if (decision.intent === 'document_preview') {
     const language = messageLanguage(newest) ?? memory.language ?? decision.language;
@@ -1102,7 +1106,7 @@ async function answer(
     }
     decision.intent = 'general';
   }
-  if (memory.product && quantityOf(newest) && !namesNewDevice(newest) && !supportQuestion(newest) &&
+  if (!position && memory.product && quantityOf(newest) && !namesNewDevice(newest) && !supportQuestion(newest) &&
       !installationWords.test(newest) && !cableWords.test(newest) &&
       /\b(?:nikihitaji|nikichukua|nikinunua|i need|i want|if i take|if i buy|naomba|nataka)\b/i.test(newest) &&
       !['ready_to_pay', 'payment_reported', 'human', 'support'].includes(decision.intent)) {
@@ -1123,6 +1127,11 @@ async function answer(
   const say = (sw: string, en: string) => decision.language === 'en' ? en : sw;
   const result = (body: string, changes: Partial<Omit<Outcome, 'body' | 'memory'>> = {}): Outcome =>
     ({ body, memory, ...changes });
+  if (position && !selectedOption) {
+    const total = memory.lastOptionIds?.length ?? memory.productOptions?.length;
+    return result(say(`Orodha ya mwisho ina machaguo ${total}. Niambie namba ya chaguo, kwa mfano “namba 1”, au jina la kifaa.`,
+      `The last list has ${total} options. Tell me the option number, for example “option 1”, or the device name.`));
+  }
   const commercialUnavailable = (error: unknown, sw: string, en: string) => {
     if (retryableSourceFailure(error)) return result(say(
       `${sw} Nimeratibu ukaguzi mwingine na nitakujibu hapa.`,
@@ -1168,7 +1177,7 @@ async function answer(
       memory.productOptions = [...(memory.productOptions ?? []), ...extra].slice(-60);
       memory.lastOptionIds = extra.map(item => item.id);
       return result(say('Hizi ndizo model zingine tulizonazo', 'These are the other models we stock') + '\n'
-        + extra.map(optionLine).join('\n')
+        + optionLines(extra)
         + say('\n\nNi ipi ungependa nikague kama inafaa kwa eneo lako?',
           '\n\nWhich one would you like me to check for your site?'));
     }
@@ -1245,7 +1254,7 @@ async function answer(
       memory.productOptions = options;
       memory.lastOptionIds = options.map(item => item.id);
       return result(parts + '\n\n' + say('Hii ni mifano ya bei za access point dukani', 'Here are some current access-point prices')
-        + '\n' + options.map(optionLine).join('\n') + '\n\n' + question);
+        + '\n' + optionLines(options) + '\n\n' + question);
     } catch (error) {
       return commercialUnavailable(error, 'Sijaweza kupata bei za vifaa kwa sasa.', 'I couldn’t check equipment prices right now.');
     }
@@ -1537,6 +1546,7 @@ async function answer(
           return option;
         });
         memory.productOptions = options;
+        memory.lastOptionIds = options.map(item => item.id);
         memory.optionQuery = 'access point';
         const best = outdoor[0].sheet?.coverage_m;
         const units = best ? Math.ceil(distance / best) : undefined;
@@ -1546,7 +1556,7 @@ async function answer(
           : '';
         return result(say(`Kwa mita ${distance}, hizi ni AP za nje zilizorekodiwa kwenye katalogi:`,
           `For ${distance} m, these are the outdoor APs recorded in the catalog:`)
-          + '\n' + options.map(optionLine).join('\n') + estimate
+          + '\n' + optionLines(options) + estimate
           + say('\n\nJe, ni majengo mawili yanayohitaji kiungo, au wateja watazunguka eneo lote? Na kuna umeme mahali pa kuweka AP?',
             '\n\nIs this a link between two buildings, or customers moving around the whole area? And is there power where the APs would go?'));
       }
@@ -1572,9 +1582,10 @@ async function answer(
       }).slice(0, 4).map(optionOf);
       if (options.length) {
         memory.productOptions = options;
+        memory.lastOptionIds = options.map(item => item.id);
         memory.optionQuery = 'access point';
         return result(say(`Kwa eneo lako na umbali wa mita ${distance}, modeli hizi kwenye katalogi zina mesh iliyothibitishwa:`, `For your site and ${distance} m spacing, these catalog models have documented mesh support:`)
-          + '\n' + options.map(optionLine).join('\n')
+          + '\n' + optionLines(options)
           + say('\n\nNi modeli gani ya router au AP uliyonayo tayari? Nitakagua ulinganifu kabla ya kuunganisha vifaa.', '\n\nWhich router or AP do you already have? I’ll check compatibility before pairing units.'));
       }
       return result(say(`Nimeandika umbali wa mita ${distance}. Sijapata modeli yenye mesh iliyothibitishwa kwa mazingira hayo kwenye katalogi. Unayo AP ya modeli gani tayari?`,
@@ -1769,7 +1780,7 @@ async function answer(
       const fees = await installationOnlyAside(newest, say);
       if (fees) return result(fees);
     }
-    if (decision.sendImage && memory.product && !modelQuery(newest) && !requestedBrand(newest)) decision.query = '';
+    if (decision.sendImage && !selectedOption && memory.product && !modelQuery(newest) && !requestedBrand(newest)) decision.query = '';
     if (!decision.query && !memory.product) {
       return result(deviceIdentificationPrompt(say));
     }
@@ -1779,7 +1790,7 @@ async function answer(
     }
     try {
       const customerBrand = requestedBrand(newest);
-      const choice = memory.productOptions?.find(item => [item.name, item.sku].some(value =>
+      const choice = selectedOption ?? memory.productOptions?.find(item => [item.name, item.sku].some(value =>
         value?.toLowerCase() === decision.query.toLowerCase()));
       // The model often keeps the shared model number and drops the brand, so
       // "Comfast AP 3000" was searched as "AP 3000" and answered with Cudy.
@@ -1817,7 +1828,7 @@ async function answer(
       // answered with the 1300 we do stock, so every digit the customer typed as
       // part of a model has to appear in the candidate's own name or SKU. A
       // distance ("mita 300") is not a model and never filters anything.
-      const digits = siteDistance(newest) ? [] : modelQuery(newest).match(/\d{2,4}/g) ?? [];
+      const digits = selectedOption || siteDistance(newest) ? [] : modelQuery(newest).match(/\d{2,4}/g) ?? [];
       const sharesModelNumber = (item: (typeof items)[number]) => {
         if (!digits.length) return true;
         const text = `${item.name} ${'sku' in item ? item.sku ?? '' : ''}`.toLowerCase();
@@ -1882,27 +1893,29 @@ async function answer(
         // Only warn about a model the customer can actually see. A device with no
         // recorded range is left out of the printed list, and naming it in the
         // warning reads like the bot is discussing something it never showed.
-        const shown = (meters
+        const shownOptions = meters
           ? [...fitting, ...short, ...(fitting.length ? [] : unknown.slice(0, 3))]
-          : listed).map(item => item.name);
+          : listed;
+        memory.lastOptionIds = shownOptions.map(item => item.id);
+        const shown = shownOptions.map(item => item.name);
         const shownOffFleet = offFleet.filter(item => shown.includes(item.name));
         if (meters) {
           const parts: string[] = [];
           parts.push(fitting.length
             ? say(`Kwa mita ${meters}, hizi zinafikia kulingana na vipimo zilizorekodiwa`,
               `For ${meters} m, these reach it based on recorded specifications`)
-              + '\n' + fitting.map(optionLine).join('\n')
+              + '\n' + optionLines(fitting)
             : say(`Kwa mita ${meters}, hakuna modeli iliyorekodiwa kufikia umbali huo peke yake.`,
               `For ${meters} m, no model here records that range on its own.`));
           if (short.length) {
             parts.push(say(`Hizi zinafikia chini ya mita ${meters} peke yake — kwa eneo hilo zitahitaji AP ya pili au kuwekwa karibu zaidi:`,
               `These stop short of ${meters} m on their own — for that area they need a second AP or a closer mounting point:`)
-              + '\n' + short.map(optionLine).join('\n'));
+              + '\n' + optionLines(short, fitting.length));
           }
           if (unknown.length && !fitting.length) {
             parts.push(say('Hizi hazina umbali uliorekodiwa kwenye maelezo ya bidhaa:',
               'These have no range recorded in the product description:')
-              + '\n' + unknown.slice(0, 3).map(optionLine).join('\n'));
+              + '\n' + optionLines(unknown.slice(0, 3), short.length));
           }
           if (shownOffFleet.length) {
             parts.push(say(`Kwa kuwa unatumia Omada, EAP ndizo zinazoingia kwenye controller yako moja; ${shownOffFleet.map(item => item.name).join(', ')} zinahitaji mfumo wao (Cudy Cloud / Reyee Cloud) na hazitasimamiwa na Omada.`,
@@ -1921,7 +1934,7 @@ async function answer(
             'Which model do you want? Or say "more models" and I will show you the rest.'));
           return result(parts.join('\n\n'));
         }
-        const choices = listed.map(optionLine).join('\n');
+        const choices = optionLines(listed);
         const fleetLine = shownOffFleet.length
           ? say(`\n\nKwa kuwa unatumia Omada, EAP ndizo zinazoingia kwenye controller yako; ${shownOffFleet.map(item => item.name).join(', ')} zinahitaji mfumo wao.`,
             `\n\nSince you run Omada, the EAP units join your controller; ${shownOffFleet.map(item => item.name).join(', ')} need their own system.`)
@@ -1941,7 +1954,7 @@ async function answer(
       const price = money(product.price);
       // "EAP 650 tatu" is three units. Without this the total was the unit price,
       // which underprices every multi-unit order.
-      const quantity = quantityOf(newest);
+      const quantity = selectedOption ? undefined : quantityOf(newest);
       const quantityLine = quantity ? [
         say(`Vitengo ${quantity} × ${price} = ${money({ amount: product.price.amount * quantity, currency: product.price.currency })}`,
           `${quantity} × ${price} = ${money({ amount: product.price.amount * quantity, currency: product.price.currency })}`),
@@ -1963,6 +1976,7 @@ async function answer(
       memory.installationQuote = { ...quoteContext, productId: product.id,
         quantity: quantity ?? quoteContext?.quantity, system: systemFrom(newest) || quoteContext?.system };
       delete memory.productOptions;
+      delete memory.lastOptionIds;
       memory.quoteFor = 'product';
       memory.lastQuote = `${product.name} — ${price}` + (quantity ? ` × ${quantity}` : '');
       if (cableWords.test(newest) && (cableMeters(newest) || cableWithDevice.test(newest)) &&

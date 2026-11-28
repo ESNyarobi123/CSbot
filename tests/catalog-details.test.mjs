@@ -140,6 +140,34 @@ test('a beginner asking how much equipment costs gets examples from POS and can 
   assert.doesNotMatch(more.body, /COMFLAST CF-WA 933/);
 });
 
+test('the number on the latest equipment list selects a product, then reads its current price', async () => {
+  const initial = await respond(client, conversation({}), 'Bei ya EAP 650 ni ngapi?', []);
+  const firstPage = await respond(client, conversation(initial.memory), 'Hamna device nyingine?', []);
+  const secondPage = await respond(client, conversation(firstPage.memory), 'Model nyingine?', []);
+  const latest = secondPage.memory.lastOptionIds[0];
+  assert.notEqual(latest, firstPage.memory.lastOptionIds[0]);
+  const item = products.find(product => product.id === latest);
+  assert.ok(item);
+  assert.ok(secondPage.body.includes('1. ' + item.name + ' — '));
+  const before = item.price.amount;
+  try {
+    item.price.amount = 234567;
+    const choice = await respond(client, conversation(secondPage.memory), 'Bei ya cha kwanza?', []);
+    assert.equal(choice.memory.product.id, latest);
+    assert.match(choice.body, /TZS 234,567/);
+    assert.match(choice.body, /Ipo stock/);
+    assert.equal(choice.memory.installationQuote.quantity, undefined);
+  } finally {
+    item.price.amount = before;
+  }
+  const wrong = await respond(client, conversation(secondPage.memory), 'namba 49', []);
+  assert.match(wrong.body, /Orodha ya mwisho/);
+  assert.equal(wrong.memory.product.id, 'ap6');
+  const quantity = await respond(client, conversation(firstPage.memory), 'Nataka tatu', []);
+  assert.equal(quantity.memory.product.id, 'ap6');
+  assert.match(quantity.body, /Vitengo 3/);
+});
+
 test('picking a model from the list answers with its specs, not the whole category', async () => {
   const first = await respond(client, conversation({}), 'Nahitaji access point', []);
   const picked = first.memory.productOptions.find(item => item.name === 'RG RAP 52 OD');
