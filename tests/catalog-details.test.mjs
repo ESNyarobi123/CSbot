@@ -110,6 +110,36 @@ test('asking for other models widens the list instead of asking for a name', asy
   assert.match(second.body, /TP LINK EAP 650 — TZS 450,000|CAMBIUM XV2-21X — TZS 390,000|COMFAST CF-E5 — TZS 85,000/);
 });
 
+test('an already quoted EAP 650 is excluded throughout the WhatsApp alternative-device sequence', async () => {
+  const quoted = await respond(client, conversation({}), 'Bei ya EAP 650 ni ngapi?', []);
+  assert.equal(quoted.memory.product.id, 'ap6');
+  const shown = new Set(['ap6']);
+  let memory = quoted.memory;
+  for (const text of ['Hanna device nyingine?', 'Hamna device nyingine?', 'Model nyingine?']) {
+    const next = await respond(client, conversation(memory), text, []);
+    assert.doesNotMatch(next.body, /EAP 650|AP INSTALLATION|CAT 6/);
+    for (const id of next.memory.lastOptionIds ?? []) {
+      if (next.body.includes('Hizi ndizo')) {
+        assert.ok(!shown.has(id), id);
+        shown.add(id);
+      }
+    }
+    memory = next.memory;
+  }
+  assert.ok(shown.size > 1);
+});
+
+test('a beginner asking how much equipment costs gets examples from POS and can request more', async () => {
+  const starting = await respond(client, conversation({}), 'Nataka nianze Biashara ya kuuza WiFi', []);
+  const price = await respond(client, conversation(starting.memory), 'Device bei gani', []);
+  assert.match(price.body, /mifano ya bei za access point dukani/);
+  assert.match(price.body, /COMFLAST CF-WA 933 — TZS 120,000/);
+  assert.equal(price.memory.product, undefined);
+  const more = await respond(client, conversation(price.memory), 'Hanna device nyingine?', []);
+  assert.match(more.body, /model zingine/);
+  assert.doesNotMatch(more.body, /COMFLAST CF-WA 933/);
+});
+
 test('picking a model from the list answers with its specs, not the whole category', async () => {
   const first = await respond(client, conversation({}), 'Nahitaji access point', []);
   const picked = first.memory.productOptions.find(item => item.name === 'RG RAP 52 OD');

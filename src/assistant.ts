@@ -1133,6 +1133,48 @@ async function answer(
       `${en} I’ve shared your request with the team so they can verify the details.`),
     { notify: true, alertTitle: 'Taarifa za mauzo zinahitaji ukaguzi' });
   };
+  const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
+  const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
+    (namesEquipment || /^(?:nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
+  if (!onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !serviceQuestion(newest) &&
+      !modelQuery(newest) && (otherDevices || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
+      (memory.product || memory.optionQuery || namesEquipment)) {
+    const currentName = memory.product?.name ?? '';
+    const category = deviceQuery(newest) || (/\b(?:EAP|(?:RG[ -]?)?RAP)[ -]?\d/i.test(currentName)
+      ? 'access point' : deviceQuery(currentName)) || memory.optionQuery;
+    if (!category) return result(say(
+      'Tunaweza kuangalia chaguo nyingine. Unatafuta kifaa cha kusambaza Wi-Fi au router ya kuunganisha intaneti?',
+      'We can look at other options. Do you need equipment to spread Wi-Fi or a router to connect it to the internet?'));
+    let search;
+    try {
+      search = await searchProducts(category, 60);
+    } catch (error) {
+      return commercialUnavailable(error, 'Sijaweza kukagua chaguo nyingine kwa sasa.', 'I couldn’t check other choices right now.');
+    }
+    const seen = new Set([memory.product?.id, ...(memory.productOptions ?? []).map(item => item.id)]);
+    const fresh = search.items
+      .filter(item => !seen.has(item.id) && soldAsDevice(item) && item.available !== false && item.available_to_sell !== 0).slice(0, 6);
+    // The widened list carries the same facts as the first one, so a model that
+    // was missing from page one still shows how far it reaches.
+    const sheets = await specsForMany(fresh, client).catch(() => new Map());
+    const extra = fresh.map(item => {
+      const option = optionOf(item);
+      const coverage = sheetFor(sheets, item)?.coverage_m;
+      if (coverage) option.coverage = coverage;
+      return option;
+    });
+    if (extra.length) {
+      memory.optionQuery = category;
+      memory.productOptions = [...(memory.productOptions ?? []), ...extra].slice(-60);
+      memory.lastOptionIds = extra.map(item => item.id);
+      return result(say('Hizi ndizo model zingine tulizonazo', 'These are the other models we stock') + '\n'
+        + extra.map(optionLine).join('\n')
+        + say('\n\nNi ipi ungependa nikague kama inafaa kwa eneo lako?',
+          '\n\nWhich one would you like me to check for your site?'));
+    }
+    return result(say('Hayo ndiyo machaguo niliyopata kwenye katalogi kwa sasa. Ni lipi kati ya tuliyoangalia ungependa nikague zaidi?',
+      'Those are the options I found in the catalog. Which one would you like me to check more closely?'));
+  }
   if (!onlyDetect && adEnquiry(newest) && !supportQuestion(newest) && !namesNewDevice(newest) &&
       !systemFrom(newest) && !purchaseWords.test(newest)) {
     return result(say('Karibu Connect Solution! Unatafuta mfumo wa kuuza Wi-Fi, ushauri wa vifaa, au msaada wa mfumo unaotumia tayari?',
@@ -1175,6 +1217,39 @@ async function answer(
   const monthly = !installationWords.test(newest) && /\b(?:mwez\w*|monthly|per month|a month|kwa mwezi)\b/i.test(newest) && /\b(?:mfumo|system|billing|nalipia|nalipa|ada|bei|subscription|fee|malipo)\b/i.test(newest);
   const signup = /\b(?:kujiunga|kusajili|register|sign up|signup)\b/i.test(newest);
   const hardwareSystem = /\b(?:micro(?:tick|tik)|mikrotik|routeros)\b/i.test(newest) ? 'lubfy' : /\b(?:omada|eap)\b/i.test(newest) ? 'wotefy' : undefined;
+  const startsBusiness = /\b(?:wi-?fi|hotspot|intaneti|internet|billing)\b/i.test(newest) &&
+    /\b(?:nianze|kuanza|nianzie|start(?:ing)?|getting started)\b/i.test(newest) &&
+    /\b(?:biashara|kuuza|sina vifaa|business|sell(?:ing)?|no equipment)\b/i.test(newest);
+  if (!onlyDetect && startsBusiness && !monthly && !priceWords.test(newest) && !supportQuestion(newest)) {
+    delete memory.support;
+    const town = /\b(?:huku|nipo|niko)\s+([\p{L}]{2,30})\s+mjini\b/iu.exec(newest)?.[1];
+    memory.survey = { waitingFor: 'site', town };
+    const where = town ? ` ${town[0].toUpperCase() + town.slice(1).toLowerCase()} mjini` : '';
+    return result(say(
+      `Kwa kuanza biashara ya Wi-Fi${where}, chagua eneo moja lenye watu wanaohitaji intaneti. Kwanza hakikisha unaweza kupata huduma ya intaneti inayoruhusu matumizi hayo. Kisha tunaangalia ukubwa wa eneo na idadi ya watu ili tuchague vifaa na mfumo wa kupokea malipo. Hapo tunaweza kukadiria gharama. Unafikiria kuanzia kwenye hostel, soko, makazi au eneo gani?`,
+      'Start with one location where people need internet. Check that you can get an internet service that allows this use. Then we can size the equipment, choose a billing system and estimate the cost. Are you considering a hostel, market, residential area or somewhere else?'));
+  }
+  if (!onlyDetect && memory.survey && !memory.product &&
+      /^(?:(?:bei|price) (?:ya |of )?)?(?:devices?|kifaa|vifaa|equipment)(?: (?:bei|price))?(?: (?:ni )?(?:gani|ngapi|how much))?[?!. ]*$/i.test(newest.trim())) {
+    const parts = say('Router huunganisha intaneti, na access point husambaza Wi-Fi kwa wateja.',
+      'A router connects the internet and an access point spreads Wi-Fi to customers.');
+    const question = say('Unafikiria kufunga Wi-Fi kwenye hostel, soko, makazi au eneo gani?',
+      'Are you planning to set up Wi-Fi at a hostel, market, residential area or somewhere else?');
+    if (!config.POS_BASE_URL && !config.CSOLUTION_POS_DB_URL) return result(parts + '\n\n' + question);
+    try {
+      const { items } = await searchProducts('access point', 60);
+      const options = items.filter(item => soldAsDevice(item) && item.available !== false && item.available_to_sell !== 0)
+        .slice(0, 3).map(optionOf);
+      if (!options.length) return result(parts + '\n\n' + question);
+      memory.optionQuery = 'access point';
+      memory.productOptions = options;
+      memory.lastOptionIds = options.map(item => item.id);
+      return result(parts + '\n\n' + say('Hii ni mifano ya bei za access point dukani', 'Here are some current access-point prices')
+        + '\n' + options.map(optionLine).join('\n') + '\n\n' + question);
+    } catch (error) {
+      return commercialUnavailable(error, 'Sijaweza kupata bei za vifaa kwa sasa.', 'I couldn’t check equipment prices right now.');
+    }
+  }
   const siteAdvice = /\b(?:surv(?:ey|aey|ei)|uwekezaji|kuwekeza|invest(?:ment)?)\b/i.test(newest)
     && /\b(?:wi-?fi|hotspot|billing|intaneti|internet)\b/i.test(newest);
   if (!onlyDetect && siteAdvice && !monthly && !supportQuestion(newest)
@@ -1693,32 +1768,6 @@ async function answer(
     if (!memory.product && !modelQuery(newest) && !imageWords.test(newest)) {
       const fees = await installationOnlyAside(newest, say);
       if (fees) return result(fees);
-    }
-    // "Hauna model zingine?" is a follow-up on the list the bot just sent. Asking
-    // for the product name again loses a customer who is ready to pick one.
-    if (!memory.product && memory.optionQuery && moreModelsWords.test(newest) && !modelQuery(newest)) {
-      const search = await searchProducts(memory.optionQuery, 20).catch(() => undefined);
-      const seen = new Set((memory.productOptions ?? []).map(item => item.id));
-      const fresh = (search?.items ?? [])
-        .filter(item => !seen.has(item.id) && soldAsDevice(item)).slice(0, 8);
-      // The widened list carries the same facts as the first one, so a model that
-      // was missing from page one still shows how far it reaches.
-      const sheets = await specsForMany(fresh, client).catch(() => new Map());
-      const extra = fresh.map(item => {
-        const option = optionOf(item);
-        const coverage = sheetFor(sheets, item)?.coverage_m;
-        if (coverage) option.coverage = coverage;
-        return option;
-      });
-      if (extra.length) {
-        memory.productOptions = [...(memory.productOptions ?? []), ...extra].slice(0, 20);
-        return result(say('Hizi ndizo model zingine tulizonazo', 'These are the other models we stock') + '\n'
-          + extra.map(optionLine).join('\n')
-          + say('\n\nNiambie model unayochagua nikakupa maelezo yake yote na bei.',
-            '\n\nTell me which model you want and I will send its full details and price.'));
-      }
-      return result(say(`Kwa sasa hizo ${memory.productOptions?.length ?? 0} ndizo zilizopo kwenye "${memory.optionQuery}". Nikuunganishe na timu kama unahitaji model maalum?`,
-        `Those ${memory.productOptions?.length ?? 0} are all we currently stock for "${memory.optionQuery}". Should I connect you with the team for a specific model?`));
     }
     if (decision.sendImage && memory.product && !modelQuery(newest) && !requestedBrand(newest)) decision.query = '';
     if (!decision.query && !memory.product) {

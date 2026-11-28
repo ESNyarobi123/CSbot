@@ -46,6 +46,23 @@ test('a model or product code is optional when asking for help choosing a device
   assert.match((await say('SKU ndio nini?', noModel.memory)).body, /namba ya kumbukumbu/);
 });
 
+test('the Wi-Fi business messages from WhatsApp start a beginner consultation', async () => {
+  const opening = await say('mimi nipo kigoma ila nipo kigoma mjini nawaza nianze biashara ya ya wifi billing system ila sijui nianzie wap sina vifaa ila sina elimu ya biashara hii unanishaulije');
+  assert.match(opening.body, /Kigoma mjini.*eneo moja/);
+  assert.match(opening.body, /hostel, soko, makazi/);
+  assert.doesNotMatch(opening.body, /Karibu\. Niambie unahitaji nini/);
+  const short = await say('Nataka nianze Biashara ya kuuza WiFi');
+  assert.equal(short.memory.survey.waitingFor, 'site');
+  assert.doesNotMatch(short.body, /Growth|subscription|packages zinazopatikana/i);
+  const equipment = await say('Device bei gani', short.memory);
+  assert.match(equipment.body, /Router.*access point/);
+  assert.match(equipment.body, /hostel, soko, makazi/);
+  assert.equal(equipment.memory.product, undefined);
+  const next = await say('Hostel', short.memory);
+  assert.equal(next.memory.survey.waitingFor, 'users');
+  assert.match(next.body, /watu wangapi/);
+});
+
 test('a vague complaint collects symptoms first and an account email can arrive after handoff', async () => {
   const first = await say('Nina shida ya mfumo wa WoteFy');
   assert.equal(first.memory.support?.problem, undefined);
