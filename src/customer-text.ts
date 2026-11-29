@@ -38,7 +38,7 @@ export const systemLabel = (system: string) => system === 'wotefy' ? 'WoteFy' : 
 const supportWords = /\b(shida|tatizo|matatizo|haifanyi kazi|haifanyi vizuri|haifunguki|haionekani|haiongei|haifikii|umesimama|imesimama|imekwama|imegoma|imefeli|imefail|imekataliwa na mtandao|siwezi kuingia|sijaweza kuingia|haikubali|inaleta error|naipata error|imebadilika ghafla|sina internet|hakuna internet|haipati internet|problem|issue|not working|doesn't work|does not work|can't log ?in|cannot log ?in|can't login|cannot login|failed|stuck|support|troubleshoot)\b/i;
 
 /** A first-line technical report, e.g. "Portal haifunguki kwenye simu". */
-const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:inachelewa|inachukua muda|haitokei)|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
+const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:inachelewa|inachukua muda|haitokei|inaonyesha hitilafu|shows an error)|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
 const trialFailure = /\b(?:free[ -]?trial|jaribio la bure)\b/i;
 const failure = /\b(?:haiwa[ -]?connect|hai[ -]?connect|inakuja (?:hivyo|kama)|haifanyi|haifunguki|haitokei|haikubali|haianzi|inagoma|error|failed|unavailable|not working)\b/i;
 

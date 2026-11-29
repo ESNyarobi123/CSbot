@@ -7,7 +7,7 @@ export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { photoInquiry, photoReply, printedModel, understoodReply } from './product-photo.js';
+import { errorFromScreenText, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -30,7 +30,7 @@ import { sheetFor, specsFor, specsForMany, specLines } from './specs.js';
 import { cableQuote, catalog, isModelReference, modelQuery, money, planKind, readPlans, readProduct, requestedBrand, retryableSourceFailure, searchProducts, systemName } from './pos.js';
 import type { Conversation, Stage } from './store.js';
 
-type IncomingPhoto = { base64: string; mimetype: string } | { count: number };
+type IncomingPhoto = { base64: string; mimetype: string; mediaId?: string } | { count: number };
 
 export type ChatLine = ReplyHistoryLine;
 
@@ -957,6 +957,19 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (photo && supportPhotoInquiry(newest, memory)) {
+      const read = 'count' in photo ? undefined
+        : errorFromScreenText(await readPhotoText(photo.base64)) ?? await understandImage(photo);
+      const mediaId = 'count' in photo ? undefined : photo.mediaId;
+      if (read?.kind === 'error' && read.confidence >= 0.75)
+        return understoodReply(read, { ...memory, language }, say, newest, mediaId);
+      return {
+        body: say('Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?',
+          'I received the image. Could you type the error you see or tell me which step gets stuck?'),
+        memory: { ...memory, language, support: { waitingFor: 'problem', ...memory.support,
+          system: systemFrom(newest) || memory.support?.system, evidenceMediaId: mediaId ?? memory.support?.evidenceMediaId } },
+      };
+    }
     if (!photo && /^(?:(?:acha|ngoja|je)\s+)?(?:nikutumie|nitakutumia|naweza (?:ku)?kutuma|naweza kutuma|can i send|i.ll send)\s+(?:(?:a|the)\s+)?(?:picha|screenshot|photo|picture)\b/i.test(newest.trim())) {
       const body = memory.support || (memory.handoffPending && memory.lastSupport)
         ? say('Ndiyo, tuma picha ya ujumbe unaoona. Tafadhali ficha nenosiri au OTP kwenye picha.',
@@ -1619,14 +1632,21 @@ async function answer(
         'You sent several photos. Which device should I check first? You can name the model or send one photo of it.');
       return outcome;
     }
-    const model = await readPhotoModel(photo);
+    const visible = await readPhotoText(photo.base64);
+    const error = errorFromScreenText(visible);
+    if (error) return understoodReply(error, memory, say, newest, photo.mediaId);
+    const model = visible ? labelModel(visible) : undefined;
     if (model) return photoReply({ model }, memory, say);
     // No legible device. A photo is not always hardware: a customer can send a
     // Wi-Fi package page, a receipt or an error screen. Classify it and answer
     // that, instead of the old "write the model on the label".
     const read = await understandImage(photo).catch(() => undefined);
-    if (read) return understoodReply(read, memory, say);
-    return photoReply({}, memory, say);
+    if (read?.kind === 'device' && read.confidence >= 0.8 && /[a-z]/i.test(read.model) && /\d/.test(read.model))
+      return photoReply({ model: read.model }, memory, say);
+    if (read && read.confidence >= 0.75) return understoodReply(read, memory, say, newest, photo.mediaId);
+    if (newest.trim() !== '[WhatsApp image]') return photoReply({}, memory, say);
+    return result(say('Nimepokea picha. Ungependa nikague ujumbe wa hitilafu, nitambue kifaa, au nikusaidie jambo lingine?',
+      'I received the photo. Would you like help with an error message, identifying a device, or something else?'));
   }
   // A question about what the quoted device can do ("ina uwezo wa kwenda umbali
   // gani") is answered from the catalog, never with a fitting fee. This runs

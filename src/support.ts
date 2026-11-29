@@ -35,7 +35,7 @@ export function supportIntake(text: string, support: Intake, say: Say): { suppor
   if (!contextOnly && (symptomOf(rest) || supportQuestion(rest) ||
     (['problem', 'device', 'email'].includes(next.waitingFor ?? '') && rest.split(/\s+/).length >= 2 &&
       !/^(?:sijui|sifahamu|sikumbuki|samahani|i don.t know|not sure)(?:\s+(?:modeli?|model|sku|jina|email))?$/i.test(rest)))) {
-    if (!next.problem || next.waitingFor === 'device' || next.waitingFor === 'email' || next.waitingFor === 'system') {
+    if (!next.problem || next.waitingFor === 'problem' || next.waitingFor === 'device' || next.waitingFor === 'email' || next.waitingFor === 'system') {
       next.problem = [next.problem, rest].filter((item, index, all) => item && all.indexOf(item) === index).join(' · ').slice(0, 500);
     }
   }

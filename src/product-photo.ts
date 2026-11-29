@@ -4,6 +4,8 @@ import { catalog, money, readProduct, searchProducts } from './pos.js';
 import type { Conversation } from './store.js';
 import type { Outcome } from './assistant.js';
 import type { UnderstoodImage } from './brain.js';
+import { systemFrom, systemLabel } from './customer-text.js';
+import { firstSupportStep } from './support.js';
 
 export interface ProductPhotoContext { model?: string }
 
@@ -48,8 +50,29 @@ export function photoInquiry(newest: string, stage: Conversation['stage']) {
   return refersToPhoto.test(caption);
 }
 
+export function supportPhotoInquiry(text: string, memory: Conversation['memory']) {
+  if (/\b(?:risiti|receipt|nimelipa|nimeshalipa|payment sent|bei|price|stock|nunua)\b/i.test(text)) return false;
+  if (memory.support?.waitingFor === 'check') return false;
+  return Boolean(memory.support) ||
+    /\b(?:haifunguki|inagoma|imegoma|imekwama|error|hitilafu|tatizo|shida|(?:can.t|cannot) log ?in|not working)\b/i.test(text);
+}
+
 export async function printedModel(base64: string) {
-  return readLabel(Buffer.from(base64, 'base64')).then(labelModel).catch(() => undefined);
+  return readPhotoText(base64).then(text => text ? labelModel(text) : undefined);
+}
+
+export function readPhotoText(base64: string) {
+  return readLabel(Buffer.from(base64, 'base64')).catch(() => undefined);
+}
+
+export function errorFromScreenText(text: string | undefined): UnderstoodImage | undefined {
+  if (!text) return;
+  const line = text.replace(/\s+/g, ' ');
+  const screenSystem = systemFrom(line) || undefined;
+  const screenProblem = /\b(?:portal|hotspot|wi-?fi login)\b.{0,50}\b(?:error|hitilafu|failed|haifunguki)\b/i.test(line) ? 'portal_error'
+    : /\b(?:invalid credentials|incorrect password|(?:login|sign.in|authentication) failed|siwezi kuingia|nenosiri si sahihi)\b/i.test(line) ? 'login_error'
+    : screenSystem && /\b(?:device|router|access point|kifaa)\b.{0,55}\boffline\b/i.test(line) ? 'device_offline' : undefined;
+  if (screenProblem) return { kind: 'error', screenSystem, screenProblem, summary: '', brand: '', model: '', confidence: 1 };
 }
 
 export async function photoReply(
@@ -89,7 +112,39 @@ export async function photoReply(
  */
 export function understoodReply(
   read: UnderstoodImage, memory: Conversation['memory'], say: (sw: string, en: string) => string,
+  caption = '', evidenceMediaId?: string,
 ): Outcome {
+  if (read.kind === 'error' && read.confidence >= 0.75) {
+    const support = { ...memory.support, evidenceMediaId: evidenceMediaId ?? memory.support?.evidenceMediaId };
+    const platform = systemFrom(caption) || read.screenSystem || support.system;
+    support.system = platform || undefined;
+    const observed = read.screenProblem === 'login_error' ? say('Siwezi kuingia kwenye akaunti', 'Account login failed')
+      : read.screenProblem === 'portal_error' ? say('Portal ya Wi-Fi inaonyesha hitilafu', 'The Wi-Fi portal shows an error')
+      : read.screenProblem === 'device_offline' ? say('Kifaa kinaonekana Offline', 'The device shows Offline') : undefined;
+    support.problem ??= observed;
+    if (support.problem && !support.system) {
+      support.waitingFor = 'system';
+      return { memory: { ...memory, support }, body: say(
+        'Nimeona ujumbe wa hitilafu kwenye picha. Ulikuwa unatumia WoteFy au LubFy?',
+        'I can see an error on the screenshot. Were you using WoteFy or LubFy?') };
+    }
+    const step = read.screenProblem === 'login_error' && support.system && support.problem === observed
+      ? say('Ukurasa unaonyesha kuwa kuingia kumekataliwa. Hakikisha umefungua akaunti uliyokusudia, kisha jaribu tena. Je, ujumbe huo bado unaonekana?',
+        'The screen shows that sign-in was rejected. Check that you’re using the intended account, then try again. Does the same message still appear?')
+      : firstSupportStep(support, say);
+    if (step) {
+      support.waitingFor = 'check';
+      support.checkInstruction = step;
+      const label = support.system ? ' ' + systemLabel(support.system) : '';
+      const lead = observed ? say(`Nimeona hitilafu kwenye picha ya${label || ' mfumo'}.`, `I can see the error in your${label} screenshot.`)
+        : say('Nimeona picha ya hitilafu.', 'I can see the screenshot.');
+      return { memory: { ...memory, support }, body: lead + '\n\n' + step };
+    }
+    support.waitingFor = 'problem';
+    return { memory: { ...memory, support }, body: say(
+      'Nimeona picha ya hitilafu. Ulikuwa unajaribu kufanya nini wakati ujumbe huo ulipotokea?',
+      'I can see the error on the screenshot. What were you trying to do when it appeared?') };
+  }
   // A picture introduces something new, so an old quote must not be bought by "ile".
   const { product, lastQuote, quoteFor, optionQuery, productOptions, awaitingService, ...context } = memory;
   const seen = read.summary ? ' ' + read.summary.replace(/[.\s]+$/, '') + '.' : '';
@@ -104,11 +159,6 @@ export function understoodReply(
     return { memory: context, stage: 'payment_reported', handoff: true, body: say(
       'Nimeiona risiti ya malipo. Timu yetu itaangalia malipo hayo na kukuthibitishia.',
       'I can see the payment receipt. Our team will check the payment and confirm it.') };
-  }
-  if (read.kind === 'error') {
-    return { memory: { ...context, support: { waitingFor: 'problem' } }, body: say(
-      'Nimeiona picha ya ujumbe wa hitilafu. Ni kwenye mfumo upi — WoteFy au LubFy — na ulikuwa unafanya nini ilipotokea?',
-      'I can see an error message. Which system is it on — WoteFy or LubFy — and what were you doing when it happened?') };
   }
   if (read.kind === 'document') {
     return { memory: context, body: say(

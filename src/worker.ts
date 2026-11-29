@@ -76,13 +76,13 @@ async function heardAudio(client: Parameters<typeof respond>[0], mediaId: string
 async function newestPhoto(client: Parameters<typeof respond>[0], ids: string[]) {
   if (!ids.length) return undefined;
   try {
-    const found = await client.query<{ bytes: Buffer; mimetype: string }>(
-      `SELECT m.bytes, m.mimetype FROM messages msg JOIN media m ON m.id=msg.media_id
+    const found = await client.query<{ id: string; bytes: Buffer; mimetype: string }>(
+      `SELECT m.id,m.bytes,m.mimetype FROM messages msg JOIN media m ON m.id=msg.media_id
        WHERE msg.id = ANY($1::bigint[]) AND m.mimetype IN ('image/jpeg','image/png','image/webp')
        ORDER BY msg.id DESC LIMIT 1`, [ids]);
     const image = found.rows[0];
     if (!image || !image.bytes?.length || image.bytes.length > 8 * 1024 * 1024) return undefined;
-    return { base64: image.bytes.toString('base64'), mimetype: image.mimetype };
+    return { base64: image.bytes.toString('base64'), mimetype: image.mimetype, mediaId: image.id };
   } catch {
     return undefined;
   }
@@ -412,11 +412,18 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       if (canReply && (outcome.notify || (!outcome.stage && outcome.handoff))) {
         const closedOrder = conversation.stage === 'completed' || conversation.stage === 'paid';
         const memory = closedOrder && !outcome.alertTitle ? withoutQuote(updated.memory) : updated.memory;
+        let attachment = memory.lastSupport && !memory.documentSummary && outcome.handoff
+          ? [...pending].reverse().find(message => message.kind === 'image' && message.media_id)?.media_id
+          : undefined;
+        const evidenceId = outcome.supportAlert === 'handoff' && memory.lastSupport?.evidenceMediaId;
+        if (!attachment && evidenceId) {
+          attachment = (await row<{ id: string }>(client, `SELECT id FROM media
+            WHERE id=$1 AND account_id=$2 AND conversation_id=$3 AND kind='image'`,
+          [evidenceId, conversation.account_id, conversationId]))?.id;
+        }
         await alertAdmins(client, { ...updated, memory },
           outcome.alertTitle ?? (outcome.handoff ? 'Mazungumzo yanahitaji mhudumu' : 'Tatizo jipya la mfumo'),
-          memory.lastSupport && !memory.documentSummary && outcome.handoff
-            ? [...pending].reverse().find(message => message.kind === 'image' && message.media_id)?.media_id
-              ?.replace(/^/, 'csbot-media:') : undefined, outcome.supportAlert);
+          attachment ? 'csbot-media:' + attachment : undefined, outcome.supportAlert);
       }
       if (canReply && !platformNotice(newest)) {
         // Keep the 360 record current with what this turn revealed, then queue

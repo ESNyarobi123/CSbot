@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { labelModel, photoReply, photoInquiry, understoodReply } = await import('../dist/product-photo.js');
+const { errorFromScreenText, labelModel, photoReply, photoInquiry, supportPhotoInquiry, understoodReply } = await import('../dist/product-photo.js');
 
 test('a photo can identify one printed model; two different models require clarification', () => {
   assert.equal(labelModel('Ruijie Reyee\nRG-RAP62-OD\nWi-Fi 6 AX3000'), 'RG-RAP62-OD');
@@ -57,7 +57,33 @@ test('an error screen starts a support intake, not a device lookup', () => {
   const out = understoodReply(
     { kind: 'error', summary: 'a red error dialog', brand: '', model: '', confidence: 0.9 },
     { language: 'sw' }, sw => sw);
-  assert.match(out.body, /WoteFy|LubFy/);
+  assert.match(out.body, /ulikuwa unajaribu kufanya nini/i);
   assert.doesNotMatch(out.body, /modeli|lebo/i);
   assert.equal(out.memory.support?.waitingFor, 'problem');
+});
+
+test('OCR recognises a login error without copying the screenshot account details', () => {
+  const read = errorFromScreenText('LubFy\nSign in\nasha@example.test\nInvalid credentials');
+  assert.equal(read.screenSystem, 'lubfy');
+  assert.equal(read.screenProblem, 'login_error');
+  assert.equal(read.summary, '');
+  const memory = { documentRequest: { kind: 'quote' }, product: { id: 'eap', name: 'EAP650' } };
+  const out = understoodReply(read, memory, sw => sw, 'Hapa inagoma', '41');
+  assert.match(out.body, /LubFy.*[\s\S]*kuingia kumekataliwa/);
+  assert.doesNotMatch(out.body, /asha@example|modeli|lebo|tuma email/i);
+  assert.equal(out.memory.support.waitingFor, 'check');
+  assert.equal(out.memory.support.evidenceMediaId, '41');
+  assert.equal(out.memory.documentRequest.kind, 'quote');
+  assert.equal(out.memory.product.id, 'eap');
+});
+
+test('unlabelled screen issues ask for the platform while preserving the observation', () => {
+  const read = errorFromScreenText('Portal error: failed to open');
+  const out = understoodReply(read, {}, sw => sw);
+  assert.match(out.body, /WoteFy au LubFy/);
+  assert.match(out.memory.support.problem, /Portal ya Wi-Fi/);
+  assert.equal(out.memory.support.waitingFor, 'system');
+  assert.equal(errorFromScreenText('TP-LINK EAP650 Wi-Fi 6'), undefined);
+  assert.equal(supportPhotoInquiry('Nimelipa, hii risiti', { support: { waitingFor: 'problem' } }), false);
+  assert.equal(supportPhotoInquiry('Hapa inagoma', {}), true);
 });
