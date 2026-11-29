@@ -10,6 +10,22 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('Wi-Fi billing definition answers informal questions and preserves the sales context', async () => {
+  const product = { id: 'eap', name: 'EAP 650' };
+  for (const text of ['hivi wifi billing system nini', 'Wi-Fi billing ni nini?', 'mfumo wa vocha ni nini?']) {
+    const first = await say(text, { product });
+    assert.match(first.body, /mfumo wa kuuza.*vocha.*WoteFy.*LubFy/);
+    assert.equal(first.memory.product.id, product.id);
+    assert.equal(first.stage, undefined);
+    const followUp = await say('Inafanyaje kazi?', first.memory);
+    assert.match(followUp.body, /ukurasa wa kuingia/);
+  }
+  const en = await say('What is a Wi-Fi billing system?', { language: 'en' });
+  assert.match(en.body, /lets you sell and manage Wi-Fi access/);
+  const repeated = await say('hivi wifi billing system nini\nhivi wifi billing system nini');
+  assert.match(repeated.body, /mfumo wa kuuza/);
+});
+
 test('a customer who asks to speak Kiswahili switches an English chat immediately', async () => {
   const turn = await say('Mm naongea kiswahili', { language: 'en' });
   assert.equal(turn.memory.language, 'sw');

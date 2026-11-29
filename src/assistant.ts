@@ -610,6 +610,13 @@ export function systemAdvice(
   return '';
 }
 
+function explainsWifiBilling(text: string) {
+  const subject = '(?:wi[ -]?fi billing(?: system)?|mfumo wa (?:wi[ -]?fi billing|vocha(?: za wi[ -]?fi)?|kuuza wi[ -]?fi)|hotspot billing(?: system)?)';
+  const question = text.toLowerCase().trim().replace(/[?!.]+$/, '')
+    .replace(/^(?:hivi|sasa)\s+/, '').replace(/\s+(?:hasa|mkuu|tafadhali)\s*$/, '');
+  return new RegExp(`^(?:${subject} (?:(?:ni )?nini|inafanyaje kazi|inafanya kazi vipi)|(?:nini maana ya|maana ya|what is(?: (?:a|the))?) ${subject}|how does(?: (?:a|the))? ${subject} work)$`).test(question);
+}
+
 function billingRecommendation(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string) {
   const billing = /\b(?:mfumo|mifumo|platform|system|billing|wotefy|lubfy)\b/i.test(text);
   const recommendation = /\b(?:unanishauri|unashauri|ushauri|pendekeza|unapendekeza|recommend|bora|best|better|ipi ni nzuri|which (?:system|platform)|upi (?:ni|unafaa))\b/i.test(text);
@@ -960,6 +967,19 @@ async function answer(
     if (!photo && languagePreference(newest)) {
       return { body: say('Ndiyo, tunaweza kuendelea kwa Kiswahili. Nikusaidie nini?',
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
+    }
+    const explainsProcess = explainsWifiBilling(conversation.memory.recentTopic ?? '') &&
+      /^(?:na\s+)?(?:inafanyaje kazi|inafanya kazi vipi|how does it work)[.!? ]*$/i.test(newest.trim());
+    const questions = newest.split('\n').map(part => part.trim()).filter(Boolean);
+    if (!photo && explainsProcess) {
+      return { body: say(
+        'Mteja anaunganisha simu kwenye Wi-Fi na kufungua ukurasa wa kuingia. Anaweza kuingiza vocha au kuchagua kifurushi na kulipia. Mfumo hufungua intaneti baada ya kuthibitisha vocha au malipo, halafu humaliza ufikiaji muda au data ya kifurushi ikiisha.',
+        'The customer connects to Wi-Fi and opens the sign-in page. They enter a voucher or choose and pay for a pass. The system verifies the voucher or payment, grants internet access, and ends access when the pass runs out of time or data.'), memory: { ...memory, language } };
+    }
+    if (!photo && questions.length && questions.every(explainsWifiBilling)) {
+      return { body: say(
+        'Wi-Fi billing ni mfumo wa kuuza na kusimamia matumizi ya Wi-Fi. Mteja akiunganisha simu kwenye Wi-Fi yako, anafungua ukurasa wa kuingia, anachagua kifurushi au anaingiza vocha. Mfumo unampa intaneti kulingana na muda au data aliyopata. Kwa mfano, vocha ya saa moja huisha baada ya muda wake. WoteFy na LubFy ni mifano ya mifumo hiyo.',
+        'A Wi-Fi billing system lets you sell and manage Wi-Fi access. A customer connects to your Wi-Fi, opens the sign-in page, and buys a pass or enters a voucher. The system grants access for the time or data included. For example, a one-hour voucher expires at the end of its term. WoteFy and LubFy are examples.'), memory: { ...memory, language } };
     }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     if (!photo && memory.product && /^(?:karibu\s+|kama\s+)?(?:mita|met(?:re|er)s?)\s*\d{1,4}[.!? ]*$/i.test(newest.trim()) &&
