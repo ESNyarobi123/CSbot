@@ -65,11 +65,21 @@ export function supportQuestion(text: string) {
  * chat to sell to a notification.
  */
 export function platformNotice(text: string) {
+  if (/^hi there!\s*(?:👋\s*)?thanks for reaching out to us\./i.test(text.trim()) &&
+      /this channel is used for sharing exciting offers and updates\./i.test(text) &&
+      /please reach us on\b/i.test(text) && /we look forward to assisting you![\s]*$/i.test(text.trim()) &&
+      (text.match(/https?:\/\/[^\s]+/gi)?.length ?? 0) >= 2) return true;
   if (!/lubfy\.online\/admin\/(?:reseller|resellers|withdrawal|agent|onboarding)/i.test(text)) return false;
   if (!/\b(?:new reseller|withdrawal request|agent request|self registration)\b/i.test(text)) return false;
   // A person who forwards the alert and then asks a question still gets an answer.
   if (/\?/.test(text) || supportQuestion(text)) return false;
   return true;
+}
+
+export function languagePreference(text: string): 'sw' | 'en' | undefined {
+  const value = text.trim();
+  if (/^(?:(?:mimi|mm)\s+)?(?:naongea|ninazungumza|unaweza (?:kuongea|kuzungumza)|tuongee|tuzungumze|nijibu kwa|tafadhali jibu kwa|can you (?:speak|reply in))\s+(?:kiswahili|swahili)[.!? ]*$/i.test(value)) return 'sw';
+  if (/^(?:i speak|can you (?:speak|reply in)|please (?:speak|reply in)|nijibu kwa|unaweza kuongea)\s+(?:english|kiingereza)[.!? ]*$/i.test(value)) return 'en';
 }
 
 /**
@@ -240,6 +250,8 @@ const enMarkers = /\b(the|please|how|what|which|where|when|price|cost|stock|avai
 
 /** The language the customer just wrote, when the message makes it obvious. */
 export function messageLanguage(text: string): 'sw' | 'en' | undefined {
+  const explicit = languagePreference(text);
+  if (explicit) return explicit;
   const sw = swMarkers.test(text);
   const en = enMarkers.test(text);
   if (sw && !en) return 'sw';

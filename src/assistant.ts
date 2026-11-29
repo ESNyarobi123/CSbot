@@ -15,7 +15,7 @@ import { changesCustomerSite, chatContext, compose, identifyDevice, loadCustomer
 import { learningSignal, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  accountQuestion, adEnquiry, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  accountQuestion, adEnquiry, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, supportCheckHelp, supportCheckPending, supportDetails, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
@@ -957,6 +957,21 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (!photo && languagePreference(newest)) {
+      return { body: say('Ndiyo, tunaweza kuendelea kwa Kiswahili. Nikusaidie nini?',
+        'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
+    }
+    const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
+    if (!photo && memory.product && /^(?:karibu\s+|kama\s+)?(?:mita|met(?:re|er)s?)\s*\d{1,4}[.!? ]*$/i.test(newest.trim()) &&
+      /(?:unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa|how far from the device do you need coverage)/i.test(previousReply)) {
+      const meters = siteDistance(newest);
+      if (meters) {
+        memory.requirements = { ...memory.requirements, coverageMeters: meters };
+        memory.planning = 'coverage';
+        return { body: say(`Kwa lengo la mita ${meters}, bado sina kipimo kilichothibitishwa kuwa ${memory.product.name} itafika umbali huo. Umbali huo ni kwenye eneo la wazi au kuna kuta au miti njiani?`,
+          `For ${meters} m, I don’t have a verified specification showing that ${memory.product.name} will reach that far. Is the path open, or are there walls or trees in the way?`), memory: { ...memory, language } };
+      }
+    }
     if (photo && supportPhotoInquiry(newest, memory)) {
       const read = 'count' in photo ? undefined
         : errorFromScreenText(await readPhotoText(photo.base64)) ?? await understandImage(photo);
@@ -1242,7 +1257,7 @@ async function answer(
   const monthly = !installationWords.test(newest) && /\b(?:mwez\w*|monthly|per month|a month|kwa mwezi)\b/i.test(newest) && /\b(?:mfumo|system|billing|nalipia|nalipa|ada|bei|subscription|fee|malipo)\b/i.test(newest);
   const signup = /\b(?:kujiunga|kusajili|register|sign up|signup)\b/i.test(newest);
   const hardwareSystem = /\b(?:micro(?:tick|tik)|mikrotik|routeros)\b/i.test(newest) ? 'lubfy' : /\b(?:omada|eap)\b/i.test(newest) ? 'wotefy' : undefined;
-  const startsBusiness = /\b(?:wi-?fi|hotspot|intaneti|internet|billing)\b/i.test(newest) &&
+  const startsBusiness = /\b(?:wi-?fi|hotspot|intaneti|internet|billing|vocha|vouchers?)\b/i.test(newest) &&
     /\b(?:nianze|kuanza|nianzie|start(?:ing)?|getting started)\b/i.test(newest) &&
     /\b(?:biashara|kuuza|sina vifaa|business|sell(?:ing)?|no equipment)\b/i.test(newest);
   if (!onlyDetect && startsBusiness && !monthly && !priceWords.test(newest) && !supportQuestion(newest)) {
@@ -1255,7 +1270,7 @@ async function answer(
       'Start with one location where people need internet. Check that you can get an internet service that allows this use. Then we can size the equipment, choose a billing system and estimate the cost. Are you considering a hostel, market, residential area or somewhere else?'));
   }
   if (!onlyDetect && memory.survey && !memory.product &&
-      /^(?:(?:bei|price) (?:ya |of )?)?(?:devices?|kifaa|vifaa|equipment)(?: (?:bei|price))?(?: (?:ni )?(?:gani|ngapi|how much))?[?!. ]*$/i.test(newest.trim())) {
+      /^(?:(?:bei|price) (?:ya |of )?|mna\s+)?(?:devices?|kifaa|vifaa|equipment)(?: (?:bei|price))?(?: (?:ni )?(?:gani|ngapi|zipi|vipi|how much))?[?!. ]*$/i.test(newest.trim())) {
     const parts = say('Router huunganisha intaneti, na access point husambaza Wi-Fi kwa wateja.',
       'A router connects the internet and an access point spreads Wi-Fi to customers.');
     const question = say('Unafikiria kufunga Wi-Fi kwenye hostel, soko, makazi au eneo gani?',

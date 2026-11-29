@@ -10,6 +10,38 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('a customer who asks to speak Kiswahili switches an English chat immediately', async () => {
+  const turn = await say('Mm naongea kiswahili', { language: 'en' });
+  assert.equal(turn.memory.language, 'sw');
+  assert.match(turn.body, /kuendelea kwa Kiswahili/);
+  assert.match((await say('Unaweza kuongea kiswahili', { language: 'en' })).body, /Kiswahili/);
+});
+
+test('a business autoresponder is silent, and a customer question appended to it stays eligible', async () => {
+  const auto = 'Hi there! 👋\nThanks for reaching out to us. This channel is used for sharing exciting offers and updates.\nIf you need support, please reach us on Facebook https://example.test/facebook or Instagram https://example.test/instagram\nWe look forward to assisting you!';
+  assert.equal((await say(auto)).body, '');
+  assert.ok((await say(auto + '\nNina shida kwenye LubFy')).body);
+});
+
+test('a distance answer follows the coverage question rather than quoting cable', async () => {
+  const product = { id: 'cf', name: 'COMFAST CF-WA 933' };
+  const memory = { product, installationQuote: { productId: 'cf', wantsCable: true } };
+  const history = [{ direction: 'outbound', body: 'Unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa?' }];
+  const reply = await say('Mita 300', memory, history);
+  assert.match(reply.body, /mita 300.*eneo la wazi/);
+  assert.doesNotMatch(reply.body, /CAT 6|TZS|waya/i);
+  assert.equal(reply.memory.requirements.coverageMeters, 300);
+  assert.equal(reply.memory.installationQuote.cableMeters, undefined);
+});
+
+test('a beginner who says mfumo wa vocha gets guidance and can ask which devices are available', async () => {
+  const first = await say('Nahitaji kuanza biashara ya Mfumo wa vocha');
+  assert.match(first.body, /eneo moja/);
+  const choices = await say('Mna device zipi?', first.memory);
+  assert.match(choices.body, /Router.*access point/);
+  assert.equal(choices.memory.product, undefined);
+});
+
 test('a greeting receives a welcome on a new or active chat', async () => {
   const first = await say('Kaka');
   assert.match(first.body, /nini|nini leo|kusaidia/i);

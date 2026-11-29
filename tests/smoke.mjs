@@ -343,3 +343,15 @@ assert.ok(!resolvedSelfHelp.outbound.some(item => item.origin === 'alert'));
 assert.ok((await api('/v1/knowledge/review-items')).some(item =>
   item.kind === 'resolved' && /alama ya umeme.*imefanya kazi mkuu/.test(item.sample)));
 console.log('Passed: the bot clarified its support check and recorded the customer-confirmed outcome for knowledge review.');
+
+const autoReply = 'Hi there! 👋\nThanks for reaching out to us. This channel is used for sharing exciting offers and updates.\nIf you need support, please reach us on Facebook https://example.test/facebook or Instagram https://example.test/instagram\nWe look forward to assisting you!';
+const autoPhone = '+255700100048';
+const autoChat = await onChannel(account, autoPhone, 'auto-only', autoReply);
+const autoPath = '/v1/conversations/' + autoChat.conversationId;
+await sleep(1800);
+assert.equal(outbound(await api(autoPath + '/messages')).length, 0);
+await onChannel(account, autoPhone, 'auto-mixed', autoReply);
+await onChannel(account, autoPhone, 'customer-mixed', 'Nahitaji kuanza biashara ya Mfumo wa vocha');
+const autoMessages = await waitFor(autoPath + '/messages', value => outbound(value).length === 1);
+assert.match(outbound(autoMessages)[0].body, /eneo moja/);
+console.log('Passed: an automated reply is ignored and a real message in the same batch is answered.');

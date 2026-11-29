@@ -164,12 +164,17 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       if (!conversation) return;
       const account = await row(client, 'SELECT enabled FROM accounts WHERE id=$1', [conversation.account_id]);
       if (!account?.enabled) return;
-      const pending = (await client.query<{ id: string; body: string; occurred_at: Date; auto_reply: boolean;
+      const batch = (await client.query<{ id: string; body: string; occurred_at: Date; auto_reply: boolean;
         media_id: string | null; kind: string }>(
         `SELECT id,body,occurred_at,auto_reply,media_id,kind
         FROM messages WHERE conversation_id=$1 AND processing='pending' ORDER BY id LIMIT 20`, [conversationId])).rows;
-      if (pending[0]?.id !== firstMessage) return;
-      const ids = pending.map(message => message.id);
+      if (batch[0]?.id !== firstMessage) return;
+      const ids = batch.map(message => message.id);
+      const pending = batch.filter(message => message.kind !== 'text' || !platformNotice(message.body));
+      if (!pending.length) {
+        await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
+        return;
+      }
       const optedOut = await customerOptedOut(client, conversation.account_id, conversation.customer_jid);
       const textConsent = latestConsent(pending);
       const awaitingAgent = conversation.mode === 'human' && conversation.memory.handoffPending === true;
@@ -196,7 +201,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const history = (await client.query<{ direction: 'inbound' | 'outbound'; body: string }>(`SELECT direction,body
         FROM messages WHERE conversation_id=$1 AND processing='done'
         AND occurred_at <= $2 ORDER BY occurred_at DESC,id DESC LIMIT 16`,
-      [conversationId, new Date(Math.max(...pending.map(message => message.occurred_at.getTime())))])).rows.reverse();
+      [conversationId, new Date(Math.max(...pending.map(message => message.occurred_at.getTime())))])).rows
+        .reverse().filter(line => line.direction !== 'inbound' || !platformNotice(line.body));
       const newest = pending.filter(message => message.kind !== 'missed_call')
         .map(message => message.body.slice(0, 1200)).join('\n').slice(-4500);
       // A photo is part of the question: "hii ni nini?" with a picture of the
