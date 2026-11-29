@@ -67,6 +67,9 @@ test('semantic answers handle unseen wording and unrelated topics using the supp
   let lastTurn;
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const payload = JSON.parse(options.body);
+    if (payload.messages[0].content.startsWith('Check a draft answer')) {
+      return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({supported:true})}}]});
+    }
     lastTurn = JSON.parse(payload.messages[1].content);
     return Response.json({ choices: [{finish_reason:'stop', message:{content:JSON.stringify({
       intent: 'general', language: 'sw', query: '', reply: active[2],
@@ -100,4 +103,27 @@ test('general replies cannot reuse fabricated evidence or introduce an unverifie
   reply='Mteja anataka vifaa vingapi?';
   evidence=[];
   assert.equal((await respond()).body,reply);
+});
+
+test('the second pass removes a plausible technical claim absent from the cited facts', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const article = { id:'ap-basics', system:'general', title:'Access points',
+    content:'Access point hutoa Wi-Fi kwa simu na kuunganisha mtandao kwa waya kwenda kwenye router au switch.' };
+  let reviewed = false;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const input = JSON.parse(options.body);
+    const verification = input.messages[0].content.startsWith('Check a draft answer');
+    reviewed ||= verification;
+    const model = verification
+      ? { supported:false,revised:'Access point husambaza Wi-Fi na huunganishwa kwa waya kwenye router au switch.' }
+      : { intent:'general',language:'sw',query:'',
+        reply:'Access point husambaza Wi-Fi, hivyo hupunguza idadi ya waya unaohitaji.',
+        evidence:[{id:article.id,quote:article.content}] };
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(model)}}]});
+  });
+  const outcome = await customerTurn({query:async()=>({rows:[article]})},
+    {id:'playground',stage:'inquiry',memory:{}},'Kwa nini niweke access point?',[]);
+  assert.ok(reviewed);
+  assert.match(outcome.body,/huunganishwa kwa waya/);
+  assert.doesNotMatch(outcome.body,/hupunguza/);
 });
