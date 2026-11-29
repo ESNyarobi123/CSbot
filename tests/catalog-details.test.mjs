@@ -8,7 +8,7 @@ const products = [
   { id: 'ap1', name: 'COMFLAST CF-WA 933', sku: 'CFWA933', type: 'Product', unit: 'pcs',
     brand: 'COMFLAST', category: 'ACCESS POINT', description: '<p>900Mbps outdoor AP, 2.4/5GHz</p>',
     price: { amount: 120000, currency: 'TZS' }, images: [] },
-  { id: 'ap2', name: 'RG RAP 52 OD', sku: 'RAP52OD', type: 'Product', unit: 'pcs',
+  { id: 'ap2', name: 'RG RAP 52 OD', sku: 'RAP52OD', type: 'Stocked', unit: 'pcs',
     brand: 'RUIJIE', category: 'ACCESS POINT', description: '<p>Outdoor AP with detachable antenna, IP65</p>',
     price: { amount: 210000, currency: 'TZS' }, images: [] },
   { id: 'ap3', name: 'TP LINK EAP 110', sku: 'EAP110', type: 'Product', unit: 'pcs',
@@ -166,6 +166,59 @@ test('the number on the latest equipment list selects a product, then reads its 
   const quantity = await respond(client, conversation(firstPage.memory), 'Nataka tatu', []);
   assert.equal(quantity.memory.product.id, 'ap6');
   assert.match(quantity.body, /Vitengo 3/);
+});
+
+test('a shopper can compare consecutive numbered options without asking for the list again', async () => {
+  const list = await respond(client, conversation({}), 'Nahitaji access point', []);
+  const first = await respond(client, conversation(list.memory), 'Bei ya cha kwanza?', []);
+  const second = await respond(client, conversation(first.memory), 'Bei ya cha pili?', []);
+  assert.equal(first.memory.product.id, list.memory.lastOptionIds[0]);
+  assert.equal(second.memory.product.id, list.memory.lastOptionIds[1]);
+});
+
+test('a numbered choice completes the device field in a pending invoice request', async () => {
+  const list = await respond(client, conversation({}), 'Nahitaji access point', []);
+  const draft = await respond(client, conversation(list.memory), 'Naomba invoice', []);
+  assert.equal(draft.memory.documentRequest.kind, 'invoice');
+  const browse = await respond(client, conversation(draft.memory), 'Bei ya cha pili?', []);
+  assert.match(browse.body, /RG RAP 52 OD — TZS 210,000/);
+  assert.equal(browse.memory.documentRequest.product, undefined);
+  const chosen = await respond(client, conversation(browse.memory), 'Nataka cha pili', []);
+  assert.equal(chosen.memory.documentRequest.product.id, 'ap2');
+  assert.match(chosen.body, /vitengo vingapi/);
+  const request = await respond(client, conversation(chosen.memory), 'Nataka tatu mkuu', []);
+  assert.equal(request.handoff, true);
+  assert.equal(request.alertTitle, 'Ombi la invoice ya mauzo');
+  assert.equal(request.memory.documentSummary, 'RG RAP 52 OD × 3');
+});
+
+test('switching a device on a proforma refreshes its preview while retaining the quantity and cable', async () => {
+  const list = await respond(client, conversation({}), 'Nahitaji access point', []);
+  const order = { currency: 'TZS', lines: [
+    { productId: 'ap1', name: 'COMFLAST CF-WA 933', quantity: 2, unitPrice: 120000, role: 'device' },
+    { productId: 'cat6', name: 'CAT 6 CABLE', quantity: 30, unitPrice: 1500, role: 'cable' },
+  ] };
+  const previous = {
+    ...list.memory, product: { id: 'ap1', name: 'COMFLAST CF-WA 933' }, quoteFor: 'product',
+    installationQuote: { productId: 'ap1', quantity: 2, cableMeters: 30, wantsCable: true, order },
+    documentRequest: { kind: 'quote', order },
+  };
+  const browse = await respond(client, conversation(previous), 'Bei ya cha pili?', []);
+  assert.equal(browse.memory.product.id, 'ap1');
+  assert.deepEqual(browse.memory.documentRequest.order, order);
+  const changed = await respond(client, conversation(browse.memory), 'Nataka cha pili', []);
+  assert.equal(changed.memory.documentRequest.kind, 'quote');
+  assert.equal(changed.memory.documentRequest.order.lines[0].productId, 'ap2');
+  assert.equal(changed.memory.documentRequest.order.lines[0].quantity, 2);
+  assert.equal(changed.memory.documentRequest.order.lines[1].quantity, 30);
+  assert.match(changed.body, /TZS 465,000/);
+  assert.equal(changed.document, undefined);
+  const lowStock = await respond(client, conversation({
+    ...previous, installationQuote: { ...previous.installationQuote, quantity: 7 },
+  }), 'Nataka cha pili', []);
+  assert.equal(lowStock.handoff, true);
+  assert.equal(lowStock.memory.documentSummary, 'RG RAP 52 OD × 7');
+  assert.equal(lowStock.memory.documentRequest, undefined);
 });
 
 test('picking a model from the list answers with its specs, not the whole category', async () => {

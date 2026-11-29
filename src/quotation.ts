@@ -17,7 +17,7 @@ const writtenCounts: Record<string, number> = {
 const countPattern = String.raw`(\d+|${Object.keys(writtenCounts).join('|')})`;
 const units = '(?:pcs?|pieces?|units?|vifaa|vipande)';
 const unitCount = new RegExp(String.raw`\b(?:${countPattern}\s*${units}|${units}\s*${countPattern})\b`, 'gi');
-const quantityOnly = new RegExp(String.raw`^(?:(?:idadi|jumla|quantity)\s+)?${countPattern}[.! ]*$`, 'i');
+const quantityOnly = new RegExp(String.raw`^(?:(?:idadi|jumla|quantity|nataka|nahitaji|naomba|i want|i need)\s+)?${countPattern}(?:\s+(?:mkuu|kaka|tafadhali|please))?[.! ]*$`, 'i');
 const modelIdentity = /\b(?:eap|er|rb|rap|wr|cf|ax|h[ae]p)[- ]?\d{1,5}[a-z0-9-]*\b/gi;
 const normalizeModel = (value: string) => value.replace(/[^a-z0-9]/gi, '').toLowerCase();
 const existingInvoice = /\b(?:INV[- ]?\d+|invoice yangu|ankara yangu|my invoice|resend.{0,20}invoice)\b/i;
@@ -137,10 +137,11 @@ async function proformaTurn(
   const mentioned = [...text.matchAll(modelIdentity)].map(item => normalizeModel(item[0]));
   if (mentioned.some(model => !normalizeModel(product.name).includes(model)) || /\bsku\b/i.test(text) ||
     (!confirmed && !knownRevision && !cableRequested && (combineItems.test(text) || [...text.matchAll(unitCount)].length))) return;
-  const kind = pending?.order ? pending.kind : 'invoice';
+  const kind = pending?.kind ?? 'invoice';
   const handoff = () => {
     delete memory.documentRequest;
-    memory.documentSummary = memory.lastDocument = pending?.order ? orderSummary(pending.order, say) : product.name;
+    memory.documentSummary = memory.lastDocument = pending?.order ? orderSummary(pending.order, say)
+      : product.name + (quote.quantity ? ` × ${quote.quantity}` : '');
     return { body: say('Nimepeleka oda kwa timu ya mauzo ithibitishe bei na ikutumie PDF hapa.',
       'I’ve shared your order with sales so they can confirm the prices and send your PDF here.'),
     handoff: true, alertTitle: 'Proforma inahitaji ukaguzi' };
@@ -224,6 +225,11 @@ async function proformaTurn(
 function quotationId(requestKey: string) {
   const id = createHash('sha256').update('csbot-quotation:' + requestKey).digest('hex');
   return `${id.slice(0, 8)}-${id.slice(8, 12)}-8${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20, 32)}`;
+}
+
+export function previewChangedProduct(memory: Conversation['memory'], say: Say) {
+  if (memory.documentRequest?.order) memory.documentRequest = { ...memory.documentRequest, order: undefined };
+  return proformaTurn('proforma', memory, undefined, say, undefined, 'preview', true);
 }
 
 export async function quotationTurn(

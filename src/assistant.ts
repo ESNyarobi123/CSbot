@@ -5,7 +5,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { confirmsProforma, orderSummary, quotationTurn, quotationWords, recoverProformaConfirmation, revisesIssuedProforma } from './quotation.js';
+import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { photoInquiry, photoReply, printedModel, understoodReply } from './product-photo.js';
 import type { PoolClient } from 'pg';
@@ -1031,10 +1031,18 @@ async function answer(
     !quotationWords.test(newest) && !cableWords.test(newest);
   const position = !onlyDetect && !photo && memory.productOptions?.length ? listedPosition(newest) : undefined;
   const selectedOption = position ? listedChoice(newest, memory) : undefined;
+  const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
+  const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
+    (namesEquipment || /^(?:nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
+  const browsingAlternatives = !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
+    !serviceQuestion(newest) && !modelQuery(newest) &&
+    (otherDevices || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
+    (memory.product || memory.optionQuery || namesEquipment);
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
   if (!onlyDetect && (quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
-      !position && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval && !asksDeviceCapability && !choosingDevice) {
+      !position && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
+      !asksDeviceCapability && !choosingDevice) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     // Older chats could retain the bundle while treating the plan capacity as
     // a hardware count. Recover the immediately preceding plan request.
@@ -1142,12 +1150,7 @@ async function answer(
       `${en} I’ve shared your request with the team so they can verify the details.`),
     { notify: true, alertTitle: 'Taarifa za mauzo zinahitaji ukaguzi' });
   };
-  const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
-  const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
-    (namesEquipment || /^(?:nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
-  if (!onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !serviceQuestion(newest) &&
-      !modelQuery(newest) && (otherDevices || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
-      (memory.product || memory.optionQuery || namesEquipment)) {
+  if (browsingAlternatives) {
     const currentName = memory.product?.name ?? '';
     const category = deviceQuery(newest) || (/\b(?:EAP|(?:RG[ -]?)?RAP)[ -]?\d/i.test(currentName)
       ? 'access point' : deviceQuery(currentName)) || memory.optionQuery;
@@ -1952,6 +1955,55 @@ async function answer(
       // load. Two retries with a short gap stop a transient spike from losing the price.
       const { product, stock } = await readProductRetry(picked);
       const price = money(product.price);
+      const draft = selectedOption ? memory.documentRequest : undefined;
+      const inStock = stock.available ?? stock.available_to_sell > 0;
+      const availability = inStock ? say('Ipo stock kwa sasa.', 'Currently in stock.')
+        : say('Imeisha stock kwa sasa.', 'Currently out of stock.');
+      const imageUrl = decision.sendImage ? (product.images.find(image => image.primary) ?? product.images[0])?.url : undefined;
+      if (draft && (priceWords.test(newest) || decision.sendImage)) {
+        return result(decision.sendImage ? imageUrl
+          ? say(`Hii ndiyo picha ya ${product.name}.`, `Here’s the photo of ${product.name}.`)
+          : say(`Picha ya ${product.name} haipatikani kwa sasa.`, `A photo of ${product.name} isn’t available at the moment.`)
+          : `${product.name} — ${price}\n${availability}`, { imageUrl });
+      }
+      if (draft && !inStock) {
+        return result(say(`${product.name} imeisha stock. Unaweza kuchagua kifaa kingine kwenye orodha.`,
+          `${product.name} is out of stock. You can choose another device from the list.`));
+      }
+      if (draft?.order && memory.installationQuote && memory.product?.id !== product.id) {
+        memory.product = { id: product.id, name: product.name };
+        memory.installationQuote = { ...memory.installationQuote, productId: product.id, order: undefined };
+        memory.lastQuote = `${product.name} — ${price}`;
+        memory.quoteFor = 'product';
+        delete memory.issuedProforma;
+        delete memory.supersededProforma;
+        const preview = await previewChangedProduct(memory, say);
+        if (preview) return { ...preview, memory };
+        delete memory.documentRequest;
+        return result(say('Nimebadilisha kifaa. Niambie niandae proforma ya oda hii ili nikague vipengele tena.',
+          'I’ve updated the device. Ask me to prepare the proforma so I can check the order again.'));
+      }
+      if (draft?.order && memory.product?.id !== product.id) {
+        delete memory.documentRequest;
+        delete memory.issuedProforma;
+        memory.documentSummary = say(`Badilisha kifaa kwenye oda kuwa ${product.name}. Oda ya awali:\n`,
+          `Replace the device on the order with ${product.name}. Previous order:\n`) + orderSummary(draft.order, say);
+        return result(say(`Nimepeleka ombi la kubadili kifaa kuwa ${product.name} kwa timu ili ikague oda nzima.`,
+          `I’ve asked the team to update the device to ${product.name} and check the whole order.`),
+        { handoff: true, alertTitle: 'Proforma inahitaji ukaguzi' });
+      }
+      if (draft?.order) return result([orderSummary(draft.order, say),
+        say('Oda ikiwa sawa, niambie nikutumie PDF hapa.', 'If the order looks right, tell me to send the PDF here.')].join('\n\n'));
+      if (draft && product.type === 'Stocked') {
+        const selected = { id: product.id, name: product.name };
+        memory.documentRequest = { ...draft, product: selected };
+        if (draft.quantity) {
+          const response = await quotationTurn(String(draft.quantity), memory, requestKey, say);
+          if (response) return { ...response, memory };
+        }
+        return result(say(`Nimeweka ${product.name} kwenye ombi lako. Unahitaji vitengo vingapi?`,
+          `I’ve selected ${product.name} for your request. How many units do you need?`));
+      }
       // "EAP 650 tatu" is three units. Without this the total was the unit price,
       // which underprices every multi-unit order.
       const quantity = selectedOption ? undefined : quantityOf(newest);
@@ -1975,8 +2027,10 @@ async function answer(
       const quoteContext = !memory.installationQuote?.productId || sameProduct ? memory.installationQuote : undefined;
       memory.installationQuote = { ...quoteContext, productId: product.id,
         quantity: quantity ?? quoteContext?.quantity, system: systemFrom(newest) || quoteContext?.system };
-      delete memory.productOptions;
-      delete memory.lastOptionIds;
+      if (!choice && !sameProduct) {
+        delete memory.productOptions;
+        delete memory.lastOptionIds;
+      }
       memory.quoteFor = 'product';
       memory.lastQuote = `${product.name} — ${price}` + (quantity ? ` × ${quantity}` : '');
       if (cableWords.test(newest) && (cableMeters(newest) || cableWithDevice.test(newest)) &&
@@ -1993,10 +2047,6 @@ async function answer(
       // Specs are what the customer actually asked for ("details zake"). Clean the
       // catalog HTML and give the text room instead of one clipped line.
       const specs = cleanSpecs(product.description).slice(0, 700);
-      const inStock = stock.available ?? stock.available_to_sell > 0;
-      const availability = inStock ? say('Ipo stock kwa sasa.', 'Currently in stock.')
-        : say('Imeisha stock kwa sasa.', 'Currently out of stock.');
-      const imageUrl = decision.sendImage ? (product.images.find(image => image.primary) ?? product.images[0])?.url : undefined;
       const wantsSpecs = coverageQuestion(newest)
         || /\b(niambie|nieleze|eleza|maelezo|sifa|specs?|details?|compare|linganisha|explain|describe|why|kwanini|ports?|poe|mesh|warranty|dhamana|inafaa|inatosha|inatumia|inaweza)\b/i.test(newest);
       const wantsSystem = Boolean(systemFrom(newest)) || /\b(?:mfumo|system|billing|compatib\w*|compatible|ulinganifu)\b/i.test(newest);
