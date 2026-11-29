@@ -127,3 +127,14 @@ test('the second pass removes a plausible technical claim absent from the cited 
   assert.match(outcome.body,/huunganishwa kwa waya/);
   assert.doesNotMatch(outcome.body,/hupunguza/);
 });
+
+test('an explanation question never opens the catalog just because the model chose product', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const api = t.mock.method(globalThis, 'fetch', async () => Response.json({choices:[{finish_reason:'stop',
+    message:{content:JSON.stringify({intent:'product',language:'sw',query:'access point'})}}]}));
+  const result = await customerTurn({query:async()=>({rows:[]})},
+    {id:'playground',stage:'inquiry',memory:{}},'Kwanini watu wanaweka access point wakati router tayari ina Wi-Fi?',[]);
+  assert.equal(api.mock.callCount(), 1);
+  assert.match(result.body,/Unaweza kufafanua/);
+  assert.equal(result.stage,undefined);
+});
