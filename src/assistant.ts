@@ -11,7 +11,7 @@ import { errorFromScreenText, labelModel, photoInquiry, photoReply, printedModel
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
-import { changesCustomerSite, chatContext, compose, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
+import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
 import { learningSignal, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
@@ -42,11 +42,25 @@ const decisionSchema = z.object({
   kind: z.enum([...planKind.options, '']).default(''),
   site: z.string().max(80).default(''),
   reply: z.string().max(900).default(''),
+  evidence: z.array(z.object({ id: z.string().max(100), quote: z.string().min(10).max(400) })).max(3).optional(),
   sendImage: z.boolean().default(false),
 });
 
 type Decision = z.infer<typeof decisionSchema>;
 type Knowledge = { id: string; system: string; title: string; content: string; source_url: string | null };
+
+function approvedGeneralReply(decision: Decision, knowledge: Knowledge[]) {
+  if (decision.intent !== 'general' || !decision.reply || !decision.evidence?.length) return;
+  if (/(?:https?:\/\/|www\.|\b(?:TZS|TSh|USD|KES|stock|out of stock|payment confirmed|malipo yamethibitishwa)\b)/i.test(decision.reply)) return;
+  const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').trim();
+  const evidence = decision.evidence.map(item => {
+    const article = knowledge.find(entry => entry.id === item.id);
+    const quote = normalize(item.quote);
+    return quote.length >= 10 && article && normalize(article.content.slice(0, 3000)).includes(quote) ? item.quote : undefined;
+  });
+  if (evidence.some(quote => !quote) || !grounded(decision.reply, evidence.join('\n')).ok) return;
+  return decision.reply.trim();
+}
 export interface Outcome {
   body: string;
   confirmedSupportCheck?: true;
@@ -193,12 +207,12 @@ export async function retrieveKnowledge(client: PoolClient, text: string, system
     .filter(word => word.length > 2).slice(0, 25);
   const tokens = words.join(' | ');
   const result = await client.query<Knowledge>(`SELECT id,system,title,content,source_url FROM knowledge
-    WHERE published AND (id='csolution' OR system=NULLIF($2,'') OR
+    WHERE published AND (id IN ('csolution','wifi-billing-overview') OR system=NULLIF($2,'') OR
       to_tsvector('simple',title||' '||tags||' '||content) @@ to_tsquery('simple',$1))
-    ORDER BY (id='csolution') DESC, COALESCE(system=NULLIF($2,''),false) DESC,
+    ORDER BY (id IN ('csolution','wifi-billing-overview')) DESC, COALESCE(system=NULLIF($2,''),false) DESC,
       ts_rank(to_tsvector('simple',title||' '||tags||' '||content),
       to_tsquery('simple',$1)) DESC, id LIMIT 6`, [tokens || 'csolution', system ?? '']);
-  if (result.rows.length > 1 || !words.length) return result.rows;
+  if (result.rows.some(entry => !['csolution', 'wifi-billing-overview'].includes(entry.id)) || !words.length) return result.rows;
   // A support report is full of words the price list never uses ("portal
   // haifunguki"). Full-text search then matches nothing, so the candidate words
   // are retried as plain substrings before the bot gives up on the knowledge.
@@ -206,14 +220,14 @@ export async function retrieveKnowledge(client: PoolClient, text: string, system
   if (!useful.length) return result.rows;
   const like = useful.map((_, index) => `lower(title||' '||tags||' '||content) LIKE $${index + 2}`);
   const fallback = await client.query<Knowledge>(`SELECT id,system,title,content,source_url FROM knowledge
-    WHERE published AND (id='csolution' OR system=NULLIF($1,'') OR ${like.join(' OR ')})
-    ORDER BY (id='csolution') DESC, COALESCE(system=NULLIF($1,''),false) DESC, id LIMIT 6`, [system ?? '', ...useful.map(word => `%${word}%`)]);
+    WHERE published AND (id IN ('csolution','wifi-billing-overview') OR system=NULLIF($1,'') OR ${like.join(' OR ')})
+    ORDER BY (id IN ('csolution','wifi-billing-overview')) DESC, COALESCE(system=NULLIF($1,''),false) DESC, id LIMIT 6`, [system ?? '', ...useful.map(word => `%${word}%`)]);
   return fallback.rows.length ? fallback.rows : result.rows;
 }
 
 async function decide(text: string, memory: Conversation['memory'], history: ChatLine[], knowledge: Knowledge[]) {
   if (!config.DEEPSEEK_API_KEY) return resolveDecision(text, memory);
-  const contents = JSON.stringify({ newest: text, memory: { system: memory.system, product: memory.product?.name,
+  const contents = JSON.stringify({ newest: [...new Set(text.split('\n').map(line => line.trim()))].join('\n'), memory: { system: memory.system, product: memory.product?.name,
     plan: memory.plan, planning: memory.planning, lastQuote: memory.lastQuote,
     options: memory.productOptions?.slice(-12).map(item => item.name), awaitingService: memory.awaitingService,
     supportStep: memory.support?.waitingFor, siteFacts: memory.facts, requirements: memory.requirements,
@@ -241,9 +255,12 @@ Use payment_reported for claims of actual completed payment and ready_to_pay for
 If memory.hasCompleteOrder is true and the customer clearly requests a printable or shareable document for this same order, use document_preview even if they never name the document type. Asking about price, changing items, or requesting delivery to someone else is not document_preview.
 Not everyone who writes here is buying. A greeting or small talk ("mambo", "vipi", "poa", "hi") is answered in the same friendly register with no pitch and no equipment question; only what they say next decides whether they are a customer.
 Never invent a city, office, opening hours, phone number, price or staff availability. The office is in Sinza Makaburini, Dar es Salaam, Tanzania. If approved knowledge does not state a detail, say the team will confirm it rather than guessing.
-Only write reply for general intent. Ground reply in approved knowledge. Ask one focused question if needed. Answer like a helpful person: short sentences, no bullet lists, no headings.
+Only write reply for general intent. A question about a concept, its purpose, how a business or system works, or the difference between concepts is general. Read for meaning in informal Swahili, misspellings, joined words and code-switching. Follow-up questions refer to the most relevant recent topic. Do not send a greeting or deflect a question you can answer.
+When approvedKnowledge supports an answer, reply directly in two to four short sentences. Include evidence as a list of {id, quote} pairs, with each id from approvedKnowledge and each quote copied verbatim from that entry. The excerpts must support all factual claims. Use conversation history to resolve meaning, never as a replacement for evidence. Do not quote the passages mechanically to the customer. If key details are missing, leave evidence empty and ask a single specific question that would resolve the ambiguity. No generic opening menu.
 Never give prices, stock levels, payment details, links absent from approved knowledge, or confirmation of payment. Only claim compatibility where approved knowledge explicitly confirms the exact model.`,
   });
+  if (value && !priceWords.test(text) && !purchaseWords.test(text) && !quotationWords.test(text) &&
+    !supportQuestion(text) && approvedGeneralReply(value, knowledge)) return value;
   return resolveDecision(text, memory, value);
 }
 
@@ -610,13 +627,6 @@ export function systemAdvice(
   return '';
 }
 
-function explainsWifiBilling(text: string) {
-  const subject = '(?:wi[ -]?fi billing(?: system)?|mfumo wa (?:wi[ -]?fi billing|vocha(?: za wi[ -]?fi)?|kuuza wi[ -]?fi)|hotspot billing(?: system)?)';
-  const question = text.toLowerCase().trim().replace(/[?!.]+$/, '')
-    .replace(/^(?:hivi|sasa)\s+/, '').replace(/\s+(?:hasa|mkuu|tafadhali)\s*$/, '');
-  return new RegExp(`^(?:${subject} (?:(?:ni )?nini|inafanyaje kazi|inafanya kazi vipi)|(?:nini maana ya|maana ya|what is(?: (?:a|the))?) ${subject}|how does(?: (?:a|the))? ${subject} work)$`).test(question);
-}
-
 function billingRecommendation(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string) {
   const billing = /\b(?:mfumo|mifumo|platform|system|billing|wotefy|lubfy)\b/i.test(text);
   const recommendation = /\b(?:unanishauri|unashauri|ushauri|pendekeza|unapendekeza|recommend|bora|best|better|ipi ni nzuri|which (?:system|platform)|upi (?:ni|unafaa))\b/i.test(text);
@@ -968,19 +978,6 @@ async function answer(
       return { body: say('Ndiyo, tunaweza kuendelea kwa Kiswahili. Nikusaidie nini?',
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
     }
-    const explainsProcess = explainsWifiBilling(conversation.memory.recentTopic ?? '') &&
-      /^(?:na\s+)?(?:inafanyaje kazi|inafanya kazi vipi|how does it work)[.!? ]*$/i.test(newest.trim());
-    const questions = newest.split('\n').map(part => part.trim()).filter(Boolean);
-    if (!photo && explainsProcess) {
-      return { body: say(
-        'Mteja anaunganisha simu kwenye Wi-Fi na kufungua ukurasa wa kuingia. Anaweza kuingiza vocha au kuchagua kifurushi na kulipia. Mfumo hufungua intaneti baada ya kuthibitisha vocha au malipo, halafu humaliza ufikiaji muda au data ya kifurushi ikiisha.',
-        'The customer connects to Wi-Fi and opens the sign-in page. They enter a voucher or choose and pay for a pass. The system verifies the voucher or payment, grants internet access, and ends access when the pass runs out of time or data.'), memory: { ...memory, language } };
-    }
-    if (!photo && questions.length && questions.every(explainsWifiBilling)) {
-      return { body: say(
-        'Wi-Fi billing ni mfumo wa kuuza na kusimamia matumizi ya Wi-Fi. Mteja akiunganisha simu kwenye Wi-Fi yako, anafungua ukurasa wa kuingia, anachagua kifurushi au anaingiza vocha. Mfumo unampa intaneti kulingana na muda au data aliyopata. Kwa mfano, vocha ya saa moja huisha baada ya muda wake. WoteFy na LubFy ni mifano ya mifumo hiyo.',
-        'A Wi-Fi billing system lets you sell and manage Wi-Fi access. A customer connects to your Wi-Fi, opens the sign-in page, and buys a pass or enters a voucher. The system grants access for the time or data included. For example, a one-hour voucher expires at the end of its term. WoteFy and LubFy are examples.'), memory: { ...memory, language } };
-    }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     if (!photo && memory.product && /^(?:karibu\s+|kama\s+)?(?:mita|met(?:re|er)s?)\s*\d{1,4}[.!? ]*$/i.test(newest.trim()) &&
       /(?:unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa|how far from the device do you need coverage)/i.test(previousReply)) {
@@ -1183,6 +1180,12 @@ async function answer(
   const say = (sw: string, en: string) => decision.language === 'en' ? en : sw;
   const result = (body: string, changes: Partial<Omit<Outcome, 'body' | 'memory'>> = {}): Outcome =>
     ({ body, memory, ...changes });
+  const supportedReply = !priceWords.test(newest) && !purchaseWords.test(newest) && !quotationWords.test(newest) &&
+    approvedGeneralReply(decision, knowledge);
+  if (supportedReply) {
+    memory.trace = decision.evidence?.map(item => `Answered using approved knowledge: ${item.id}`);
+    return result(supportedReply, { trace: memory.trace });
+  }
   if (position && !selectedOption) {
     const total = memory.lastOptionIds?.length ?? memory.productOptions?.length;
     return result(say(`Orodha ya mwisho ina machaguo ${total}. Niambie namba ya chaguo, kwa mfano “namba 1”, au jina la kifaa.`,
@@ -2155,6 +2158,9 @@ async function answer(
         'The catalog hasn’t returned the current details.');
     }
   }
+  if (decision.intent === 'general' && !decision.evidence?.length && /^[^.!?\d]{4,180}\?$/.test(decision.reply.trim())) {
+    return result(decision.reply.trim());
+  }
   const fact = relevantKnowledge(newest, knowledge);
   if (fact) {
     // An explanation ("nieleze mesh", "kwanini AP inahitaji router") is written
@@ -2181,17 +2187,12 @@ async function answer(
     }
     return result([fact.content, fact.source_url].filter(Boolean).join('\n'));
   }
-  // With no matching published entry, The model may ask for clarification. Factual
-  // answers above come from a catalog lookup or the approved knowledge entry.
-  if (decision.intent === 'general' && decision.reply && /^[^.!?\d]{4,180}\?$/.test(decision.reply.trim())) {
-    return result(decision.reply.trim());
-  }
   if (memory.facts?.equipment) {
     return result(say('Kwa vifaa ulivyotaja, unapanga hotspot ya ndani au ya nje?',
       'For the equipment you mentioned, are you planning an indoor or outdoor hotspot?'));
   }
-  return result(say('Karibu. Niambie unahitaji nini — mfumo, kifaa, au msaada wa tatizo lolote?',
-    'Welcome. Tell me what you need — a system, a device, or help with a problem?'));
+  return result(say('Nataka nijibu swali lako vizuri. Unaweza kufafanua sehemu unayotaka nieleze?',
+    'I want to answer your question accurately. Which part would you like me to explain?'));
 }
 
 async function uploadedPhoto(client: PoolClient, query: string) {

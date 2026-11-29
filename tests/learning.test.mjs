@@ -49,3 +49,55 @@ test('feedback is recognized with contact details removed and a new site starts 
   assert.deepEqual(withoutSiteFacts({ coverage_m: '1000', town: 'Kigoma', place: 'outdoor', last_model: 'EAP225' }),
     { last_model: 'EAP225' });
 });
+
+test('semantic answers handle unseen wording and unrelated topics using the supplied evidence', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const wifi = { id: 'wifi-billing-overview', system: 'general', title: 'Biashara ya Wi-Fi',
+    content: 'Wi-Fi billing ni mfumo wa kuuza na kudhibiti ufikiaji. Mteja anatumia vocha au ananunua kifurushi.' };
+  const poe = { id: 'poe', system: 'general', title: 'Power over Ethernet',
+    content: 'PoE hupitisha umeme na data kwenye waya mmoja wa Ethernet.' };
+  const client = { query: async () => ({ rows: [wifi, poe] }) };
+  const examples = [
+    ['hivi wifi billing system nini', wifi, 'Ni mfumo wa kuuza Wi-Fi. Mteja anaweza kutumia vocha.'],
+    ['hivi kwani biashara ya wifi inamaana gani', wifi, 'Unauza ufikiaji wa Wi-Fi kwa wateja kwa kutumia vocha au vifurushi.'],
+    ['yule mwenye duka intaneti anaigawaje kwa vocha', wifi, 'Anaweka mfumo wa kuingiza vocha ili kudhibiti wanaotumia Wi-Fi.'],
+    ['hiyo waya kama inapitisha data umeme unapita kivipi', poe, 'Kwa PoE, waya mmoja wa Ethernet unaweza kubeba umeme na data.'],
+  ];
+  let active;
+  let lastTurn;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const payload = JSON.parse(options.body);
+    lastTurn = JSON.parse(payload.messages[1].content);
+    return Response.json({ choices: [{finish_reason:'stop', message:{content:JSON.stringify({
+      intent: 'general', language: 'sw', query: '', reply: active[2],
+      evidence: [{ id: active[1].id, quote: active[1].content }],
+    })}}] });
+  });
+  for (const example of examples) {
+    active = example;
+    const product = { id: 'old', name: 'Existing quote' };
+    const outcome = await customerTurn(client, { id:'playground', stage:'inquiry', memory:{ product } }, example[0], []);
+    assert.equal(lastTurn.newest,example[0]);
+    assert.ok(lastTurn.approvedKnowledge.some(item=>item.id===example[1].id));
+    assert.equal(outcome.body, example[2]);
+    assert.equal(outcome.memory.product.id, product.id);
+    assert.equal(outcome.stage, undefined);
+  }
+});
+
+test('general replies cannot reuse fabricated evidence or introduce an unverified number', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const knowledge = { id:'mesh', system:'general', title:'Mesh', content:'Mesh huunganisha vifaa vinavyoshirikiana.' };
+  const client = { query: async () => ({ rows: [knowledge] }) };
+  let evidence = [{ id:'mesh', quote:'Hadi vifaa vingi mno kwa umbali mkubwa.' }];
+  let reply = 'Mashine hiyo inaweza kutumia vifaa 99.';
+  t.mock.method(globalThis,'fetch',async ()=>Response.json({choices:[{finish_reason:'stop',
+    message:{content:JSON.stringify({intent:'general',language:'sw',query:'',reply,evidence})}}]}));
+  const respond = () => customerTurn(client,{id:'playground',stage:'inquiry',memory:{}},'Zile zinafanya kazi kwa namna gani',[]);
+  assert.doesNotMatch((await respond()).body,/99/);
+  evidence=[{id:'mesh',quote:knowledge.content}];
+  assert.doesNotMatch((await respond()).body,/99/);
+  reply='Mteja anataka vifaa vingapi?';
+  evidence=[];
+  assert.equal((await respond()).body,reply);
+});
