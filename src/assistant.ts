@@ -929,6 +929,13 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const language = messageLanguage(newest) ?? conversation.memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
     const greeting = openingGreeting(newest);
+    const quote = conversation.memory;
+    if (!onlyDetect && quote.lastQuote && !quote.awaitingService && !quote.installationQuote?.awaiting &&
+        !quote.documentRequest && !quote.support && !quote.survey && !quote.setup && !quote.dashboardQuestion &&
+        /^(?:ok(?:ay)?|sawa|poa|got it)(?:\s+(?:mkuu|kaka|dada|boss))?[.! ]*$/i.test(newest.trim())) {
+      return { body: say('Sawa. Ukiwa tayari kuendelea na oda, niambie.', 'Got it. Let me know when you’re ready to continue with the order.'),
+        memory: { ...quote, language, replyStatus: 'answered' } };
+    }
     const acknowledgement = smallTalkOnly(newest) &&
       (/^(?:asante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
         !conversation.memory.awaitingService && !conversation.memory.support && !conversation.memory.survey &&
@@ -1292,13 +1299,21 @@ async function answer(
     (memory.product || memory.optionQuery || namesEquipment);
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
+  const bundle = memory.installationQuote;
+  const suppliedModel = modelQuery(newest);
+  const installationFollowup = !onlyDetect && !photo && memory.product &&
+    (!bundle?.productId || bundle.productId === memory.product.id) &&
+    (!suppliedModel || suppliedModel === modelQuery(memory.product.name) || (bundle?.awaiting === 'plan' && asksPlanCapacity(newest))) &&
+    !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval && !quotationWords.test(newest) &&
+    !(memory.documentRequest?.order && confirmsProforma(newest)) &&
+    (followsInstallationQuote(newest, bundle) ||
+      (memory.awaitingService && !namesNewDevice(newest) && isAffirmation(newest)));
   if (!onlyDetect && (quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
       !position && !brandFilter && !devicePrice && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
-      !asksDeviceCapability && !choosingDevice) {
+      !asksDeviceCapability && !choosingDevice && !installationFollowup) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     // Older chats could retain the bundle while treating the plan capacity as
     // a hardware count. Recover the immediately preceding plan request.
-    const bundle = memory.installationQuote;
     const prior = bundle?.awaiting === 'plan' ? [...history].reverse().find(line =>
       line.direction === 'inbound' && !quotationWords.test(line.body))?.body : undefined;
     const priorSystem = prior && systemFrom(prior);
@@ -1316,8 +1331,7 @@ async function answer(
     }
     if (!memory.documentRequest?.resumeAfterPlan && !memory.documentRequest?.order) delete memory.documentRequest;
   }
-  if (!onlyDetect && !supportQuestion(newest) && !namesNewDevice(newest) && memory.product &&
-    memory.installationQuote?.awaiting === 'plan' && followsInstallationQuote(newest, memory.installationQuote)) {
+  if (installationFollowup && !devicePrice && !browsingAlternatives && !position && !brandFilter) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
     const body = await serviceQuote(newest, memory, say, history, true);
@@ -1325,7 +1339,10 @@ async function answer(
       const outcome = await quotationTurn('proforma', memory, requestKey, say);
       if (outcome) return { ...outcome, memory: { ...memory, language } };
     }
-    if (body) return { body: body.trim(), memory: { ...memory, language }, stage: 'quoted' };
+    if (body) {
+      delete memory.awaitingService;
+      return { body: body.trim(), memory: { ...memory, language }, stage: 'quoted' };
+    }
   }
   if (!onlyDetect && memory.documentRequest?.resumeAfterPlan) delete memory.documentRequest;
   if (!onlyDetect) {
@@ -2038,7 +2055,7 @@ async function answer(
         'The current device and cable prices aren’t available right now.');
     }
   }
-  const bundleFollowup = followsInstallationQuote(newest, memory.installationQuote);
+  const bundleFollowup = installationFollowup || (!memory.product && followsInstallationQuote(newest, memory.installationQuote));
   const asksFitting = installationWords.test(newest) || bundleFollowup || (memory.awaitingService === true && isAffirmation(newest));
   const serviceTurn = !standalonePrice && !monthly && !coverageFollowup && !onlyDetect && !asksForExplanation(newest)
     && (bundleFollowup || (!namesNewDevice(newest) && (asksFitting || (!packageWords.test(newest) && serviceQuestion(newest)))));

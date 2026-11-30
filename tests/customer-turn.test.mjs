@@ -127,6 +127,20 @@ test('a short English platform introduction carries its language into troublesho
   assert.match(report.body, /On LubFy.*voucher package duration/);
 });
 
+test('a connection that repeatedly cuts out gets a targeted check after platform selection', async () => {
+  const first = await say('Vifaa vyangu vya lntanet wakati mwingne lnakata arafu lnaludi mtandaoni tatizo nini');
+  assert.equal(first.memory.support.waitingFor, 'system');
+  const check = await say('Wotefy', first.memory);
+  assert.equal(check.memory.support.waitingFor, 'check');
+  assert.match(check.body, /Kwa WoteFy.*simu bado imeunganishwa.*vifaa vyote vinakatika/);
+  assert.doesNotMatch(check.body, /PENDING|kuadopt|API/i);
+  const report = await say('Vyote vinakatika pamoja, taa ya umeme inawaka', check.memory);
+  assert.equal(report.handoff, true);
+  assert.match(report.memory.lastSupport.checkResult, /Vyote vinakatika pamoja/);
+  const english = await say('The Wi-Fi drops and comes back. I use LubFy.', { language: 'en' });
+  assert.match(english.body, /On LubFy.*one device drop or do they all drop together/);
+});
+
 test('operator requests for analytics bypass an old support intake and clarify bandwidth units', async () => {
   const memory = { systemInUse: 'wotefy', support: { waitingFor: 'system', problem: 'Portal haifunguki' } };
   const results = await say('Can you analyse and temm me which of my sites are doing well', memory);

@@ -55,6 +55,9 @@ export function symptomOf(text: string) {
   if (trialFailure.test(line) && failure.test(line)) return 'trial';
   if (/\b(?:vouchers?|vocha)\b/i.test(line) &&
       /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:dai|omba).{0,18}tena|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
+  if (/\b(?:wi-?fi|[il]nt(?:ernet|aneti|anet)|mtandao|vifaa|routers?|access points?|devices?)\b/i.test(line) &&
+      /\b(?:(?:[il]na|vina|i)kat(?:a|ika)|inakosekana|drops?|disconnect\w*|goes offline)\b/i.test(line) &&
+      /\b(?:(?:[il]na|vina|i)rudi|returns?|comes back|reconnect\w*|intermittent(?:ly)?|sometimes|mara kwa mara|wakati mwing\w*|keeps?)\b/i.test(line)) return 'intermittent_connection';
   if (portalFailure.test(line)) return 'redirect';
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
       /\b(?:device|router|kifaa|gateway|eap|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';

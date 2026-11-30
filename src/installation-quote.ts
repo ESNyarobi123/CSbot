@@ -57,8 +57,10 @@ export function cableMeters(text: string) {
 }
 
 export function quoteSupply(text: string) {
-  if (/^(?:kwenu|kwako|from you|nitachukua kwenu)[.! ]*$/i.test(text.trim())) return 'shop';
-  if (/^(?:tayari ninavyo|tayari ninacho|nayo tayari|ninavyo|i already have it)[.! ]*$/i.test(text.trim())) return 'customer';
+  const short = text.trim().replace(/[.!]+$/, '').trim()
+    .replace(/\s+(?:mkuu|kaka|dada|boss|tafadhali|please)[.! ]*$/i, '');
+  if (/^(?:kwenu|kwako|from you|nitachukua kwenu)$/i.test(short)) return 'shop';
+  if (/^(?:tayari ninavyo|tayari ninacho|nayo tayari|ninavyo|ninacho|i already have (?:it|them)|my own)$/i.test(short)) return 'customer';
   if (/\b(?:nina|nimesha(?:nunua|pata)|nilishanunua|tayari nina|nayo tayari)\b.{0,30}\b(?:kifaa|vifaa|router|access point|ap|eap|mikrotik)\b|\b(?:kifaa changu|kifaa chetu|vifaa vyangu|vifaa vyetu|chenyewe ninacho|already (?:have|own)|own equipment)\b/i.test(text) &&
       !/\b(?:niki|nita|tuta|na)?nunua\b.{0,24}\b(?:kwenu|kwako|from you)\b/i.test(text)) return 'customer';
   if (/\b(?:niki|nita|tuta|na|ku)?nunua\b.{0,24}\b(?:kwenu|kwako|from you)\b|\b(?:(?:kifaa|vifaa) kutoka kwenu|vifaa vyenu|kifaa chenu|buy(?:ing)?(?: the .{0,24})? from you|purchase from you|nikichukua (?:vifaa )?kwenu|kifaa ni cha dukani|kwenu tu)\b/i.test(text)) return 'shop';
@@ -87,7 +89,8 @@ export function updateInstallationQuote(context: InstallationQuoteContext, text:
 
 export function followsInstallationQuote(text: string, context?: InstallationQuoteContext) {
   if (!context?.awaiting) return false;
-  if (context.awaiting === 'cable') return Boolean(cableMeters(text)) && !/\b(?:coverage|range|umbali wa wifi)\b/i.test(text);
+  if (context.awaiting === 'cable') return Boolean(cableMeters(text)) &&
+    !/\b(?:coverage|range|umbali wa wi-?fi|wifi ifike|fikia|inafika|reach)\b/i.test(text);
   if (context.awaiting === 'supply') return text.trim().split(/\s+/).length <= 9 && Boolean(quoteSupply(text));
   if (context.awaiting === 'system') {
     return Boolean(systemFrom(text)) && text.trim().split(/\s+/).length <= 7

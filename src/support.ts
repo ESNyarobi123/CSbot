@@ -174,6 +174,9 @@ export function supportCheckHelp(support: Intake, say: Say) {
     case 'offline': return say(
       'Kwanza angalia kama taa za kifaa zinawaka. Kama umefungua dashboard tayari, angalia hali inayoonekana kwenye orodha ya vifaa. Inaonyesha Offline au hali nyingine?',
       'First, check whether the device lights are on. If you have the dashboard open, check the status shown in the device list. Does it say Offline or something else?');
+    case 'intermittent_connection': return say(
+      'Tatizo likitokea tena, linganisha kifaa au simu moja na nyingine kwenye Wi-Fi hiyo, kisha angalia taa ya power ya router. Niambie kama vyote vinakatika pamoja na kama taa hiyo inabaki ikiwaka.',
+      'When it happens again, compare two devices on the same Wi-Fi and look at the power light on the router. Tell me whether both disconnect together and whether the light stays on.');
     case 'access_payment': return say(
       'Rudi kwenye ukurasa uleule wa Wi‑Fi uliotumia kulipia, halafu angalia kama unaonyesha hali ya malipo. Je, unaona ujumbe gani hapo?',
       'Go back to the Wi-Fi page where you made the payment and look for its status. What message does it show?');
@@ -226,6 +229,9 @@ export function firstSupportStep(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
   if (!support.system) return;
+  if (symptom === 'intermittent_connection') return say(
+    `Kwa ${systemLabel(support.system)}, tuanze kwa kutambua sehemu inayokatika. Ikijirudia, angalia kama simu bado imeunganishwa na Wi-Fi na kama taa za router au access point zimebaki zikionyesha umeme. Tatizo linatokea kwenye kifaa kimoja au vifaa vyote vinakatika kwa wakati mmoja?`,
+    `On ${systemLabel(support.system)}, let’s narrow down where the connection drops. When it happens again, check whether the phone is still connected to Wi-Fi and whether the router or access point power lights stay on. Does one device drop or do they all drop together?`);
   if (symptom === 'voucher_session') return say(
     `Kwa ${systemLabel(support.system)}, angalia muda uliowekwa kwenye kifurushi cha vocha, kisha linganisha na muda ambao mteja aliendelea kutumia Wi-Fi. Tatizo linatokea kwa vocha moja au kwa vocha nyingine za kifurushi hicho pia?`,
     `On ${systemLabel(support.system)}, compare the voucher package duration with how long the customer stayed connected. Does it happen with one voucher or also with others from that package?`);

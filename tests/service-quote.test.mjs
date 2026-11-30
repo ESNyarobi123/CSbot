@@ -134,6 +134,47 @@ test('a plain yes answers the installation offer the bot just made', async () =>
   assert.equal(outcome.memory.awaitingService, undefined);
 });
 
+test('answers to a fitting question complete the quote before the model or a stale support intake can reinterpret them', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://api.deepseek.com/chat/completions') throw new Error('A pending quote answer needs no classification');
+    return originalFetch(url, options);
+  });
+  config.DEEPSEEK_API_KEY = 'test-only';
+  t.after(() => { config.DEEPSEEK_API_KEY = undefined; });
+  const product = { id: 'eap650', name: 'TP LINK EAP 650' };
+  const pending = { language: 'sw', product, quoteFor: 'product', lastQuote: 'TP LINK EAP 650 — TZS 450,000',
+    support: { waitingFor: 'system', problem: 'Portal was unavailable' },
+    installationQuote: { productId: product.id, fitting: true, awaiting: 'supply' } };
+  for (const answer of ['Kwenu', 'Kwenu mkuu', 'From you please']) {
+    const turn = await customerTurn(client, { id: 'playground', stage: 'quoted', memory: pending }, answer, []);
+    assert.match(turn.body, /TZS 570,000/);
+    assert.equal(turn.memory.installationQuote.supply, 'shop');
+    assert.equal(turn.memory.installationQuote.awaiting, undefined);
+    assert.equal(turn.stage, 'quoted');
+  }
+  const own = await customerTurn(client, { id: 'playground', stage: 'quoted', memory: pending }, 'Tayari ninavyo', []);
+  assert.match(own.body, /Jumla.*TZS 80,000/);
+  assert.doesNotMatch(own.body, /TZS 450,000/);
+  const addedCable = await customerTurn(client, { id: 'playground', stage: 'quoted', memory: {
+    ...pending, installationQuote: { productId: product.id, supply: 'shop', fitting: true, wantsCable: true, awaiting: 'cable' },
+  } }, 'Mita 30', []);
+  assert.match(addedCable.body, /mita 30 × TZS 2,500 = TZS 75,000/);
+  assert.match(addedCable.body, /Jumla.*TZS 645,000/);
+  assert.equal(fetchMock.mock.calls.some(call => call.arguments[0] === 'https://api.deepseek.com/chat/completions'), false);
+});
+
+test('an acknowledgement after the completed quote keeps that order in scope', async () => {
+  const order = { currency: 'TZS', lines: [{ name: 'TP LINK EAP 650', quantity: 1, unitPrice: 450000 }] };
+  const memory = { language: 'sw', quoteFor: 'product', lastQuote: 'TP LINK EAP 650 — TZS 450,000',
+    installationQuote: { productId: 'eap650', supply: 'shop', total: 570000, order } };
+  const reply = await customerTurn(client, { id: 'playground', stage: 'quoted', memory }, 'Ok', []);
+  assert.match(reply.body, /kuendelea na oda/);
+  assert.equal(reply.stage, undefined);
+  assert.equal(reply.document, undefined);
+  assert.deepEqual(reply.memory.installationQuote.order, order);
+});
+
 test('installation rows are never suggested as alternative models', async () => {
   const nearby = await nearbyModels('installation waya meter jumla');
   assert.deepEqual(nearby, []);
