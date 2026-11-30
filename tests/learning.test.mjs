@@ -217,3 +217,36 @@ test('a model supplied for personal-device help is read literally in text and ph
   assert.equal(captioned.memory.deviceIdentification.purpose,'help');
   assert.match(captioned.body,/AC1200 kwa kawaida ni daraja la Wi-Fi/);
 });
+
+test('support guidance selects a short verified step in the customer language', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const article = { id:'portal-check',system:'wotefy',title:'Portal troubleshooting',
+    content:'Jaribu kufungua portal ya wageni kwenye browser na uone kama ukurasa wa kuingia unatokea. Sehemu ya msimamizi ina usanidi wa ziada.',
+    source_url:null };
+  const instruction = 'Open the guest portal in your browser. Does the sign-in page appear?';
+  let accepted = true;
+  let checks = 0;
+  t.mock.method(globalThis,'fetch',async (_url, options) => {
+    const request = JSON.parse(options.body);
+    const verify = request.messages[0].content.startsWith('Check a draft answer');
+    if (verify) {
+      checks++;
+      assert.match(request.messages[0].content,/require English.*read-only/);
+    }
+    const value = verify
+      ? { supported:accepted, revised:'Jaribu kubadili usanidi wa portal.' }
+      : { reply:instruction, evidence:[{id:article.id,quote:article.content.split('. ')[0]+'.'}] };
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]});
+  });
+  const client = { query:async()=>({rows:[article]}) };
+  const say = () => customerTurn(client,{ id:'playground',stage:'inquiry',memory:{} },'The portal is not working on WoteFy',[]);
+  const checked = await say();
+  assert.equal(checked.body,instruction);
+  assert.equal(checked.memory.support.checkInstruction,instruction);
+  assert.equal(checked.supportAlert,'guidance');
+  accepted = false;
+  const fallback = await say();
+  assert.match(fallback.body,/What message appears on the screen/);
+  assert.doesNotMatch(fallback.body,/Jaribu|msimamizi/);
+  assert.equal(checks,2);
+});

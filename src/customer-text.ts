@@ -49,6 +49,7 @@ const failure = /\b(?:haiwa[ -]?connect|hai[ -]?connect|inakuja (?:hivyo|kama)|h
 
 export function symptomOf(text: string) {
   const line = text.replace(/\n/g, ' ');
+  if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:my\s+|a\s+)?(?:device|router|access point|AP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';
   if (/\b(?:nimelipa|wamelipa|amelipa|malipo|paid|payment)\b/i.test(line) &&
       /\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&
       /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haijaunganishwa|haipati|bado|pending|still|not activated|did not connect)\b/i.test(line)) return 'access_payment';
@@ -66,8 +67,7 @@ export function symptomOf(text: string) {
 }
 
 export function supportQuestion(text: string) {
-  return supportWords.test(text) || Boolean(symptomOf(text)) ||
-    /\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:my\s+|a\s+)?(?:device|router|access point|AP|kifaa|vifaa)\b/i.test(text);
+  return supportWords.test(text) || Boolean(symptomOf(text));
 }
 
 /**

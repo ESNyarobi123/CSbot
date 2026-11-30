@@ -17,7 +17,7 @@ export function supportIntake(text: string, support: Intake, say: Say): { suppor
   const detectedSystem = systemFrom(text);
   if (detectedSystem) next.system = detectedSystem;
   const rest = text.replace(emailPattern, ' ')
-    .replace(/\b(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b/gi, ' ')
+    .replace(/\b(?:(?:kwenye|katika|on|in)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b/gi, ' ')
     .replace(/[\s.,!?;:]+/g, ' ').trim();
   const repeatsEmail = sameAccountEmail.test(text.trim());
   if (repeatsEmail) next.sameEmail = true;
@@ -165,6 +165,9 @@ export function supportCheckPending(text: string) {
 
 export function supportCheckHelp(support: Intake, say: Say) {
   switch (symptomOf(support.problem ?? '')) {
+    case 'device_enrollment': return say(
+      'Fungua site unayojaribu kutumia kisha angalia orodha ya vifaa. Kifaa kinaonekana hapo, au ujumbe unatokea unapobonyeza kuongeza?',
+      'Open the site you are trying to use and check its device list. Is the device already listed, or does a message appear when you try to add it?');
     case 'power': return say(
       'Angalia taa yenye maandishi “Power” au alama ya umeme kwenye kifaa. Tatizo likitokea, niambie kama taa hiyo inazima au inabaki ikiwaka.',
       'Look for the light marked “Power” or the power symbol on the device. When the issue occurs, tell me whether that light goes out or stays on.');
@@ -229,6 +232,9 @@ export function firstSupportStep(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
   if (!support.system) return;
+  if (symptom === 'device_enrollment') return say(
+    `Kwenye ${systemLabel(support.system)}, hakikisha umechagua site unayotaka kuongeza kifaa. Kifaa kinaonekana kwenye orodha ya site hiyo, au unapata ujumbe unapojaribu kukiongeza?`,
+    `In ${systemLabel(support.system)}, check that you selected the site where you want to add the device. Is it already listed there, or do you get an error when you try to add it?`);
   if (symptom === 'intermittent_connection') return say(
     `Kwa ${systemLabel(support.system)}, tuanze kwa kutambua sehemu inayokatika. Ikijirudia, angalia kama simu bado imeunganishwa na Wi-Fi na kama taa za router au access point zimebaki zikionyesha umeme. Tatizo linatokea kwenye kifaa kimoja au vifaa vyote vinakatika kwa wakati mmoja?`,
     `On ${systemLabel(support.system)}, let’s narrow down where the connection drops. When it happens again, check whether the phone is still connected to Wi-Fi and whether the router or access point power lights stay on. Does one device drop or do they all drop together?`);

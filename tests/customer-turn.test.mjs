@@ -229,11 +229,36 @@ test('adding a device starts setup in the customer language, while a failed add 
   assert.match(next.body,/Omada Controller/);
   assert.equal(next.memory.setup.family,'omada');
   const failed = await say("I can't add a device on WoteFy", {});
+  assert.match(failed.body,/In WoteFy.*selected the site.*already listed/);
+  assert.doesNotMatch(failed.body,/PENDING|Kupitia|kuadopt/);
+  assert.equal(failed.memory.support.problem,"I can't add a device");
   assert.equal(failed.memory.support?.system ?? failed.memory.lastSupport?.system,'wotefy');
   assert.equal(failed.memory.setup,undefined);
   const thanks = await say('Ahsante sana', {language:'en',support:{waitingFor:'system'}});
   assert.equal(thanks.body,'Karibu sana!');
   assert.equal(thanks.memory.support.waitingFor,'system');
+});
+
+test('a commission amount request and confirmation stay tied to the agent programme', async () => {
+  const request = 'Nataka kujuwa malipo ya Commission kwa Agent yanakuwaje?';
+  const info = await say(request);
+  assert.match(info.body,/wallet.*Available/);
+  const history = [{direction:'inbound',body:request},{direction:'outbound',body:info.body}];
+  const rate = await say('Nahitaji kujuwa kiasi cha malipo',info.memory,history);
+  assert.match(rate.body,/timu.*kiwango cha commission/);
+  assert.equal(rate.handoff,undefined);
+  const consent = await say('Ndio mkuu',rate.memory,[...history,{direction:'outbound',body:rate.body}]);
+  assert.equal(consent.handoff,true);
+  assert.match(consent.memory.documentSummary,/kiwango cha commission/);
+  assert.equal(consent.memory.commissionCheck,undefined);
+  const legacy = await say('Ndio',{},[{direction:'outbound',
+    body:'Ungependa nielekeze swali hili kwa timu ili wakuthibitishie kiwango cha commission kinachotumika?'}]);
+  assert.equal(legacy.handoff,true);
+  const english = await say('How much commission do agents earn on LubFy?');
+  const confirmed = await say('Yes please',english.memory,[{direction:'outbound',body:english.body}]);
+  assert.match(confirmed.memory.documentSummary,/LubFy/);
+  const unrelated = await say('Ndiyo',rate.memory,[{direction:'outbound',body:'Do you also want more equipment options?'}]);
+  assert.equal(unrelated.handoff,undefined);
 });
 
 test('the Wi-Fi business messages from WhatsApp start a beginner consultation', async () => {
