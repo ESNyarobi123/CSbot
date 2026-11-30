@@ -135,6 +135,8 @@ test('a short brand reference keeps the access-point category and subsequent dis
   assert.match(branded.body, /EAP 110.*\n.*EAP 225/);
   assert.doesNotMatch(branded.body, /COMFLAST|RUIJIE|CAT 6/);
   assert.equal(branded.memory.optionQuery, 'access point');
+  const outdoor = await respond(client, conversation(branded.memory), 'Nje', [{ direction: 'outbound', body: '1. TP LINK EAP 610\n2. TP LINK EAP 650' }]);
+  assert.equal(outdoor.memory.requirements.environment, 'outdoor');
   const distance = await respond(client, conversation(branded.memory), 'Tp link Mita 100', []);
   assert.match(distance.body, /Kwa mita 100.*\n.*EAP/s);
   assert.doesNotMatch(distance.body, /COMFLAST|COMFAST|RG RAP|CAT 6/);

@@ -1130,7 +1130,9 @@ async function answer(
       }
     }
     const environment = /^(?:ni |is |for )?(?:la )?(outdoors?|indoors?|nje|ndani)(?:\s+(?:please|tafadhali|mkuu))?[.!? ]*$/i.exec(newest.trim())?.[1];
-    if (!photo && environment && /\b(?:indoors or outdoors|ndani (?:ya jengo )?au (?:la )?nje)\b/i.test(previousReply)) {
+    const lastReplyWasList = (previousReply.match(/^\d+\.\s+\S+/gm)?.length ?? 0) > 1;
+    const choosingAp = lastReplyWasList && memory.optionQuery === 'access point' && !memory.support;
+    if (!photo && environment && (choosingAp || /\b(?:indoors or outdoors|ndani (?:ya jengo )?au (?:la )?nje)\b/i.test(previousReply))) {
       const outdoor = /^(?:outdoors?|nje)$/i.test(environment);
       memory.requirements = { ...memory.requirements, environment: outdoor ? 'outdoor' : 'indoor' };
       return { body: outdoor
@@ -1141,7 +1143,6 @@ async function answer(
       memory: { ...memory, language } };
     }
     const shown = memory.lastOptionIds ?? memory.productOptions?.map(item => item.id) ?? [];
-    const lastReplyWasList = (previousReply.match(/^\d+\.\s+\S+/gm)?.length ?? 0) > 1;
     const refersToListedPhotos = lastReplyWasList && /\b(?:picha zake|their photos|their pictures|photos of (?:them|these))\b/i.test(newest);
     const allPhotos = asksForProductPhoto(newest) && (refersToListedPhotos || /\b(?:all|zote|vyote)\b/i.test(newest)) &&
       !requestedBrand(newest) && !modelQuery(newest);
@@ -2226,8 +2227,7 @@ async function answer(
           return option;
         });
         memory.optionQuery = isApList ? 'access point' : decision.query;
-        memory.optionPhotosRequested = decision.sendImage || Boolean(
-          (customerBrand || categoryOnly) && photoRequestedInHistory(history));
+        memory.optionPhotosRequested = decision.sendImage;
         const listed = memory.productOptions;
         // What the customer already runs decides which family fits. Listing a
         // Cudy first to someone with an Omada controller means a second app and
