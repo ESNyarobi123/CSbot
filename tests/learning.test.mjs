@@ -207,6 +207,21 @@ test('an operator can describe the sales step in their own words', async (t) => 
   assert.equal(completed.memory.dashboardQuestion,undefined);
 });
 
+test('package type can be described without naming the feature or platform again', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  t.mock.method(globalThis,'fetch',async (_url, options)=>{
+    const { memory } = JSON.parse(JSON.parse(options.body).messages[1].content);
+    assert.equal(memory.dashboardQuestion,'package_kind');
+    return Response.json({choices:[{finish_reason:'stop',message:{
+      content:JSON.stringify({intent:'dashboard_help',dashboardTopic:'portal_packages',language:'en',query:''}),
+    }}]});
+  });
+  const turn = await customerTurn({query:async()=>({rows:[]})},
+    {id:'playground',stage:'inquiry',memory:{language:'en',dashboardQuestion:'package_kind',dashboardPackageSystem:'lubfy'}},
+    'I want the people paying at my cafe to get more time online',[]);
+  assert.match(turn.body,/\*Adjust\*.*duration/);
+});
+
 test('a model supplied for personal-device help is read literally in text and photos', async (t) => {
   const { customerTurn } = await import('../dist/assistant.js');
   let model = 'R7000';

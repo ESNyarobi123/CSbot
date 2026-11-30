@@ -234,6 +234,9 @@ export function firstSupportStep(
   say: (sw: string, en: string) => string,
 ) {
   const symptom = symptomOf(support.problem ?? '');
+  if (symptom === 'package_edit') return say(
+    'Fungua kifurushi ulichokuwa unahariri. Ukibonyeza kuhifadhi, je kuna sehemu iliyo na ujumbe wa hitilafu? Niambie ujumbe unaoonekana au kama kitufe cha kuhifadhi hakifanyi kazi.',
+    'Open the package you were editing. When you try to save, is there an error next to a field? Tell me what the message says or if the save button does not respond.');
   if (symptom === 'checkout_page') return say(
     'Tujaribu simu moja yenye tatizo kwenye Wi-Fi hiyo. Fungua portal kwenye browser na chagua kifurushi. Je, simu hiyo inaona vifurushi halafu ukurasa wa malipo unashindwa kufunguka, au portal yenyewe haionekani?',
     'Let’s check one affected phone on that Wi-Fi. Open the portal in a browser and select a package. Can the phone see the packages but fail to open the payment page, or does the portal itself fail to appear?');

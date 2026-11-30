@@ -1,17 +1,30 @@
 import { supportQuestion } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
 const portalQr = /\b(?:portal|ssid|jiunga|connect to|join|hotspot)\b/i;
 const accessQr = /\b(?:login|log in|sign in|voucher|vocha|malipo|payment|kuingia|kulipa|kuponi)\b/i;
 const completedCheckout = /\b(?:payment|purchase|transaction|checkout)\s+(?:(?:has|was|went|is)\s+)?(?:gone through|went through|complete[ds]?|successful(?:ly)?|succeeded)\b|\b(?:muamala|malipo)\s+(?:umefanikiwa|yamefanikiwa|umekamilika|yamekamilika)\b/i;
+const packageChange = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|change|edit|adjust|modify|update|switch|upgrade)\b/i;
+const packageObject = /\b(?:vifurushi|kifurushi|packages?|passes|plans?|mpango|subscription)\b/i;
+const customerPackages = /\b(?:wateja|wageni|portal|hotspot|day pass|vocha|voucher|customers?|guests?)\b/i;
+const accountPlan = /\b(?:subscription|mpango wa (?:mfumo|akaunti)|plan (?:yangu|yetu|ya (?:mfumo|akaunti|mwezi|wote[ -]?fy|lub[ -]?fy))|(?:my|our) plan|(?:monthly|account|platform|reseller) plan)\b/i;
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
+  if (packageChange.test(text) && packageObject.test(text)) {
+    if (customerPackages.test(text)) return 'portal_packages';
+    if (accountPlan.test(text)) return 'subscription_change';
+    return 'package_change';
+  }
+  if (pending === 'package_kind') {
+    if (accountPlan.test(text) || /^(?:yangu|yetu|ya (?:mfumo|akaunti|mwezi)|the plan)[.! ]*$/i.test(text.trim())) return 'subscription_change';
+    if (/^(?:(?:ni|ni vya|ni ya|vya|ya|kwa|for|the)\s+)*(?:wateja(?: wangu)?|wageni|portal|customers?|guests?)[.! ]*$/i.test(text.trim())) return 'portal_packages';
+  }
   if (pending === 'sales_step' || pending === 'sales_checkout') {
     if (pending === 'sales_checkout' && !/[?]|\b(?:if|whether|unless|kama|ikiwa|iwapo|never|not)\b/i.test(text) &&
         completedCheckout.test(text)) return 'sales_demand';
@@ -46,9 +59,26 @@ export function pendingDashboardQuestion(topic: DashboardTopic): DashboardQuesti
   if (topic === 'bandwidth') return 'usage_measure';
   if (topic === 'site_sales') return 'sales_step';
   if (topic === 'sales_payment') return 'sales_checkout';
+  if (topic === 'package_change') return 'package_kind';
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say) {
+  if (topic === 'package_change') return say(
+    'Ndiyo. Kama ni vifurushi vya Wi-Fi unavyouzia wateja, fungua *Packages* kwenye dashboard na uchague kifurushi unachotaka kuhariri. Unamaanisha vifurushi vya wateja au plan unayolipia kutumia mfumo?',
+    'Yes. To edit Wi-Fi packages you sell to customers, open *Packages* in your dashboard and select the package. Do you mean customer packages or the plan you pay for to use the platform?');
+  if (topic === 'portal_packages') {
+    const pencil = say('alama ya penseli', 'the pencil icon');
+    const edit = system === 'lubfy' ? '*Adjust*' : system === 'wotefy' ? `${pencil} (*Edit package*)` : pencil;
+    return say(
+      `Kwenye dashboard, fungua *Packages*, chagua kifurushi husika, kisha bonyeza ${edit}. Badilisha bei, muda au kiwango cha data unachotaka, kisha hifadhi. Hakiki mabadiliko kwenye portal ya site husika.`,
+      `In your dashboard, open *Packages*, select the package, then click ${edit}. Edit the price, duration or data allowance and save. Check the change on that site’s portal.`);
+  }
+  if (topic === 'subscription_change') {
+    const page = system === 'lubfy' ? '*Billing*' : system === 'wotefy' ? '*Your WoteFy plan*' : say('sehemu ya plan ya akaunti', 'your account’s plan page');
+    return say(
+      `Kwenye dashboard, fungua ${page} uangalie plan yako ya sasa na chaguo za kubadilisha. Kagua bei na mipaka ya site na vifaa kabla ya kuthibitisha.`,
+      `In your dashboard, open ${page} to see your current plan and available changes. Review the price and the site and device limits before confirming.`);
+  }
   if (topic === 'capabilities') return say(
     'Naweza kueleza jinsi WoteFy na LubFy zinavyofanya kazi, kukuongoza kwenye usanidi na utatuzi wa matatizo, na kuangalia bei na stock ya vifaa. Naweza pia kukuonyesha sehemu ya kuangalia ripoti kwenye dashboard yako. Takwimu za akaunti yako unaangalia baada ya kuingia kwenye mfumo.',
     'I can explain WoteFy and LubFy, guide you through setup and troubleshooting, and check equipment prices and availability. I can also show you where to find reports after you sign into your dashboard.');

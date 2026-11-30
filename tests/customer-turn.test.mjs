@@ -211,6 +211,27 @@ test('checkout page problems distinguish opening the portal from reaching paymen
   assert.match(hello.body,/^Hey!/);
 });
 
+test('editing hotspot packages and changing a reseller subscription stay distinct across turns', async () => {
+  const openSupport = {system:'lubfy',waitingFor:'problem'};
+  const question = await say('Natumia wotefy je naweza kubadir vifurushi',{support:openSupport});
+  assert.match(question.body,/\*Packages\*.*vifurushi vya wateja au plan/);
+  assert.equal(question.memory.dashboardQuestion,'package_kind');
+  assert.deepEqual(question.memory.support,openSupport);
+  const customers = await say('vya wateja',question.memory);
+  assert.match(customers.body,/\*Packages\*.*\*Edit package\*.*hifadhi/);
+  assert.equal(customers.memory.dashboardQuestion,undefined);
+  assert.equal(customers.memory.dashboardPackageSystem,undefined);
+  const plan = await say('Plan yangu',question.memory);
+  assert.match(plan.body,/Your WoteFy plan/);
+  const english = await say('Can I edit the packages on my LubFy hotspot?');
+  assert.match(english.body,/\*Packages\*.*\*Adjust\*.*save/);
+  const billing = await say('How can I change my LubFy subscription plan?');
+  assert.match(billing.body,/\*Billing\*.*available changes/);
+  const broken = await say("LubFy won't save a change to my hotspot package and shows an error");
+  assert.equal(broken.memory.support?.system ?? broken.memory.lastSupport?.system,'lubfy');
+  assert.doesNotMatch(broken.body,/Edit the price/);
+});
+
 test('a venue comparison extends a Wi-Fi business discussion without repeating startup advice', async () => {
   const history = [{ direction: 'inbound', body: 'Nataka kuanza biashara ya Wi-Fi' }];
   const response = await say('Nataka kutafuta kijiwe kizuri cha boda au cha kahawa', {}, history);

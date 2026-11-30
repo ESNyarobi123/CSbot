@@ -33,6 +33,7 @@ export interface Conversation {
     system?: 'wotefy' | 'lubfy';
     systemInUse?: 'wotefy' | 'lubfy';
     dashboardQuestion?: import('./dashboard-help.js').DashboardQuestion;
+    dashboardPackageSystem?: 'wotefy' | 'lubfy';
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     product?: { id: string; name: string };
     lastQuote?: string;
