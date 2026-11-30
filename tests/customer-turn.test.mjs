@@ -44,6 +44,9 @@ test('Wi-Fi join reports about the voucher screen route to portal support', asyn
   assert.match(known.body, /LubFy.*browser/);
   const english = await say('When guests join the Wi-Fi, the voucher page takes too long to appear.', {language:'en'});
   assert.match(english.body, /sign-in page is slow.*WoteFy or LubFy/);
+  const neverOpens = await say('When guests join the network, the Wi-Fi sign-in page never pops up.',
+    {language:'en',systemInUse:'lubfy'});
+  assert.match(neverOpens.body, /LubFy.*browser/);
   const sales = await say('Nikitaka kuunganisha WiFi yangu, bei ya vocha ni gani?');
   assert.equal(sales.memory.support, undefined);
 });
