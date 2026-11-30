@@ -371,6 +371,18 @@ test('a paraphrased document request and contextual reply go through the same ve
   assert.deepEqual(replies, []);
 });
 
+test('the confirmed photo model is matched with the brand before using live catalog pricing', async () => {
+  const memory = {language:'sw',deviceIdentification:{purpose:'catalog',brand:'Tp link'}};
+  const chat = {id:'playground',stage:'inquiry',memory};
+  const matched = await customerTurn(client,chat,'Model EAP 650',[]);
+  assert.match(matched.body,/TP LINK EAP 650.*450,000.*stock/);
+  assert.doesNotMatch(matched.body,/nimesoma|Hizi ni modeli/);
+  assert.equal(matched.memory.deviceIdentification,undefined);
+  const mismatch = await customerTurn(client,{...chat,memory:{...memory,deviceIdentification:{purpose:'catalog',brand:'Cudy'}}},'Model EAP 650',[]);
+  assert.match(mismatch.body,/Bado sijathibitisha bei na stock/);
+  assert.doesNotMatch(mismatch.body,/450,000/);
+});
+
 test('a requested AP count prices the platform subscription without rewriting an open quote', async () => {
   const memory = {product:{id:'eap650',name:'TP LINK EAP 650'},installationQuote:{productId:'eap650',quantity:2,awaiting:'system'}};
   const chat = {id:'playground',stage:'quoted',memory};

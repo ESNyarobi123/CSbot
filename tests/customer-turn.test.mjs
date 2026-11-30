@@ -432,6 +432,23 @@ test('brand and model replies after an existing-device question continue identif
   assert.equal(recovered.memory.deviceIdentification.purpose, 'catalog');
 });
 
+test('a brand answers the pending photo identification instead of opening a product list', async () => {
+  const oldPrompt = [{direction:'outbound',body:'Nimesoma EAP22 kwenye picha. Bado sijathibitisha bei na stock ya modeli hiyo. Unaweza kuthibitisha modeli kamili iliyo kwenye lebo?'}];
+  const brand = await say('Tp link',{},oldPrompt);
+  assert.match(brand.body,/chapa Tp link.*Model No\./);
+  assert.equal(brand.memory.deviceIdentification.purpose,'catalog');
+  assert.equal(brand.memory.deviceIdentification.brand,'Tp link');
+  assert.equal(brand.stage,undefined);
+  assert.doesNotMatch(brand.body,/Hizi ni modeli|TZS/);
+  const where = await say('Wap ten',brand.memory);
+  assert.match(where.body,/stika iliyo chini au nyuma/);
+  const className = await say('AC1200',where.memory);
+  assert.match(className.body,/daraja la Wi-Fi/);
+  assert.equal(className.memory.deviceIdentification.brand,'Tp link');
+  const switched = await say('Kazi ya router ni nini?',brand.memory);
+  assert.match(switched.body,/Router inaunganisha/);
+});
+
 test('adding a device starts setup in the customer language, while a failed add stays in support', async () => {
   const add = await say('Natak kuadd device', { language:'en', systemInUse:'wotefy' });
   assert.match(add.body,/modeli kamili.*lebo/);

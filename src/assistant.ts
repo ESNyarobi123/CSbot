@@ -1265,19 +1265,24 @@ async function answer(
         !purchaseWords.test(newest) && !quotationWords.test(newest)) {
       return { body: deviceLabelLocation(say), memory: { ...memory, language, deviceIdentification: identification } };
     }
-    if (identification?.purpose === 'help' && !photo && !memory.setup && !supportQuestion(newest) &&
+    if (identification && !photo && (!memory.setup || identification.purpose === 'catalog') && !supportQuestion(newest) &&
         !purchaseWords.test(newest) && !quotationWords.test(newest)) {
       const brand = requestedBrand(newest);
-      const brandOnly = brand && !newest.replace(/^(?:ni|chapa ni|natumia|i use|it is|it's)\s+/i, '')
-        .replace(new RegExp(brand.source, 'gi'), ' ').replace(/[.!?\s-]/g, '');
+      const name = newest.trim().replace(/^(?:ni|chapa ni|natumia|i use|it is|it's)\s+/i, '')
+        .replace(/[.!?]+$/, '').replace(/\s+(?:mkuu|kaka|boss|ndugu)$/i, '').trim();
+      const brandOnly = brand && !name.replace(new RegExp(brand.source, 'gi'), ' ').replace(/[\s-]/g, '');
       if (brandOnly) {
-        const name = newest.replace(/^(?:ni|chapa ni|natumia|i use|it is|it's)\s+/i, '').replace(/[.!?]+$/, '').trim();
         return { body: say(`Nimepata chapa ${name}. `, `I have the brand, ${name}. `) + deviceLabelLocation(say),
           memory: { ...memory, language, deviceIdentification: { ...identification, brand: name } } };
       }
       const typedModel = labelModel(newest);
-      if ((typedModel && newest.trim().split(/\s+/).length <= 5 && !/[?]/.test(newest)) || isWifiSpeedClass(newest)) {
-        return identifiedDeviceReply({ model: typedModel ?? newest.trim() }, { ...memory, language, deviceIdentification: identification }, say);
+      const confirmsLabel = typedModel && newest.trim().split(/\s+/).length <= 6 && !/[?]/.test(newest) &&
+        !/\b(?:linganisha|tofauti|compare|versus|vs|ni nini|inafanya|inatumia|works?|supports?|how|what|which|je)\b/i.test(newest);
+      if (confirmsLabel || isWifiSpeedClass(newest)) {
+        const device = { model: typedModel ?? newest.trim(), source: 'customer' as const };
+        const confirmed = { ...identification, brand: brand?.exec(newest)?.[0] ?? identification.brand };
+        const context = { ...memory, language, deviceIdentification: confirmed };
+        return identification.purpose === 'catalog' ? await photoReply(device, context, say) : identifiedDeviceReply(device, context, say);
       }
     }
     const deviceCaption = photo ? newest.replaceAll('[WhatsApp image]', '')
@@ -1285,7 +1290,7 @@ async function answer(
     const shoppingForDevice = purchaseWords.test(deviceCaption) || quotationWords.test(deviceCaption);
     if (identification?.purpose === 'help' && !shoppingForDevice) {
       memory.deviceIdentification = identification;
-    } else if (shoppingForDevice) {
+    } else if (shoppingForDevice || (!photo && identification?.purpose === 'catalog')) {
       delete memory.deviceIdentification;
     }
     const survey = memory.survey;
@@ -1400,7 +1405,7 @@ async function answer(
         + deviceIdentificationPrompt(say), memory: { ...memory, language } };
     }
     if (!photo && !memory.support && /^(?:si(?:jui|fahamu|kumbuki)|i don.t know|i.m not sure(?: of)?)\s+(?:(?:the|exact)\s+)?(?:modeli?|model|sku|jina la kifaa)(?:\s+(?:yake|mkuu|kaka))?[.!? ]*$/i.test(newest.trim())) {
-      return { body: deviceIdentificationPrompt(say), memory: { ...memory, language } };
+      return { body: deviceIdentificationPrompt(say), memory: { ...memory, language, deviceIdentification: identification } };
     }
     if (learningSignal(newest) === 'suggestion') return { body: say(
       'Nimepokea pendekezo lako kwa timu ilipitie. Asante kwa kutueleza unachohitaji.',

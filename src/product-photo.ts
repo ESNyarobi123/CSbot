@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
 import sharp from 'sharp';
-import { catalog, money, readProduct, searchProducts } from './pos.js';
+import { catalog, money, readProduct, requestedBrand, searchProducts } from './pos.js';
 import type { Conversation } from './store.js';
 import type { Outcome } from './assistant.js';
 import type { UnderstoodImage } from './brain.js';
 import { systemFrom, systemLabel } from './customer-text.js';
 import { firstSupportStep } from './support.js';
 
-export interface ProductPhotoContext { model?: string }
+export interface ProductPhotoContext { model?: string; source?: 'customer' }
 type DeviceIdentification = NonNullable<Conversation['memory']['deviceIdentification']>;
 type Say = (sw: string, en: string) => string;
 
@@ -153,13 +153,16 @@ export async function photoReply(
 ): Promise<Outcome> {
   // The photo introduces a new item. A later "ile" must never buy the previous quote.
   const { product, lastQuote, quoteFor, optionQuery, productOptions, awaitingService, ...context } = memory;
-  if (!photo.model) return { memory: { ...context, deviceIdentification: { purpose: 'catalog' } }, body: say(
+  const identification: DeviceIdentification = { ...memory.deviceIdentification, purpose: 'catalog' };
+  if (!photo.model) return { memory: { ...context, deviceIdentification: identification }, body: say(
     'Nimepokea picha. Ukiulizia kifaa hiki, unaweza kuniandikia modeli iliyo kwenye lebo? Nitaangalia bei na stock.',
     'I received the photo. If you’re asking about this device, could you type the model on its label? I’ll check its price and stock.') };
   const model = photo.model;
-  if (isWifiSpeedClass(model)) return identifiedDeviceReply(photo, { ...context, deviceIdentification: { purpose: 'catalog' } }, say);
+  if (isWifiSpeedClass(model)) return identifiedDeviceReply(photo, { ...context, deviceIdentification: identification }, say);
   try {
-    const exact = (item: { type?: string; sku?: string; name: string }) =>
+    const brand = photo.source === 'customer' && identification.brand ? requestedBrand(identification.brand) : undefined;
+    const exact = (item: { type?: string; sku?: string; name: string; brand?: string | null }) =>
+      (!brand || brand.test(`${item.name} ${item.brand ?? ''}`)) &&
       item.type !== 'Service' && [item.name, item.sku, labelModel(item.name)].some(value => value && key(value) === key(model));
     let matches = (await catalog(model, 30)).items.filter(exact);
     if (!matches.length) matches = (await searchProducts(model, 30)).items.filter(exact);
@@ -167,14 +170,21 @@ export async function photoReply(
       const { product, stock } = await readProduct(matches[0].id);
       const price = money(product.price);
       const available = stock.available ?? stock.available_to_sell > 0;
-      const body = say(`Kwenye lebo nimesoma ${model}. ${product.name} ni ${price}. ${available ? 'Ipo stock kwa sasa.' : 'Imeisha stock kwa sasa.'}`,
-        `I can read ${model} on the label. ${product.name} is ${price}. ${available ? 'It’s currently in stock.' : 'It’s currently out of stock.'}`);
-      const trace = [`Photo label: ${model}`, 'Checked the exact catalog match, current price and availability'];
-      return { body, trace, stage: 'quoted', memory: { ...context, deviceIdentification: undefined, trace, facts: { ...context.facts, photo: model, identified: product.name }, product: { id: product.id, name: product.name },
+      const lead = photo.source === 'customer' ? '' : say(`Kwenye lebo nimesoma ${model}. `, `I can read ${model} on the label. `);
+      const body = lead + say(`${product.name} ni ${price}. ${available ? 'Ipo stock kwa sasa.' : 'Imeisha stock kwa sasa.'}`,
+        `${product.name} is ${price}. ${available ? 'It’s currently in stock.' : 'It’s currently out of stock.'}`);
+      const trace = [`${photo.source === 'customer' ? 'Customer confirmed model' : 'Photo label'}: ${model}`,
+        'Checked the exact catalog match, current price and availability'];
+      return { body, trace, stage: 'quoted', memory: { ...context, deviceIdentification: undefined, trace,
+        facts: { ...context.facts, ...(photo.source !== 'customer' ? { photo: model } : {}), identified: product.name },
+        product: { id: product.id, name: product.name },
         quoteFor: 'product', lastQuote: `${product.name} — ${price}` } };
     }
   } catch { /* A catalog outage must not turn the pictured item into a stock claim. */ }
-  return { memory: { ...context, deviceIdentification: { purpose: 'catalog' } }, body: say(`Nimesoma ${model} kwenye picha. Bado sijathibitisha bei na stock ya modeli hiyo. Unaweza kuthibitisha modeli kamili iliyo kwenye lebo?`,
+  if (photo.source === 'customer') return { memory: { ...context, deviceIdentification: { ...identification, model } }, body: say(
+    `Nimepata modeli ${model}. Bado sijathibitisha bei na stock ya modeli hiyo kwenye katalogi.`,
+    `I have the model, ${model}. I couldn’t verify its current price or stock in the catalog.`) };
+  return { memory: { ...context, deviceIdentification: identification }, body: say(`Nimesoma ${model} kwenye picha. Bado sijathibitisha bei na stock ya modeli hiyo. Unaweza kuthibitisha modeli kamili iliyo kwenye lebo?`,
     `I read ${model} in the photo. I couldn’t verify the price and stock for that exact model. Could you confirm the full model on the label?`) };
 }
 
