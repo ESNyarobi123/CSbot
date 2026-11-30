@@ -268,7 +268,8 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   if (explicit) return explicit;
   if (/^(?:hbar|(?:uko|mko)\s+(?:poa|safi|salama|vizuri))[.!? ]*$/i.test(text.trim())) return 'sw';
   const sw = swMarkers.test(text);
-  const en = enMarkers.test(text);
+  const en = enMarkers.test(text) ||
+    /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?use\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
   if (sw && !en) return 'sw';
   if (en && !sw) return 'en';
   return undefined;

@@ -118,6 +118,15 @@ test('a returning WoteFy user reports early voucher disconnection without repeat
   assert.equal(elsewhere.memory.support.waitingFor, 'system');
 });
 
+test('a short English platform introduction carries its language into troubleshooting', async () => {
+  const topic = await say('About LubFy');
+  assert.match(topic.body, /get started with LubFy/);
+  const confirmed = await say('I already use that system', topic.memory, [{ direction: 'inbound', body: 'About LubFy' }]);
+  assert.match(confirmed.body, /you already use LubFy/);
+  const report = await say('People get disconnected even with a valid voucher', confirmed.memory);
+  assert.match(report.body, /On LubFy.*voucher package duration/);
+});
+
 test('a safe WhatsApp name or handle gives a personal greeting once in a day', async () => {
   const named = { ...chat(), customer_name: 'Asha Juma 🌿' };
   const first = await customerTurn(client, named, 'Habari', []);
