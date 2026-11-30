@@ -58,6 +58,7 @@ export interface Conversation {
     survey?: { waitingFor: 'location' | 'site' | 'users' | 'pass_price'; town?: string; site?: string;
       purpose?: 'viability'; payingDaily?: number };
     planning?: 'mesh' | 'coverage';
+    coverageExtension?: import('./network-planning.js').CoverageExtension;
     quoteFor?: 'product' | 'plan';
     documentRequest?: import('./quotation.js').DocumentRequest;
     documentReviewPending?: true;

@@ -24,7 +24,7 @@ import {
 import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, reportsUnauthorizedPayment } from './payment-help.js';
-import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
+import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
 export { customerProfile, emailOf, messageLanguage, smallTalkOnly, supportQuestion } from './customer-text.js';
@@ -975,7 +975,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const commissionPending = quote.commissionCheck || offeredCommissionCheck([...history].reverse()
       .find(line => line.direction === 'outbound')?.body ?? '');
     if (!onlyDetect && quote.lastQuote && !quote.awaitingService && !quote.installationQuote?.awaiting &&
-        !quote.documentRequest && !quote.support && !quote.survey && !quote.setup && !quote.dashboardQuestion && !quote.omadaBandChoicePending && !commissionPending &&
+        !quote.documentRequest && !quote.support && !quote.survey && !quote.setup && !quote.coverageExtension && !quote.dashboardQuestion && !quote.omadaBandChoicePending && !commissionPending &&
         /^(?:ok(?:ay)?|sawa|poa|got it)(?:\s+(?:mkuu|kaka|dada|boss))?[.! ]*$/i.test(newest.trim())) {
       return { body: say('Sawa. Ukiwa tayari kuendelea na oda, niambie.', 'Got it. Let me know when you’re ready to continue with the order.'),
         memory: { ...quote, language, replyStatus: 'answered' } };
@@ -983,7 +983,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const acknowledgement = isFarewell(newest) || smallTalkOnly(newest) &&
       (/^(?:a[h]?sante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
         !conversation.memory.awaitingService && !conversation.memory.support && !conversation.memory.survey &&
-        !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting && !quote.omadaBandChoicePending && !commissionPending);
+        !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting && !quote.coverageExtension && !quote.omadaBandChoicePending && !commissionPending);
     const offTopic = unrelatedChat(newest);
     const preferredName = !onlyDetect && !offTopic ? introducedName(newest) : undefined;
     if (preferredName) return { body: say(`Karibu, ${preferredName}! Nikusaidie nini?`, `Welcome, ${preferredName}! How can I help?`),
@@ -1125,6 +1125,7 @@ async function answer(
     delete memory.requirements;
     delete memory.survey;
     delete memory.planning;
+    delete memory.coverageExtension;
     delete memory.system;
     delete memory.systemInUse;
     delete memory.billingChoicePending;
@@ -1260,6 +1261,8 @@ async function answer(
       'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
     memory: { ...memory, language } };
     if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const extension = !supportQuestion(newest) && !cableWords.test(newest) && extendCoverage(newest, memory.coverageExtension, say);
+      if (extension) return { body: extension.body, memory: { ...memory, language, coverageExtension: extension.pending } };
       const rental = rentalWifiAdvice(newest, say);
       if (rental) return { body: rental, memory: { ...memory, language, survey: { waitingFor: 'site' } } };
       const ssid = ssidControls(newest, history.slice(-10).reverse()
@@ -1274,6 +1277,7 @@ async function answer(
         memory: { ...memory, language } };
       }
     }
+    delete memory.coverageExtension;
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
     const addressModel = !photo && pendingDashboard === 'network_address' && !purchaseWords.test(newest) &&
       !quotationWords.test(newest) && !supportQuestion(newest) && isModelReference(newest) && labelModel(newest);

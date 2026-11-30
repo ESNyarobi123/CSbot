@@ -723,6 +723,26 @@ test('a venue comparison extends a Wi-Fi business discussion without repeating s
   assert.doesNotMatch(response.body, /mapato na gharama|Unalenga mtaa gani/);
 });
 
+test('extending a network continues through a short yes, distance, and building layout', async () => {
+  const memory = { language: 'sw', lastQuote: 'MIKROTIK HAP AX2', product: { id: 'hap', name: 'MIKROTIK HAP AX2' } };
+  const request = await say('Na kifaa kingine cha kuongeza umbali wa intranet', memory);
+  assert.match(request.body, /access point.*router uliyonayo/s);
+  assert.match(request.body, /takribani mita ngapi/);
+  const acknowledgement = await say('Ndy', request.memory);
+  assert.match(acknowledgement.body, /takribani mita ngapi/);
+  assert.doesNotMatch(acknowledgement.body, /HAP AX2|stock/);
+  const distance = await say('Kama mita 80', acknowledgement.memory);
+  assert.match(distance.body, /mita 80.*jengo hilohilo au jengo lingine/);
+  const bridge = await say('Majengo mawili', distance.memory);
+  assert.match(bridge.body, /point-to-point.*access point.*bila kizuizi/);
+  assert.match((await say('Hapana', bridge.memory)).body, /imezibwa.*mahali pengine/);
+  const local = await say('Jengo moja', distance.memory);
+  assert.match(local.body, /access point.*waya.*router uliyonayo/);
+  assert.match((await say('Ndio mkuu', local.memory)).body, /access point.*waya.*router uliyonayo/);
+  const english = await say('What can I add to extend my Wi-Fi?', { language: 'en' });
+  assert.match(english.body, /access point.*how far/s);
+});
+
 test('rental Wi-Fi advice covers the layout before billing and continues with a building answer', async () => {
   const answer = await say('Hivi ruijie AP inafaa kwneye nyumba za wapangaji nikiweka');
   assert.match(answer.body,/wapangaji.*vyumba.*kuta/);
