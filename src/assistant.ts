@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
-import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, reportsUnauthorizedPayment } from './payment-help.js';
 import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
@@ -1152,6 +1152,19 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (!photo && supportIntroductionOnly(newest)) {
+      const existing = memory.support ?? (memory.handoffPending ? memory.lastSupport : undefined);
+      const system = systemFrom(newest) || existing?.system || memory.systemInUse || '';
+      if (!existing?.problem) {
+        memory.support = { ...memory.support, system: system || undefined, waitingFor: 'problem' };
+      }
+      const body = memory.support?.waitingFor === 'check' || existing?.problem
+        ? say('Kama unaendelea na tatizo tulilokuwa tunaangalia, niambie kilichotokea ulipojaribu. Ukiwa na tatizo jipya, nieleze kinachotokea.',
+          'If this is about the issue we were checking, let me know what happened when you tried. If it’s a new issue, tell me what’s happening.')
+        : say('Niko hapa kukusaidia. Niambie kinachotokea au ujumbe unaouona kwenye skrini.',
+          'I’m here to help. Tell me what’s happening or share the message you see on screen.');
+      return { body, memory: { ...memory, language, recentTopic: conversation.memory.recentTopic } };
+    }
     const surveyPlace = !photo && memory.survey?.waitingFor === 'site' && !memory.survey.purpose && surveySite.exec(newest.trim())?.[1];
     if (surveyPlace) {
       memory.survey = { ...memory.survey, site: surveyPlace, waitingFor: 'users' };

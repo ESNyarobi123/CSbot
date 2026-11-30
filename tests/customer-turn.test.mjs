@@ -36,6 +36,26 @@ test('an unreadable provider template cannot trigger a previously open support c
   assert.deepEqual(reply.memory.support, memory.support);
 });
 
+test('an unfinished support introduction asks for the issue without handing off an old case', async () => {
+  const intro = 'Hi SSDomada support, I need help with:';
+  const support = { problem: 'Portal haifunguki', system: 'wotefy', waitingFor: 'check' };
+  const open = await say(intro, { support, recentTopic: 'Portal haifunguki' });
+  assert.match(open.body, /issue we were checking.*what happened.*new issue/);
+  assert.deepEqual(open.memory.support, support);
+  assert.equal(open.memory.recentTopic, 'Portal haifunguki');
+  assert.equal(open.handoff, undefined);
+  assert.equal(open.memory.lastSupport, undefined);
+
+  const fresh = await say(intro + ' habar');
+  assert.match(fresh.body, /Tell me what’s happening/);
+  assert.equal(fresh.memory.support.waitingFor, 'problem');
+  assert.equal(fresh.memory.support.system, 'wotefy');
+  assert.equal(fresh.memory.support.problem, undefined);
+  const realIssue = await say(intro + '\nPortal haifunguki', { language: 'sw' });
+  assert.match(realIssue.body, /portal.*browser/i);
+  assert.equal(realIssue.memory.support.waitingFor, 'check');
+});
+
 test('a video without a caption preserves the case and never starts a product search', async () => {
   const memory = { language:'sw', support:{ problem:'Portal haifunguki', system:'wotefy', waitingFor:'check' } };
   const reply = await say('[WhatsApp video]', memory);

@@ -9,6 +9,13 @@ const multipleDevices = /^(?:(?:nina|niko na|na|natumia|I have|I use)\s*)?(?:vif
 const sameAccountEmail = /^(?:email|imeli|barua pepe)(?:\s+(?:yangu|yang))?\s+(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)\b|\b(?:same email|usual email)\b|^(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)(?:\s+(?:mkuu|kaka))?$/i;
 const noSystemName = /\b(?:sijui (?:ni )?(?:mfumo|upi|gani)|sikumbuki (?:mfumo|jina)|not sure which|don.t know (?:which|the system))\b/i;
 
+export function supportIntroductionOnly(text: string) {
+  const intro = /^(?:(?:hi|hello|hey|habari|mambo)[,.! ]+)?(?:(?:(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\s+)?support[,.! ]+)?(?:i\s+(?:need|would like)\s+(?:help|assistance)(?:\s+with)?|(?:nahitaji|naomba)\s+msaada(?:\s+kuhusu\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy))?)\b/i.exec(text.trim());
+  if (!intro) return false;
+  const rest = text.trim().slice(intro[0].length).replace(/^[\s:,.!?–—-]+/, '');
+  return !rest || smallTalkOnly(rest);
+}
+
 export function supportSystemAnswer(text: string) {
   return /^(?:(?:ni|kwa|kwenye|natumia|it['’]s|it is|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss|ndugu))?[. !]*$/i.test(text.trim());
 }
