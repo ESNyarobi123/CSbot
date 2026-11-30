@@ -126,7 +126,7 @@ test('a vague LubFy complaint never answers with Cambium setup', () => {
   assert.equal(named.id, 'lubfy-cambium');
 });
 
-test('respond asks for the system, then asks for the failing step if short guidance is unavailable', async () => {
+test('a portal symptom leads to a browser check without relying on generated guidance', async () => {
   const { respond } = await import('../dist/assistant.js');
   const entries = [
     { id: 'wotefy-portal-troubleshoot', system: 'wotefy', title: 'WoteFy — portal haifunguki / sign-in haitokei',
@@ -140,9 +140,9 @@ test('respond asks for the system, then asks for the failing step if short guida
   assert.equal(first.notify, undefined);
 
   const second = await respond(client, { ...conversation, memory: first.memory }, 'WoteFy', []);
-  assert.match(second.body, /Unaona ujumbe gani kwenye skrini/);
+  assert.match(second.body, /WoteFy.*portal.*browser.*kwa mkono/);
   assert.doesNotMatch(second.body, /ondoa probe domains/);
-  assert.equal(second.notify, true);
+  assert.equal(second.notify, undefined);
   assert.equal(second.handoff, undefined);
-  assert.equal(second.memory.lastSupport.email, undefined);
+  assert.equal(second.memory.support.waitingFor, 'check');
 });

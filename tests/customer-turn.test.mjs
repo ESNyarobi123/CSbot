@@ -23,6 +23,10 @@ test('an app-generated trip share preserves the active case and any customer-wri
   const only = await say(share,memory);
   assert.equal(only.body,'Asante kwa taarifa. Safari njema!');
   assert.deepEqual(only.memory.support,memory.support);
+  const fromIntake = await say('Portal haifunguki');
+  const lubfy = await say(share+'\nLubFy',fromIntake.memory);
+  assert.match(lubfy.body,/LubFy.*portal.*browser/);
+  assert.doesNotMatch(lubfy.body,/MikroTik|bridge/);
   const question = 'Kwan Kaz ya router n nn';
   for (const message of [share+'\n'+question,question+' '+share]) {
     const attached = await say(message,{language:'sw'});
