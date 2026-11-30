@@ -23,7 +23,10 @@ function requestedDuration(text: string) {
   const [, firstUnit, firstValue, secondValue, secondUnit] = matches[0];
   const unit = (firstUnit ?? secondUnit).toLowerCase();
   const value = Number(firstValue ?? secondValue);
-  if (value > 0) return value * (/^(?:siku|days?)$/.test(unit) ? 1440 : /^(?:masaa|saa|h(?:rs?|ours?)?)$/.test(unit) ? 60 : 1);
+  if (value > 0) {
+    const factor = /^(?:siku|days?)$/.test(unit) ? 1440 : /^(?:masaa|saa|h(?:rs?|ours?)?)$/.test(unit) ? 60 : 1;
+    return { minutes: value * factor, targetClause };
+  }
 }
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
@@ -98,8 +101,9 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
   if (topic === 'portal_packages') {
     const pencil = say('alama ya penseli', 'the pencil icon');
     const edit = system === 'lubfy' ? '*Adjust*' : system === 'wotefy' ? `${pencil} (*Edit package*)` : pencil;
-    const minutes = requestedDuration(text);
-    if (minutes) {
+    const change = requestedDuration(text);
+    if (change) {
+      const { minutes, targetClause } = change;
       const value = minutes === 1440 ? say('*1 day* (saa 24)', '*1 day* (24 hours)') : say(
         `muda unaotaka au weka dakika ${minutes} kwenye *Custom*`,
         `your duration preset or enter ${minutes} minutes under *Custom*`);
@@ -107,12 +111,19 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       const price = prices.at(-1);
       const unchangedPrice = prices.length > 1 && prices.every(amount => amount === price) && Number.isSafeInteger(price)
         ? say(` Acha bei iwe TZS ${price?.toLocaleString('en-US')}.`, ` Keep the price at TZS ${price?.toLocaleString('en-US')}.`) : '';
-      const unlimited = /\b(?:bila kikomo|unlimited(?: data)?)\b/i.test(text) && system === 'wotefy'
-        ? say(' Kwa data bila kikomo, weka *Data limit type* kuwa *Unlimited*.',
-          ' For unlimited data, set *Data limit type* to *Unlimited*.') : '';
+      const cap = /\b(\d{1,6}(?:\.\d{1,2})?)\s*(MB|GB)\b/i.exec(targetClause);
+      let data = '';
+      if (system === 'wotefy' && cap) {
+        const amount = `${cap[1]} ${cap[2].toUpperCase()}`;
+        data = say(` Kama ${amount} ndiyo jumla ya kifurushi, chagua *Total Data* kisha weka ${amount} kwenye *Data limit*.`,
+          ` If ${amount} is the full package allowance, choose *Total Data* and enter ${amount} under *Data limit*.`);
+      } else if (system === 'wotefy' && /\b(?:bila kikomo|unlimited(?: data)?)\b/i.test(targetClause)) {
+        data = say(' Kwa data bila kikomo, weka *Data limit type* kuwa *Unlimited*.',
+          ' For unlimited data, set *Data limit type* to *Unlimited*.');
+      }
       return say(
-        `Fungua *Packages*, chagua kifurushi hicho na bonyeza ${edit}. Kwenye muda wa kifurushi, chagua ${value}.${unlimited}${unchangedPrice} Hifadhi kisha hakiki kwenye portal ya site.`,
-        `Open *Packages*, select that package and click ${edit}. For the package duration, choose ${value}.${unlimited}${unchangedPrice} Save and check the result on the site’s portal.`);
+        `Fungua *Packages*, chagua kifurushi hicho na bonyeza ${edit}. Kwenye muda wa kifurushi, chagua ${value}.${data}${unchangedPrice} Hifadhi kisha hakiki kwenye portal ya site.`,
+        `Open *Packages*, select that package and click ${edit}. For the package duration, choose ${value}.${data}${unchangedPrice} Save and check the result on the site’s portal.`);
     }
     return say(
       `Kwenye dashboard, fungua *Packages*, chagua kifurushi husika, kisha bonyeza ${edit}. Badilisha bei, muda au kiwango cha data unachotaka, kisha hifadhi. Hakiki mabadiliko kwenye portal ya site husika.`,

@@ -248,6 +248,9 @@ test('package edits use the requested duration and preserve a stated unchanged p
   assert.equal(recovered.handoff,undefined);
   const different = await say('How do I edit my LubFy hotspot package from 6 hours to 8 hours?');
   assert.match(different.body,/Adjust.*480 minutes.*Custom/);
+  const capped = await say('Nataka kubadili kifurushi cha WoteFy kutoka saa 12 bila kikomo kwenda saa 24 na data 2 GB');
+  assert.match(capped.body,/1 day.*saa 24.*2 GB.*Total Data.*Data limit/);
+  assert.doesNotMatch(capped.body,/Data limit type.*Unlimited/);
 });
 
 test('hotspot discovery distinguishes notifying arrivals from showing the portal', async () => {
