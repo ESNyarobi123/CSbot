@@ -17,6 +17,20 @@ test('an unreadable provider template cannot trigger a previously open support c
   assert.deepEqual(reply.memory.support, memory.support);
 });
 
+test('an app-generated trip share preserves the active case and any customer-written question', async () => {
+  const share = "I'm on my way — follow my Bolt ride: https://ride.bolt.eu/?s=example\n\nEstimated arrival: 14:52\nDropoff: Example location\nVehicle: Test vehicle";
+  const memory = {language:'sw',support:{problem:'Portal haifunguki',waitingFor:'system'}};
+  const only = await say(share,memory);
+  assert.equal(only.body,'Asante kwa taarifa. Safari njema!');
+  assert.deepEqual(only.memory.support,memory.support);
+  const question = 'Kwan Kaz ya router n nn';
+  for (const message of [share+'\n'+question,question+' '+share]) {
+    const attached = await say(message,{language:'sw'});
+    assert.match(attached.body,/Router inaunganisha/);
+    assert.doesNotMatch(attached.body,/safari|ride\.bolt/i);
+  }
+});
+
 test('router explanations, shared Wi-Fi names and portal bypass keep distinct intents', async () => {
   const router = await say('Kwan Kaz ya router n nn',{product:{id:'1',name:'EAP 650'}});
   assert.match(router.body,/Router inaunganisha.*access point/);

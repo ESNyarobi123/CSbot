@@ -96,6 +96,25 @@ export function platformNotice(text: string) {
   return true;
 }
 
+/** Remove the app-generated trip details and keep anything the customer wrote. */
+export function stripRideShare(text: string): string | undefined {
+  const lines = text.split(/\r?\n/);
+  const header = /(?:\b(?:i['’]m|i am) on my way\s*[-–—:]\s*)?\bfollow my Bolt ride:\s*https:\/\/ride\.bolt\.eu\/[^\s]+\s*$/i;
+  const start = lines.findIndex(line => header.test(line));
+  if (start < 0) return;
+  let end = start + 1;
+  for (; end < lines.length; end++) {
+    const next = lines[end].trim();
+    if (next && !/^(?:estimated arrival|drop[ -]?off|vehicle):\s+.+$/i.test(next)) break;
+  }
+  const prefix = lines[start].replace(header, '').trim();
+  return [...lines.slice(0, start), ...(prefix ? [prefix] : []), ...lines.slice(end)].join('\n').trim();
+}
+
+export function rideShareReceipt(language: 'sw' | 'en' | undefined) {
+  return language === 'sw' ? 'Asante kwa taarifa. Safari njema!' : 'Thanks for the update. Safe travels!';
+}
+
 export function languagePreference(text: string): 'sw' | 'en' | undefined {
   const value = text.trim();
   if (/^(?:(?:mimi|mm)\s+)?(?:naongea|ninazungumza|unaweza (?:kuongea|kuzungumza)|tuongee|tuzungumze|nijibu kwa|tafadhali jibu kwa|can you (?:speak|reply in))\s+(?:kiswahili|swahili)[.!? ]*$/i.test(value)) return 'sw';

@@ -18,7 +18,7 @@ import { learningExcerpt, learningSignal, referencedSuggestion, restatedCustomer
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
-  supportQuestion, symptomOf, systemFrom, systemLabel,
+  rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
@@ -1022,8 +1022,16 @@ export async function respond(
   client: PoolClient, conversation: Conversation, newest: string, history: ChatLine[], onlyDetect = false,
   photo?: IncomingPhoto, voice = false, requestKey?: string,
 ): Promise<Outcome> {
-  const request = restatedCustomerRequest(newest) ?? newest;
-  const outcome = await answer(client, conversation, request, history, onlyDetect, photo, voice, requestKey);
+  const withoutRide = stripRideShare(newest);
+  if (withoutRide === '' && !photo) return { body: onlyDetect ? '' : rideShareReceipt(conversation.memory.language),
+    memory: conversation.memory };
+  const message = withoutRide ?? newest;
+  const request = restatedCustomerRequest(message) ?? message;
+  const safeHistory = history.flatMap(line => {
+    const body = line.direction === 'inbound' ? stripRideShare(line.body) : undefined;
+    return body === '' ? [] : [{ ...line, body: body ?? line.body }];
+  });
+  const outcome = await answer(client, conversation, request, safeHistory, onlyDetect, photo, voice, requestKey);
   // Site facts are kept per WhatsApp number, so the next chat starts where this
   // one left off. Failure to store must never cost the customer a reply.
   if (!onlyDetect && conversation.id !== 'playground' && outcome.memory?.facts) {

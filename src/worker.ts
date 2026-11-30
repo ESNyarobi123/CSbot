@@ -11,7 +11,7 @@ import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { beat } from './heartbeat.js';
 import { advanceSale, currentSale, withoutQuote } from './sales.js';
-import { latestConsent, platformNotice, smallTalkOnly } from './customer-text.js';
+import { latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripRideShare } from './customer-text.js';
 import {
   alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue,
   markFollowUpSent, recipient, scheduleFollowUp, setCustomerOptedOut, setMode, type Conversation,
@@ -196,13 +196,24 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         } else voiceUnread = true;
       }
       const spoken = pending.some(message => !pendingVoice(message.body) && message.kind === 'audio');
+      let hasRideShare = false;
+      for (const message of pending) {
+        const body = message.kind === 'text' ? stripRideShare(message.body) : undefined;
+        if (body === undefined) continue;
+        message.body = body;
+        hasRideShare = true;
+      }
       const history = (await client.query<{ id: string; direction: 'inbound' | 'outbound'; body: string }>(`SELECT id,direction,body
         FROM messages WHERE conversation_id=$1 AND processing='done'
         AND occurred_at <= $2 ORDER BY occurred_at DESC,id DESC LIMIT 16`,
       [conversationId, new Date(Math.max(...pending.map(message => message.occurred_at.getTime())))])).rows
-        .reverse().filter(line => line.direction !== 'inbound' || !platformNotice(line.body));
+        .reverse().flatMap(line => {
+          if (line.direction !== 'inbound') return [line];
+          const body = stripRideShare(line.body) ?? line.body;
+          return body && !platformNotice(body) ? [{ ...line, body }] : [];
+        });
       const newest = pending.filter(message => message.kind !== 'missed_call')
-        .map(message => message.body.slice(0, 1200)).join('\n').slice(-4500);
+        .map(message => message.body.slice(0, 1200)).filter(Boolean).join('\n').slice(-4500);
       // A photo is part of the question: "hii ni nini?" with a picture of the
       // box. The bytes go to the model only for identification, never stored in
       // the prompt history.
@@ -242,6 +253,12 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       const canReply = awaitingAgent || (mode === 'bot' && pending.some(message => message.auto_reply));
+      if (hasRideShare && !newest.trim() && !hasPhoto) {
+        if (canReply) await enqueue(client, { accountId: conversation.account_id, conversationId, jid: recipient(conversation),
+          origin: awaitingAgent ? 'handoff' : 'bot', body: rideShareReceipt(conversation.memory.language) });
+        await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
+        return;
+      }
       if (!resume) await queueTurnFeedback(client, conversation, pending, history.filter(line => line.direction === 'inbound'));
       if (canReply && mode === 'bot' && pending.every(message => message.kind === 'text' && acknowledgesCatalogWait(message.body)) &&
         await row(client, `UPDATE commercial_retries SET last_inbound_id=$2
