@@ -28,9 +28,14 @@ export function asksWhereOnDevice(text: string) {
     /\b(?:lebo|stika|label|modeli?|model no)\b.{0,35}\b(?:wapi|wap|where)\b|\b(?:wapi|wap|where)\b.{0,35}\b(?:lebo|stika|label|modeli?|model no)\b/i.test(text);
 }
 
-const speedClass = /^(?:(?:AC|AXE?|BE|N)[ -]?\d{2,5}|WI[ -]?FI[ -]?[4-7])$/i;
+const speedClass = /\b(?:(?:AC|AXE?|BE|N)[ -]?\d{2,5}|WI[ -]?FI[ -]?(?:6E|[4-7]))\b/i;
+export function wifiSpeedClassOnLabel(text?: string) {
+  return text?.match(speedClass)?.[0];
+}
+
 export function isWifiSpeedClass(text: string) {
-  return speedClass.test(text.trim());
+  const value = text.trim();
+  return wifiSpeedClassOnLabel(value) === value;
 }
 
 export function identifiedDeviceReply(

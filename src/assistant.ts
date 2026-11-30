@@ -8,7 +8,7 @@ import { deepseekJson } from './deepseek.js';
 import { dashboardHelp, dashboardTopic, dashboardTopics } from './dashboard-help.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply } from './product-photo.js';
+import { asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply, wifiSpeedClassOnLabel } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -2012,8 +2012,10 @@ async function answer(
     if (read?.kind === 'device' && read.confidence >= 0.8 && /[a-z]/i.test(read.model) && /\d/.test(read.model)) {
       return identifyForHelp ? identifiedDeviceReply({ model: read.model }, memory, say) : photoReply({ model: read.model }, memory, say);
     }
-    const speed = identifyForHelp && visible?.split('\n').map(line => line.trim()).find(isWifiSpeedClass);
-    if (speed && (!read || read.kind === 'device' || read.kind === 'other')) return identifiedDeviceReply({ model: speed }, memory, say);
+    const speed = identifyForHelp && wifiSpeedClassOnLabel(visible);
+    if (speed && (!read || ['device', 'other', 'document'].includes(read.kind))) {
+      return identifiedDeviceReply({ model: speed }, memory, say);
+    }
     if (read && read.confidence >= 0.75) return understoodReply(read, memory, say, newest, photo.mediaId);
     if (identifyForHelp) return identifiedDeviceReply({}, memory, say);
     if (newest.trim() !== '[WhatsApp image]') return photoReply({}, memory, say);

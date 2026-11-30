@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, identifiedDeviceReply, labelModel, photoReply, photoInquiry, supportPhotoInquiry, understoodReply } = await import('../dist/product-photo.js');
+const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, supportPhotoInquiry, understoodReply, wifiSpeedClassOnLabel } = await import('../dist/product-photo.js');
 
 test('a photo can identify one printed model; two different models require clarification', () => {
   assert.equal(labelModel('Ruijie Reyee\nRG-RAP62-OD\nWi-Fi 6 AX3000'), 'RG-RAP62-OD');
@@ -13,6 +13,9 @@ test('a photo can identify one printed model; two different models require clari
 });
 
 test('a Wi-Fi speed class does not identify a model or trigger a POS quote', async () => {
+  assert.equal(wifiSpeedClassOnLabel('TP-LINK WIRELESS DEVICE AC1200 NETWORK DEVICE LABEL'), 'AC1200');
+  assert.equal(isWifiSpeedClass('Archer AX10'), false);
+  assert.equal(isWifiSpeedClass('Wi-Fi 6E'), true);
   const out = await photoReply({ model: 'AC1200' }, { language: 'sw' }, sw => sw);
   assert.match(out.body, /AC1200.*daraja la Wi-Fi.*Model No\./);
   assert.equal(out.memory.deviceIdentification.purpose, 'catalog');
