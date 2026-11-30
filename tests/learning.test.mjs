@@ -12,6 +12,21 @@ test('reusable technical explanations leave rates, balances and personal setups 
   assert.equal(reusableKnowledgeQuestion('Mesh inafanyaje kazi kwenye site yangu?'), false);
 });
 
+test('a direct answer naming the platform continues support without asking the model to reroute it', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const api = t.mock.method(globalThis,'fetch',async ()=>Response.json({choices:[{finish_reason:'stop',message:{
+    content:JSON.stringify({intent:'dashboard_help',dashboardTopic:'site_performance',language:'sw',query:''}),
+  }}]}));
+  const client = {query:async()=>({rows:[]})};
+  const initial = {id:'playground',stage:'inquiry',memory:{}};
+  const first = await customerTurn(client,initial,'Portal haifunguki',[]);
+  assert.equal(first.memory.support.waitingFor,'system');
+  const second = await customerTurn(client,{...initial,memory:first.memory},'Ni LubFy mkuu',[]);
+  assert.match(second.body,/LubFy.*portal.*browser/);
+  assert.equal(second.memory.support.waitingFor,'check');
+  assert.equal(api.mock.callCount(),0);
+});
+
 test('a short definition question finds a published article with the exact topic as its title', () => {
   const mesh = { id: 'mesh', title: 'Mesh', system: 'general', content: 'Mesh huunganisha access points.' };
   const unrelated = { id: 'mesh-install', title: 'Omada setup', system: 'wotefy', content: 'Mesh troubleshooting.' };

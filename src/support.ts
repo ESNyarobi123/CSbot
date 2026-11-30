@@ -9,6 +9,10 @@ const multipleDevices = /^(?:(?:nina|niko na|na|natumia|I have|I use)\s*)?(?:vif
 const sameAccountEmail = /^(?:email|imeli|barua pepe)(?:\s+(?:yangu|yang))?\s+(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)\b|\b(?:same email|usual email)\b|^(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)(?:\s+(?:mkuu|kaka))?$/i;
 const noSystemName = /\b(?:sijui (?:ni )?(?:mfumo|upi|gani)|sikumbuki (?:mfumo|jina)|not sure which|don.t know (?:which|the system))\b/i;
 
+export function supportSystemAnswer(text: string) {
+  return /^(?:(?:ni|kwa|kwenye|natumia|it['’]s|it is|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss|ndugu))?[. !]*$/i.test(text.trim());
+}
+
 export function requestsOmadaRecovery(text: string) {
   if (!/\b(?:eap(?:[ -]?\d+)?|omada)\b/i.test(text) ||
       !/\b(?:reset|re[ -]?adopt|adopt tena|kurudisha kifaa kwenye controller|readopt)\b/i.test(text)) return false;

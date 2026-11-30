@@ -20,7 +20,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
-import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
@@ -1536,7 +1536,9 @@ async function answer(
         'Got it, you already have that equipment. What would you like to use it for?'), memory: { ...memory, language } };
     }
   }
-  const knownSymptom = symptomOf(newest) || (pendingDashboard !== 'package_kind' && memory.support?.waitingFor === 'check');
+  const answeringSupportSystem = memory.support?.waitingFor === 'system' && supportSystemAnswer(newest);
+  const knownSymptom = symptomOf(newest) || answeringSupportSystem ||
+    (pendingDashboard !== 'package_kind' && memory.support?.waitingFor === 'check');
   const shortReference = newest.length <= 145 &&
     /\b(?:hiyo|ile|hicho|kile|hizo|zile|hivyo|that one|this one|those|it)\b/i.test(newest) &&
     !namesNewDevice(newest) && !priceWords.test(newest) && !quotationWords.test(newest);
@@ -1909,7 +1911,7 @@ async function answer(
         return result(say('Sawa, ukipata nafasi ya kujaribu niambie ulichoona.', 'When you get a chance to try it, let me know what you see.'));
       }
       const details = supportIntake(newest, intakeState, say).support;
-      if (explicitSystem && /^\s*(?:mkuu|kaka|boss|ndugu)?[\s.!]*$/i.test(newest.replace(/\b(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b/gi, ''))) {
+      if (explicitSystem && supportSystemAnswer(newest)) {
         memory.support = { ...details, waitingFor: 'check' };
         return result(firstSupportStep(details, say) ?? supportCheckHelp(details, say));
       }
