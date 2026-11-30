@@ -115,6 +115,20 @@ test('a short acknowledgement after an unreadable screenshot asks for the page t
   assert.equal(reply.handoff,undefined);
 });
 
+test('a brief correction recovers a pending package-edit question from the chat', async () => {
+  const history = [
+    {direction:'inbound',body:'Nataka unielekeze namna ya kubadili kifurushi mfano nilikuwa natumia masaa12 bila kikomo sasa nataka niweke masaa 24 bila kikomo'},
+    {direction:'outbound',body:'Unaona ujumbe gani kwenye skrini unapojaribu?'},
+    {direction:'inbound',body:'Duh'},
+  ];
+  const memory = {language:'sw',systemInUse:'wotefy'};
+  const reply = await say('Mbona huelewi 😅',memory,history);
+  assert.match(reply.body,/Packages.*saa 24/s);
+  assert.equal(reply.handoff,undefined);
+  const denied = await say('Sijakuuliza bei ya waya',memory,history);
+  assert.doesNotMatch(denied.body,/Packages.*saa 24/s);
+});
+
 test('a payment gateway follow-up distinguishes where revenue goes from the withdrawal fee', async () => {
   const memory = {language:'sw', systemInUse:'wotefy'};
   const gateway = await say('Duuu kwanin maan ya payment gateway', memory);

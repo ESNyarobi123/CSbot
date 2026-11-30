@@ -48,11 +48,22 @@ export function learningSignal(text: string): 'correction' | 'suggestion' | unde
   if (proposed && capability && change) return 'suggestion';
 }
 
-export function restatedCustomerRequest(text: string) {
-  if (learningSignal(text) !== 'correction') return;
-  const remainder = text.trim().replace(
+function withoutCorrectionOpening(text: string) {
+  return text.trim().replace(
     /^(?:(?:mbona|mkuu|kaka|ndugu|swahiba|samahani|no|sorry)[, ]+)*(?:hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|that(?:['’]s| is) not what i asked|you misunderstood|you(?:['’]re| are) not (?:understanding|answering))\b[\p{S}\s,.;:!?–—-]*/iu,
     '');
+}
+
+export function correctionQuestion(text: string, previous: readonly { body: string; direction: string }[]) {
+  if (learningSignal(text) !== 'correction' || withoutCorrectionOpening(text)) return;
+  return [...previous].reverse().find(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
+    !learningSignal(line.body) &&
+    !/^(?:du+h*|m+h*|eh+|ee+h?|aah+|wow|oh)?[\p{S}\s.?!,\uFE0F\u200D]*$/iu.test(line.body.trim()))?.body;
+}
+
+export function restatedCustomerRequest(text: string) {
+  if (learningSignal(text) !== 'correction') return;
+  const remainder = withoutCorrectionOpening(text);
   const restatement = /(?:^|[,.;!?]\s*|\b(?:lakini|but)\s+)(?:nilichouliza(?:\s+ni(?: kuhusu)?)?|nilimaanisha|what i (?:asked|meant) (?:was|is)|i (?:asked|meant)(?: about)?)\s*[:,–—]?\s+([\s\S]+)$/i.exec(remainder)?.[1];
   const request = (restatement ?? (remainder !== text.trim() ? remainder : '')).trim();
   if (!/^(?:sijakuuliza|hicho sijauliza|don['’]t|do not|not|sitaki)\b/i.test(request) &&

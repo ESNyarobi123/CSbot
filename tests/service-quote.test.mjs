@@ -157,8 +157,15 @@ test('a customer who corrects the assistant can restate the cable question direc
     'That’s not what I asked. What is the price for 20 meters of cable?',[]);
   assert.match(english.body,/20 m.*TZS 50,000/);
   const correctionOnly = await customerTurn(client,{...conversation,memory:{product:{id:'eap650',name:'EAP 650'}}},
-    'Hunielewi 🤣',[{direction:'inbound',body:'EAP 650 inaenda umbali gani'}]);
+    'Swahiba mbona huelewi 🤣',[
+      {direction:'inbound',body:'EAP 650 inaenda umbali gani'},
+      {direction:'outbound',body:'Unahitaji waya wa mita ngapi?'},
+      {direction:'inbound',body:'Duh'},
+      {direction:'outbound',body:'Karibu. Niambie unahitaji nini.'},
+      {direction:'inbound',body:'Hunielewi🤣🤣'},
+    ]);
   assert.match(correctionOnly.body,/umbali wa Wi‑Fi wa EAP 650/);
+  assert.match(correctionOnly.body,/Maelezo niliyonayo hayataji umbali maalum/);
   assert.doesNotMatch(correctionOnly.body,/jumla ya oda/);
 });
 

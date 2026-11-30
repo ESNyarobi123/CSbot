@@ -15,7 +15,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
 import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
-import { learningExcerpt, learningSignal, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
+import { correctionQuestion, learningExcerpt, learningSignal, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
@@ -1490,6 +1490,44 @@ async function answer(
     }
     if (learningSignal(newest) === 'correction') {
       const product = memory.product?.name;
+      const question = correctionQuestion(newest, history);
+      if (question && !quotationWords.test(question) && !supportQuestion(question)) {
+        const topic = dashboardTopic(question);
+        if (topic === 'portal_packages' || topic === 'package_change') {
+          const system = systemFrom(question) || memory.systemInUse || memory.system || '';
+          memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
+          if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
+          return { body: dashboardHelp(topic, system, say, question), memory: { ...memory, language } };
+        }
+        const model = labelModel(question);
+        const matchesProduct = product && (model
+          ? labelModel(product)?.replace(/\W/g, '') === model.replace(/\W/g, '')
+          : !namesNewDevice(question));
+        if (matchesProduct && memory.product && !cableWords.test(question) && !installationWords.test(question)) {
+          const deviceOnly = priceWords.test(question) &&
+            /\b(?:kifaa pekee|vifaa pekee|device alone|device only|hardware only|on its own)\b/i.test(question);
+          const range = rangeWords.test(question) || /\binaenda\s+(?:mita|meters?)\s+ngapi\b/i.test(question);
+          if (deviceOnly || range) {
+            const current = await readProduct(memory.product.id).catch(() => undefined);
+            if (current && deviceOnly) return {
+              body: say(`Kwa kifaa pekee, *${current.product.name}* ni ${money(current.product.price)}.`,
+                `For the device alone, *${current.product.name}* is ${money(current.product.price)}.`),
+              memory: { ...memory, language },
+            };
+            if (current && range) {
+              const sheet = await specsFor(current.product, client).catch(() => undefined);
+              const distance = coverageOf(current.product.description)?.high ?? sheet?.coverage_m;
+              return { body: say(`Nimechanganya swali lako la umbali wa Wi‑Fi wa ${product}. `,
+                `I misunderstood your question about the Wi-Fi range of ${product}. `) +
+                (distance ? say(`Kwenye taarifa za bidhaa, umbali uliorekodiwa ni hadi mita ${distance}. Ukuta na vizuizi vinaathiri umbali halisi.`,
+                  `The product information lists up to ${distance} m. Walls and other obstacles affect the actual range.`)
+                  : say('Maelezo niliyonayo hayataji umbali maalum. Unahitaji Wi‑Fi ifike mita ngapi kwenye eneo lako?',
+                    'I don’t have a recorded range for it. How far do you need the signal to reach at your site?')),
+              memory: { ...memory, language } };
+            }
+          }
+        }
+      }
       const recentQuestion = [...history].reverse().find(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
         learningSignal(line.body) !== 'correction')?.body;
       const coverage = recentQuestion && coverageQuestion(recentQuestion);

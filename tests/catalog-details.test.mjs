@@ -64,7 +64,7 @@ process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
 delete process.env.DEEPSEEK_API_KEY;
 delete process.env.CSOLUTION_POS_DB_URL;
 
-const { coverageMeters, resolveDecision, respond, serviceQuestion } = await import('../dist/assistant.js');
+const { coverageMeters, customerTurn, resolveDecision, respond, serviceQuestion } = await import('../dist/assistant.js');
 const client = { query: async () => ({ rows: [] }) };
 
 after(() => server.close());
@@ -149,6 +149,17 @@ test('an equipment-only price clarifies what the amount includes', async () => {
   const corrected = await respond(client, conversation(initial.memory), exact, []);
   assert.match(corrected.body, /^TP LINK EAP 650 — TZS 450,000 kwa kifaa pekee\./);
   assert.doesNotMatch(corrected.body, /controller|subscription|installation/i);
+  const correction = await customerTurn(client, conversation(initial.memory), 'Hujanielewa', [
+    {direction:'inbound',body:exact},
+    {direction:'outbound',body:'Mfumo uliopo na modeli vitasaidia kuchagua mpangilio unaofaa.'},
+  ]);
+  assert.match(correction.body,/Kwa kifaa pekee.*EAP 650.*450,000/);
+  assert.doesNotMatch(correction.body,/umbali|controller|subscription/i);
+  assert.equal(correction.stage,undefined);
+  const distinct = await customerTurn(client, conversation(initial.memory), 'Hunielewi🤣🤣', [
+    {direction:'inbound',body:'EAP 610 ni bei gani kwa kifaa pekee?'},
+  ]);
+  assert.doesNotMatch(distinct.body,/450,000/);
   const english = await respond(client, conversation({}), 'What is the price of EAP 610 on its own, device only?', []);
   assert.match(english.body, /^TP LINK EAP 610 — TZS 250,000 for the device alone/);
 });
