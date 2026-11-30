@@ -1,8 +1,8 @@
-import { supportQuestion, systemFrom } from './customer-text.js';
+import { supportQuestion, symptomOf, systemFrom } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
@@ -26,6 +26,24 @@ const whereToStart = /^(?:sijui pa kuanzia|naanzia wapi|where do i start)[.!? ]*
 const renewalTerms = /\b(?:renew(?:al|ing)?|reactivat\w+|kuhuisha|kuongeza muda|muda (?:wake )?umeisha|imeisha muda|expired|kuendelea kutumia)\b/i;
 const paymentSteps = /\b(?:jinsi (?:ya\s*|yakulipa)|namna (?:ya\s*)?(?:kulipa|kulipia)|nalipa(?:je| vipi)|nilipa(?:je| vipi)|hatua gani|step gani|how (?:to|do i|can i)|what (?:do i|steps?))\b/i;
 const payingPlan = /\b(?:(?:ya)?kulip(?:a|ia)|nalip(?:a|aje|ie)|nilip(?:a|aje)|pay(?:ing|ment)?)\b/i;
+
+function speedTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
+  if (symptomOf(text) || /\b(?:bei|price|cost|invoice|proforma|ninunue|nunua|buy)\b/i.test(text)) return;
+  const change = /\b(?:ongeza|kuongeza|iongeze(?:ke)?|kubadilisha|weka|kupandisha|increas\w*|rais\w*|boost\w*|upgrad\w*|chang\w*|set|adjust\w*)\b/i.test(text);
+  const guest = !accountPlan.test(text) && /\b(?:vocha|vouchers?|kifurushi|vifurushi|packages?|kwa kila (?:mteja|mtumiaji)|per (?:user|guest|customer)|for (?:each|my) (?:customers?|guests?|users?))\b/i.test(text);
+  const upstream = /\b(?:isp|fiber|fibre|mtoa huduma|line ya intaneti|internet line|broadband|eneo zima|site nzima|whole (?:site|network))\b/i.test(text);
+  const rate = /\b(?:mbps|bandwidth|speed limit|kikomo cha kasi)\b/i.test(text) ||
+    (/\b(?:kasi|speed)\b/i.test(text) && (guest || upstream || /\b(?:wi-?fi|router|intaneti|internet|access point|device|kifaa)\b/i.test(text)));
+  if (rate && change) {
+    if (guest && !upstream) return 'package_speed';
+    if (upstream && !guest) return 'connection_speed';
+    return 'speed_change';
+  }
+  if (pending !== 'speed_scope') return;
+  const reply = text.trim().replace(/[.!?]+$/, '').trim();
+  if (/^(?:(?:ni|ya|kwa|for|the)\s+)*(?:vocha|kifurushi(?: cha (?:wateja|mteja))?|vifurushi(?: vya wateja)?|(?:kila )?(?:mteja|wateja)|(?:each )?(?:guests?|customers?|users?)|(?:guest )?packages?)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'package_speed';
+  if (/^(?:(?:ni|ya|kwa|for|the|kasi ya)\s+)*(?:site nzima|eneo zima|intaneti yote|(?:whole |entire )?(?:site|network)|(?:my )?internet(?: line)?)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'connection_speed';
+}
 
 function subscriptionRenewal(text: string) {
   const account = accountPlan.test(text) || /\b(?:mfumo|billing (?:system|plan)|subscription)\b/i.test(text) || Boolean(systemFrom(text));
@@ -61,6 +79,8 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   if (pending === 'password_scope' && (platformAnswer.test(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
   if (passwordRequest.test(text) && passwordAction.test(text) &&
       !/\b(?:router|switch|ssid|wi-?fi|access point|controller|nywila ya mteja|password ya mteja|someone else|mtu mwingine)\b/i.test(text)) return 'account_password';
+  const speed = speedTopic(text, pending);
+  if (speed) return speed;
   if (supportQuestion(text)) return;
   const asksAvailability = /\b(?:kinapatikana|vinapatikana|kilipo|kipo|vipo|available|availability|do you (?:have|offer))\b/i.test(text);
   const pricedVoucher = /\b(?:kifurushi|vifurushi|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
@@ -141,6 +161,7 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
 export function pendingDashboardQuestion(topic: DashboardTopic, system: System = '', text = ''): DashboardQuestion | undefined {
   if (topic === 'qr') return 'qr_purpose';
   if (topic === 'bandwidth') return 'usage_measure';
+  if (topic === 'speed_change') return 'speed_scope';
   if (topic === 'site_sales') return 'sales_step';
   if (topic === 'sales_payment') return 'sales_checkout';
   if (topic === 'package_change') return 'package_kind';
@@ -280,6 +301,23 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
   if (topic === 'sales_demand') return say(
     'Kama ununuzi unakamilika ukijaribu, angalia kama watu wanafika kwenye Wi‑Fi na wanaelewa bei kabla ya kuamua. Linganisha idadi ya wanaounganisha na malipo yaliyokamilika kwa kipindi kilekile. Kwa saa ambazo kuna watu wengi, huwa wanaona jina la Wi‑Fi na maelekezo ya kujiunga?',
     'If a test purchase goes through, check whether visitors reach the Wi‑Fi and can see the prices before deciding. Compare connections with completed payments over the same period. At busy times, can visitors see the Wi‑Fi name and how to join?');
+  if (topic === 'speed_change') return say(
+    'Unaweza kuongeza kikomo cha Mbps cha kifurushi ikiwa intaneti yako ina kasi ya kutosha. Unataka kuongeza kasi ya intaneti kwa eneo zima au kikomo cha Mbps kwa kila mteja?',
+    'You can raise a package’s speed limit if your internet connection has capacity to spare. Do you want to increase the speed for the whole site or raise the Mbps limit per customer?');
+  if (topic === 'package_speed') {
+    const settings = system === 'wotefy' ? say(
+      'Kwenye *Packages* za WoteFy, hariri kifurushi husika na fungua *Speed & sort order* uone *Down Mbps* na *Up Mbps*.',
+      'In WoteFy, edit the customer package under *Packages*. Open *Speed & sort order* to see *Down Mbps* and *Up Mbps*.') : system === 'lubfy' ? say(
+      'Kwenye *Packages* za LubFy, hariri kifurushi husika. Kwenye *Speed* chagua kiwango kinachofaa au *Custom* kwa kasi maalumu.',
+      'In LubFy, edit the customer package under *Packages*. Under *Speed*, choose a level or select *Custom* to set your own.') : say(
+      'Kwenye dashboard, fungua kifurushi cha wateja na uangalie mipangilio ya kasi ya download na upload (Mbps).',
+      'In your dashboard, open the customer package and look for its download and upload speed limits in Mbps.');
+    return settings + ' ' + say('Chagua kiwango ambacho intaneti ya eneo inaweza kubeba hata wateja kadhaa wakiwa mtandaoni.',
+      'Choose a limit your connection can handle when several customers are online.');
+  }
+  if (topic === 'connection_speed') return say(
+    'Pima kasi kwa kompyuta iliyounganishwa kwa waya kwenye router ya intaneti, kisha linganisha na kasi ya mpango wako kwa mtoa huduma. Ikiwa kwa waya unapata kasi inayotarajiwa lakini Wi-Fi iko chini, tuangalie signal na mpangilio wa AP. Ukihitaji kasi zaidi ya mpango wako, uliza mtoa huduma kuhusu kuongeza kiwango.',
+    'Run a speed test from a computer wired to the internet router and compare it with your ISP plan. If wired speed is as expected but Wi-Fi is slower, check signal and AP layout. If you need more capacity than the plan provides, ask your ISP about upgrading.');
   const unavailable = say('Sina ufikiaji wa moja kwa moja wa takwimu za akaunti yako kupitia WhatsApp.',
     'I don’t have direct access to your account metrics through WhatsApp.');
   if (topic === 'live_rate') return unavailable + ' ' + say(

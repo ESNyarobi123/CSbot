@@ -532,6 +532,21 @@ test('a connection that repeatedly cuts out gets a targeted check after platform
   assert.match(english.body, /On LubFy.*one device drop or do they all drop together/);
 });
 
+test('speed increase distinguishes a guest limit from the site connection and keeps the platform', async () => {
+  const question = 'Habari nataka unisaidie kuongeza Mbps kwenye kifaa changu';
+  const first = await say(question);
+  assert.match(first.body, /eneo zima au kikomo cha Mbps kwa kila mteja/);
+  assert.equal(first.memory.dashboardQuestion, 'speed_scope');
+  const scoped = await say(question + ' kwenye WoteFy');
+  const guest = await say('Kwa kila mteja mkuu', scoped.memory);
+  assert.match(guest.body, /WoteFy.*Speed & sort order.*Down Mbps.*Up Mbps/);
+  assert.equal(guest.memory.dashboardQuestion, undefined);
+  const connection = await say('Eneo zima', first.memory);
+  assert.match(connection.body, /kwa waya.*mtoa huduma.*signal/);
+  const lubfy = await say('How do I raise the LubFy voucher speed limit for each guest?', { language: 'en' });
+  assert.match(lubfy.body, /LubFy.*Speed.*Custom/);
+});
+
 test('operator requests for analytics bypass an old support intake and clarify bandwidth units', async () => {
   const memory = { systemInUse: 'wotefy', support: { waitingFor: 'system', problem: 'Portal haifunguki' } };
   const results = await say('Can you analyse and temm me which of my sites are doing well', memory);

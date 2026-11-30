@@ -309,6 +309,7 @@ Use billing_recommendation when the customer is choosing, comparing or asking fo
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
+Distinguish reading a speed from wanting to increase it. For a request to increase speed, use package_speed only if the customer means a guest or voucher speed limit, and connection_speed only if they mean the site connection. Otherwise use speed_change to clarify. When dashboardQuestion is speed_scope, use the same distinction to interpret the customer's latest reply in context.
 Use dashboard_help with network_address for an unclear request for an IP or host address. Use controller_address for questions about which Omada address to enter during adoption, device_address for how to find the local IP of a router or AP, and wan_address for the address of the customer's WAN connection. Infer omitted details only from the current thread. Never invent a current IP.
 Use dashboard_help with dashboardTopic site_sales when people are not buying packages at an existing hotspot or the operator wants to know where sales are dropping. With memory.dashboardQuestion sales_step, use sales_payment when customers reach the portal, see packages or can select one. Selecting a package does not establish that payment works. With sales_checkout, use sales_demand only when the operator reports a completed purchase or says nobody connects. A concrete portal or payment error is support.
 Use dashboard_help with site_discovery when a hotspot operator asks how visitors can find out that Wi-Fi is available before joining it, and arrival_sms when they specifically ask whether nearby arrivals can get a text message or phone alert. With memory.dashboardQuestion site_discovery, read a stated site location or a reference to notifications as a follow-up unless the newest message changes the topic. Use join_wifi_qr for a QR code that joins a guest network before the visitor is connected, and portal_qr for a QR code pointing to the portal page.
@@ -1146,7 +1147,7 @@ async function answer(
   delete memory.ssidHelp;
   delete memory.paymentSettingsPending;
   delete memory.omadaSubscription;
-  const packageSystem = pendingDashboard === 'package_kind' ? memory.dashboardPackageSystem : undefined;
+  const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
@@ -1290,7 +1291,7 @@ async function answer(
     const revisitingPackage = requestedTopic === 'package_change' && previousTopic === 'portal_packages';
     const topic = revisitingPackage ? previousTopic : requestedTopic;
     if (topic) {
-      const editingPackage = topic === 'package_change' || topic === 'portal_packages' || topic === 'subscription_change';
+      const editingPackage = topic === 'package_change' || topic === 'portal_packages' || topic === 'subscription_change' || topic === 'package_speed';
       const systemStatement = editingPackage && confirmedSystem(newest.split(/\b(?:je|can i|how (?:do|can) i)\b/i, 1)[0], history);
       if (systemStatement) memory.systemInUse = systemStatement;
       const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousCustomerText ? systemFrom(previousCustomerText) : '';
@@ -1303,7 +1304,7 @@ async function answer(
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (topic === 'subscription_renewal' && system) memory.system = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
-      if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
+      if ((topic === 'package_change' || topic === 'speed_change') && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
     }
     if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {
@@ -1810,9 +1811,9 @@ async function answer(
     const topic = pendingDashboard === 'sales_step' && decision.dashboardTopic === 'sales_demand'
       ? 'sales_payment' : decision.dashboardTopic;
     const system = systemFrom(newest) ||
-      (['package_change', 'portal_packages', 'subscription_change'].includes(topic) && packageSystem) || memory.systemInUse || memory.system || '';
+      (['package_change', 'portal_packages', 'subscription_change', 'package_speed'].includes(topic) && packageSystem) || memory.systemInUse || memory.system || '';
     memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
-    if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
+    if ((topic === 'package_change' || topic === 'speed_change') && system) memory.dashboardPackageSystem = system;
     return result(dashboardHelp(topic, system, say, newest));
   }
   const selectingVenue = (decision.intent === 'site_selection' || (venueChoice.test(newest) && venueExamples.test(newest))) &&
