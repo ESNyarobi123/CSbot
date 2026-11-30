@@ -213,7 +213,7 @@ export function understoodReply(
   if (isPaymentSettingsImage(read)) return {
     memory: { ...memory, paymentSettingsPending: true },
     body: asksPaymentGatewayRole(caption, true) ? paymentGatewayRole(say, true) +
-      (/\b(?:fanyje|nifanyeje|fanye nini|what (?:do|should) i do)\b/i.test(caption) ? say(
+      (/\b(?:(?:ku)?fanya?je|nifanyeje|fanye nini|what (?:do|should) i do)\b/i.test(caption) ? say(
         ' Kama unataka kutumia akaunti yako ya mtoa huduma kupokea malipo, chagua *Add Gateway*. Unataka kutumia mtoa huduma gani?',
         ' To accept payments through your own provider account, select *Add Gateway*. Which provider would you like to use?') : '') : say(
       'Picha inaonyesha sehemu ya *Payment gateways*, ambapo unachagua au kuongeza njia za kupokea malipo. Unataka nikueleze kazi ya gateway au unauliza jinsi ya kuiunganisha?',

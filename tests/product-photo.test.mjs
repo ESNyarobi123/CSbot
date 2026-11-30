@@ -73,6 +73,9 @@ test('gateway minimums on a payment settings screen do not reset the quote or be
   const caption = understoodReply({...read,kind:'payment_settings'},{},sw=>sw,'Sehemu hii inahusika vipi?');
   assert.match(caption.body,/inayochakata malipo.*hali ya muamala/);
   assert.equal(caption.stage,undefined);
+  const guidance = understoodReply({...read,kind:'payment_settings'},{},sw=>sw,
+    'Shida ipo apo nataka kuelewa section iyo ap mim natakiwa kufanyje');
+  assert.match(guidance.body,/inayochakata malipo.*Add Gateway/);
   assert.equal(photoInquiry('What is a payment gateway? [WhatsApp image]','inquiry'),true);
 });
 
