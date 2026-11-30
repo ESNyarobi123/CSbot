@@ -239,6 +239,26 @@ test('an expired platform subscription gets renewal steps, distinct from voucher
   }
 });
 
+test('password help clarifies mailbox versus platform and never needs the customer’s password', async () => {
+  const first = await say('Nataka kubadili password ya email',{language:'sw',systemInUse:'lubfy'});
+  assert.match(first.body,/WoteFy au LubFy.*email yenyewe/);
+  assert.equal(first.memory.dashboardQuestion,'password_scope');
+  const follow = await say('Sijui pa kuanzia',first.memory);
+  assert.match(follow.body,/ukurasa unaotumia kuingia kawaida/);
+  assert.equal(follow.memory.dashboardQuestion,'password_scope');
+  const answer = await say('Wotefy',follow.memory);
+  assert.match(answer.body,/WoteFy.*Settings → Password.*Forgot password/);
+  assert.equal(answer.memory.dashboardQuestion,undefined);
+  assert.equal(answer.handoff,undefined);
+  const inbox = await say('Gmail yangu',first.memory);
+  assert.match(inbox.body,/tovuti rasmi ya huduma ya email/);
+  assert.doesNotMatch(inbox.body,/WoteFy|LubFy/);
+  const lubfy = await say('I forgot my LubFy password and can’t log in',{language:'en'});
+  assert.match(lubfy.body,/LubFy.*Settings → Login.*Forgot password/);
+  const router = await say('Nataka kubadili password ya router',first.memory);
+  assert.doesNotMatch(router.body,/email yenyewe|Settings → Password/);
+});
+
 test('a vague IP request clarifies which address and follows the platform answer', async () => {
   const first = await say('habari naomba i.p inayutumikasasa');
   assert.match(first.body,/IP ya router.*WAN.*Inform URL/);

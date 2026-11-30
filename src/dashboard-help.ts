@@ -1,8 +1,8 @@
 import { supportQuestion, systemFrom } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
@@ -18,6 +18,11 @@ const packageObject = /\b(?:vifurushi|kifurushi|packages?|passes|plans?|mpango|s
 const customerPackages = /\b(?:wateja|wageni|portal|hotspot|day pass|vocha|voucher|customers?|guests?)\b/i;
 const accountPlan = /\b(?:subscription|mpango wa (?:mfumo|akaunti)|plan (?:yangu|yetu|ya (?:mfumo|akaunti|mwezi|wote[ -]?fy|lub[ -]?fy))|(?:my|our) plan|(?:monthly|account|platform|reseller) plan)\b/i;
 const platformAnswer = /^(?:(?:ni|kwa|kwenye|natumia|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i;
+const mailboxAnswer = /^(?:(?:ni|ya|kwa|my|the)\s+)*(?:gmail|outlook|yahoo(?: mail)?|email|inbox|barua pepe)(?:\s+yangu)?[.! ]*$/i;
+const namedMailbox = /\b(?:gmail|outlook|yahoo(?: mail)?|email inbox|akaunti ya barua pepe)\b/i;
+const passwordRequest = /\b(?:password|nenosiri|nywila)\b/i;
+const passwordAction = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|nimesahau|nimesaua|sikumbuki|forgot|forgotten|reset|change|update)\b/i;
+const whereToStart = /^(?:sijui pa kuanzia|naanzia wapi|where do i start)[.!? ]*$/i;
 const renewalTerms = /\b(?:renew(?:al|ing)?|reactivat\w+|kuhuisha|kuongeza muda|muda (?:wake )?umeisha|imeisha muda|expired|kuendelea kutumia)\b/i;
 const paymentSteps = /\b(?:jinsi (?:ya\s*|yakulipa)|namna (?:ya\s*)?(?:kulipa|kulipia)|nalipa(?:je| vipi)|nilipa(?:je| vipi)|hatua gani|step gani|how (?:to|do i|can i)|what (?:do i|steps?))\b/i;
 const payingPlan = /\b(?:(?:ya)?kulip(?:a|ia)|nalip(?:a|aje|ie)|nilip(?:a|aje)|pay(?:ing|ment)?)\b/i;
@@ -52,6 +57,10 @@ function discoveryLocation(text: string) {
 }
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
+  const trims = text.trim();
+  if (pending === 'password_scope' && (platformAnswer.test(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
+  if (passwordRequest.test(text) && passwordAction.test(text) &&
+      !/\b(?:router|switch|ssid|wi-?fi|access point|controller|nywila ya mteja|password ya mteja|someone else|mtu mwingine)\b/i.test(text)) return 'account_password';
   if (supportQuestion(text)) return;
   const asksAvailability = /\b(?:kinapatikana|vinapatikana|kilipo|kipo|vipo|available|availability|do you (?:have|offer))\b/i.test(text);
   const pricedVoucher = /\b(?:kifurushi|vifurushi|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
@@ -129,7 +138,7 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   if (/\b(?:doing well|performing|performance|best performing|compare|rank|top sites|which of my sites|utendaji|inayoongoza|zinaongoza|linaloongoza|linganisha)\b/i.test(text)) return 'site_performance';
 }
 
-export function pendingDashboardQuestion(topic: DashboardTopic, system: System = ''): DashboardQuestion | undefined {
+export function pendingDashboardQuestion(topic: DashboardTopic, system: System = '', text = ''): DashboardQuestion | undefined {
   if (topic === 'qr') return 'qr_purpose';
   if (topic === 'bandwidth') return 'usage_measure';
   if (topic === 'site_sales') return 'sales_step';
@@ -139,10 +148,29 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'device_address') return 'network_address';
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'subscription_renewal' && !system) return 'renewal_platform';
+  if (topic === 'account_password' && !system && !namedMailbox.test(text) && !mailboxAnswer.test(text.trim())) return 'password_scope';
   if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'account_password') {
+    if (system) {
+      const platform = system === 'wotefy' ? 'WoteFy' : 'LubFy';
+      const section = system === 'wotefy' ? '*Settings → Password*' : '*Settings → Login*';
+      return say(
+        `Ukiwa bado ndani ya ${platform} na unakumbuka nenosiri lako, fungua ${section} na chagua kubadili nenosiri. Ukishindwa kuingia, fungua ukurasa rasmi wa kuingia, bonyeza *Forgot password?* na fuata hatua zinazotumwa kwenye email ya akaunti yako. Weka nenosiri jipya na code kwenye ukurasa rasmi pekee.`,
+        `If you’re signed in to ${platform} and know your current password, open ${section} to change it. If you can’t sign in, choose *Forgot password?* on the official sign-in page and follow the instructions sent to your account email. Enter your new password and any code on the official page only.`);
+    }
+    if (namedMailbox.test(text) || mailboxAnswer.test(text.trim())) return say(
+      'Fungua programu au tovuti rasmi ya huduma ya email yako na uangalie mipangilio ya usalama. Ukishindwa kuingia, chagua *Forgot password?* kwenye ukurasa wake wa kuingia. Weka code ya uthibitisho kwenye ukurasa huo pekee.',
+      'Open your email provider’s official app or site and go to its security settings. If you can’t sign in, choose *Forgot password?* on its sign-in page. Enter any verification code on that official page only.');
+    if (whereToStart.test(text.trim())) return say(
+      'Anza kwenye ukurasa unaotumia kuingia kawaida. Ukiufungua, jina la juu ni WoteFy, LubFy, Gmail au huduma nyingine? Jina hilo tu linatosha kunielekeza.',
+      'Start with the page where you usually sign in. What name do you see at the top: WoteFy, LubFy, Gmail, or another service? I only need the service name.');
+    return say(
+      'Unataka kubadili nenosiri la kuingia WoteFy au LubFy, au nenosiri la email yenyewe? Niambie unapoingia kawaida, nikuelekeze pa kuanzia.',
+      'Do you want to change the password you use for WoteFy or LubFy, or the password for your email inbox? Tell me where you normally sign in.');
+  }
   if (topic === 'network_address') return say(
     'Unahitaji anwani ipi? Ni IP ya router au AP kwenye mtandao wako, IP inayoonekana kwenye WAN, au *Inform URL* ya Omada Controller?',
     'Which address do you need? The local IP of your router or AP, the WAN IP shown on your router, or the Omada Controller’s *Inform URL*?');

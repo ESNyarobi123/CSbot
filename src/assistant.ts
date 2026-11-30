@@ -1243,10 +1243,12 @@ async function answer(
       const renewalSystem = topic === 'subscription_renewal' && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
-      const system = systemFrom(newest) || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
-        renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
+      const statedSystem = systemFrom(newest);
+      const system = topic === 'account_password' ? statedSystem :
+        statedSystem || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+          renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (topic === 'subscription_renewal' && system) memory.system = system;
-      memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
+      memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
       if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
     }
