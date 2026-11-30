@@ -190,6 +190,11 @@ test('an expired platform subscription gets renewal steps, distinct from voucher
   assert.deepEqual(followup.memory.lastSupport,current.lastSupport);
   const wotefy = await say('Jinsi yakulipa na fuata step gani ili niweze kuendelea kutumia huu mfumo wa wotefy');
   assert.match(wotefy.body,/Renew & pay.*checkout/);
+  const restored = await say('Jinsi ya kulipia mfumo ukiwa muda umeisha',{},[
+    {direction:'inbound',body:'Nataka kutoa pesa kwenye mfumo wa WoteFy'},
+  ]);
+  assert.match(restored.body,/Renew & pay/);
+  assert.match((await say('Muda umeisha nalipaje kwenye mfumo?',restored.memory)).body,/Renew & pay/);
   const lubfy = await say('How do I renew my expired LubFy subscription?',{language:'en'});
   assert.match(lubfy.body,/Billing.*Mobile money.*Wallet/);
   for(const message of ['How do my guests pay for vouchers in WoteFy?', 'I already paid, but my WoteFy subscription still shows expired']) {

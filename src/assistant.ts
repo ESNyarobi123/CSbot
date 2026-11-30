@@ -1243,6 +1243,7 @@ async function answer(
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
       const system = systemFrom(newest) || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
         renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
+      if (topic === 'subscription_renewal' && system) memory.system = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
       if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
