@@ -174,6 +174,9 @@ export function supportCheckHelp(support: Intake, say: Say) {
     case 'redirect': return say(
       'Kwenye simu iliyounganishwa na Wi‑Fi hiyo, fungua browser uangalie kama ukurasa wa kuingia kwenye Wi‑Fi unaonekana. Unaona ukurasa gani?',
       'On a phone connected to that Wi-Fi, open a browser and check whether the Wi-Fi sign-in page appears. What page do you see?');
+    case 'omada_portal_bypass': return say(
+      'Kwenye site yako ya Omada, tafuta *Portal* kwenye mipangilio ya uthibitishaji. Fungua portal profile kisha angalia orodha ya *SSID & Network*. Je, ina jina lilelile la Wi-Fi unaloona kwenye simu ya mgeni?',
+      'In the affected Omada site, look for *Portal* in the authentication settings. Open the portal profile and look at *SSID & Network*. Does it list the same network name the guest’s phone shows?');
     case 'offline': return say(
       'Kwanza angalia kama taa za kifaa zinawaka. Kama umefungua dashboard tayari, angalia hali inayoonekana kwenye orodha ya vifaa. Inaonyesha Offline au hali nyingine?',
       'First, check whether the device lights are on. If you have the dashboard open, check the status shown in the device list. Does it say Offline or something else?');
@@ -234,6 +237,9 @@ export function firstSupportStep(
   say: (sw: string, en: string) => string,
 ) {
   const symptom = symptomOf(support.problem ?? '');
+  if (symptom === 'omada_portal_bypass') return say(
+    'Kwenye site husika ya Omada, angalia kama portal profile imewashwa na kama imechagua SSID ileile ambayo wageni wanatumia. Kifaa kinaweza kuonekana Online wakati SSID bado haijahusishwa na portal. SSID hiyo imechaguliwa kwenye profile?',
+    'In the affected Omada site, check whether the portal profile is enabled and includes the same SSID your guests join. The AP can be online while the SSID is missing from the portal profile. Is that SSID selected in the profile?');
   if (symptom === 'package_edit') return say(
     'Fungua kifurushi ulichokuwa unahariri. Ukibonyeza kuhifadhi, je kuna sehemu iliyo na ujumbe wa hitilafu? Niambie ujumbe unaoonekana au kama kitufe cha kuhifadhi hakifanyi kazi.',
     'Open the package you were editing. When you try to save, is there an error next to a field? Tell me what the message says or if the save button does not respond.');

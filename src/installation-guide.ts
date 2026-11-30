@@ -14,6 +14,20 @@ const families = [
 type Family = typeof families[number][0];
 export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string };
 
+export function sharedOmadaNetwork(text: string, say: Say) {
+  if (!families[0][1].test(text) || supportQuestion(text) ||
+      !/\b(?:ssid moja|j(?:ina|n) moja|same (?:wi-?fi |network )?name|(?:one|single) ssid)\b/i.test(text)) return;
+  const five = /\b5\s*(?:g|ghz)\b/i.test(text);
+  const two = /\b2[.,]4(?:\s*(?:g|ghz))?\b/i.test(text);
+  if (!five) return;
+  if (!two && /\b4\s*g\b/i.test(text)) return say(
+    'Unamaanisha bendi za Wi-Fi za Omada, 2.4 GHz na 5 GHz, zionekane kwa jina moja? Hilo linawezekana kwenye AP inayotumia bendi zote mbili. Kama unamaanisha intaneti ya laini ya simu ya 4G na 5G, niambie modeli ya router unayotumia.',
+    'Do you mean showing Omada’s 2.4 GHz and 5 GHz Wi-Fi bands under one name? That’s possible on an AP that supports both bands. If you mean 4G and 5G mobile internet, what router model are you using?');
+  if (two) return say(
+    'Ndiyo. Kwenye Omada Controller, chagua site husika, fungua WLAN, kisha hariri jina la Wi-Fi (SSID) unalotaka kutumia. Kwenye Band, chagua 2.4 GHz na 5 GHz ikiwa AP inazitumia zote mbili. Kama SSID hiyo inatumia portal ya wageni, hakikisha bado imechaguliwa kwenye portal profile.',
+    'Yes. In Omada Controller, open the site’s WLAN settings and edit the network name (SSID) you want to use. Under Band, select 2.4 GHz and 5 GHz if the AP supports both. If that SSID uses a guest portal, check that the portal profile still includes it.');
+}
+
 const guides: Record<Family, readonly [string, string]> = {
   omada: [
     'Unganisha AP kwenye uplink na chanzo cha umeme kinachoendana na modeli. Kwenye Omada Controller, hakikisha AP inaonekana na ipo kwenye site sahihi. Portal ya wageni inaunganishwa kwa maelekezo ya mfumo uliochagua.',

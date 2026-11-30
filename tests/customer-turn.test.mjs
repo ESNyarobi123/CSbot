@@ -17,6 +17,21 @@ test('an unreadable provider template cannot trigger a previously open support c
   assert.deepEqual(reply.memory.support, memory.support);
 });
 
+test('router explanations, shared Wi-Fi names and portal bypass keep distinct intents', async () => {
+  const router = await say('Kwan Kaz ya router n nn',{product:{id:'1',name:'EAP 650'}});
+  assert.match(router.body,/Router inaunganisha.*access point/);
+  assert.doesNotMatch(router.body,/POS/);
+  const bands = await say('Nina omada natk 5g na 4g zote ziwe znasoma jn moja');
+  assert.match(bands.body,/2.4 GHz na 5 GHz.*jina moja.*laini ya simu/);
+  const exact = await say('Omada 2.4 GHz na 5 GHz nitumie jina moja vipi?');
+  assert.match(exact.body,/WLAN.*Band.*portal profile/);
+  const direct = await say('Habari, EAP yangu iko Online kwenye Omada Controller lakini Portal haiwaki. Google inafunguka bila Portal.');
+  assert.match(direct.body,/portal profile.*SSID.*profile/);
+  assert.equal(direct.memory.support.waitingFor,'check');
+  const where = await say('Naangalia wapi?',direct.memory);
+  assert.match(where.body,/Portal.*SSID & Network/);
+});
+
 test('a new multi-model invoice request invalidates the old preview and its PDF follow-up', async () => {
   const product = { id:'old', name:'EAP 650' };
   const order = { currency:'TZS', lines:[{ productId:'old', name:'EAP 650', quantity:2, unitPrice:450000, role:'device' }] };
