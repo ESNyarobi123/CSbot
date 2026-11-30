@@ -85,7 +85,7 @@ export function supportSummary(support: NonNullable<Conversation['memory']['supp
 }
 
 type SupportDetails = NonNullable<Conversation['memory']['lastSupport']>;
-export type SupportAlertStatus = 'handoff' | 'guidance' | 'reopened' | 'awaiting_help';
+export type SupportAlertStatus = 'handoff' | 'guidance' | 'reopened' | 'awaiting_help' | 'payment_dispute';
 
 export const handoffPrompt = {
   sw: 'Habari, ulipata msaada kwa swali lako? Kama bado unahitaji msaada, tuambie hapa.',
@@ -236,15 +236,18 @@ export function supportAdminMessage(
   const limit = (value: string | undefined, max: number) => value && value.length > max ? value.slice(0, max - 1) + '…' : value;
   const details = hasAttachment ? { ...support,
     problem: limit(support.problem, 220), checkResult: limit(support.checkResult, 140) } : support;
-  const next = status === 'guidance'
+  const next = status === 'payment_dispute'
+    ? 'Kagua muamala ulioripotiwa kwenye rekodi za mfumo na uthibitishe akaunti kupitia njia rasmi. Soma maelezo kamili kwenye Inbox kabla ya kujibu.'
+    : status === 'guidance'
     ? 'Soma mazungumzo na fuatilia ikiwa mteja ataripoti kuwa tatizo linaendelea.'
     : support.system && support.email
       ? `Fungua mazungumzo, kagua akaunti kwenye ${systemLabel(support.system)} kwa email hiyo, kisha mjibu mteja kwenye Inbox.`
       : 'Fungua mazungumzo kwenye Inbox, kagua dalili zilizotajwa na omba taarifa zinazohitajika kuendelea.';
   return [
-    '*CSbot | Msaada wa kiufundi*',
+    status === 'payment_dispute' ? '*CSbot | Muamala unaobishaniwa*' : '*CSbot | Msaada wa kiufundi*',
     [
-      `*Hali* ${status === 'guidance' ? 'Mteja amepewa hatua za ukaguzi' :
+      `*Hali* ${status === 'payment_dispute' ? 'Inahitaji ukaguzi wa haraka' :
+        status === 'guidance' ? 'Mteja amepewa hatua za ukaguzi' :
         status === 'reopened' ? 'Mteja amesema tatizo bado lipo' :
         status === 'awaiting_help' ? 'Mteja amesema bado hajapata msaada' : 'Inasubiri mhudumu'}`,
       `*Mazungumzo* #${conversation.id}`,

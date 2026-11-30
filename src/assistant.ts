@@ -23,7 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { paymentHelp } from './payment-help.js';
+import { paymentDisputeDetails, paymentHelp, reportsUnauthorizedPayment } from './payment-help.js';
 import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1134,6 +1134,25 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (reportsUnauthorizedPayment(newest)) {
+      const problem = say('Mteja ameripoti muamala ambao hakuidhinisha.', 'Customer reports a transaction they did not authorize.');
+      const details = paymentDisputeDetails(newest);
+      const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system ||
+        (memory.handoffPending ? memory.lastSupport?.system : undefined);
+      if (details && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' && memory.lastSupport?.problem === problem &&
+          memory.lastSupport.checkResult === details) {
+        return { body: say('Taarifa hiyo ipo kwenye kesi ileile. Endelea hapa ukipata taarifa mpya kuhusu muamala.',
+          'That report is on the same case. Share any new transaction details here.'), memory: { ...memory, language } };
+      }
+      memory.lastSupport = { problem, checkResult: details || undefined, system };
+      delete memory.support;
+      delete memory.supportUpdate;
+      delete memory.diagnosticRequest;
+      return { body: say(
+        'Nimepokea taarifa kwamba hukuidhinisha muamala huo. Unahitaji ukaguzi wa haraka wa timu ya malipo. Kama muamala unaonekana pia kwa mtoa huduma wako wa malipo, uripoti kupitia njia yake rasmi. Ficha PIN, nenosiri na OTP kwenye taarifa utakazotuma hapa.',
+        'I’ve received your report that you did not authorize the transaction. Our payments team needs to review it promptly. If it also appears with your payment provider, report it through their official channel. Keep your PIN, password and verification codes private.'),
+      memory: { ...memory, language }, handoff: true, supportAlert: 'payment_dispute' };
+    }
     if (requestsOmadaRecovery(newest)) {
       const system = systemFrom(newest.replace(/\b(?:https?:\/\/)?(?:[\w-]+\.)*(?:ssdomada|lubfy)\.(?:site|online)(?:\/\S*)?/gi, ' ')) || undefined;
       const recentSupport = memory.support ?? (memory.handoffPending && !newSite &&

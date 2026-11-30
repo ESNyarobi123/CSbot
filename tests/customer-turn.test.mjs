@@ -151,6 +151,32 @@ test('a payment gateway follow-up distinguishes where revenue goes from the with
   assert.doesNotMatch(fault.body, /Total from wallet|gateway na mipangilio/);
 });
 
+test('an unauthorized wallet transaction interrupts routine withdrawal and support flows', async () => {
+  const memory = {language:'sw',support:{system:'wotefy',problem:'Portal haifunguki',waitingFor:'check'},
+    supportUpdate:{status:'details'},diagnosticRequest:{id:'old'}};
+  const report = await say('Habari LubFy\nNinaripoti muamala ambao sikufanya mimi\nTarehe: 22 Nov 2026\nKiasi: TZS 23,000 (Receive 20,000 + Fees 3,000)\nHali: Pending\nSikutoa hiyo pesa. My password is password-fixture',memory);
+  assert.equal(report.supportAlert,'payment_dispute');
+  assert.equal(report.handoff,true);
+  assert.equal(report.stage,undefined);
+  assert.equal(report.memory.lastSupport.system,'lubfy');
+  assert.match(report.memory.lastSupport.checkResult,/22 Nov 2026.*TZS 23,000.*Pending/);
+  assert.doesNotMatch(JSON.stringify(report.memory.lastSupport),/password-fixture/);
+  assert.equal(report.memory.support,undefined);
+  assert.equal(report.memory.diagnosticRequest,undefined);
+  assert.doesNotMatch(report.body,/chagua kutoa|imerudishwa/);
+  const english = await say('There is a withdrawal on my WoteFy wallet. I did not authorize this transaction.',{language:'en'});
+  assert.equal(english.supportAlert,'payment_dispute');
+  assert.match(english.body,/payments team.*official channel/);
+  const how = await say('Jinsi ya kutoa pesa kwenye mfumo nafanyaje', {});
+  assert.match(how.body,/Unatumia WoteFy au LubFy/);
+  const wotefy = await say('Sijui jinsi yakutoa pesa yangu kwenye mfumo huu wa wotefy naomba msaada please', how.memory);
+  assert.match(wotefy.body,/Withdrawals.*Fee/);
+  assert.equal(wotefy.handoff,undefined);
+  for (const text of ['Sikutuma risiti ya malipo bado', 'What if I see an unauthorized withdrawal?', 'Ada ya kutoa pesa ni kiasi gani kwa LubFy?']) {
+    assert.notEqual((await say(text,{})).supportAlert,'payment_dispute');
+  }
+});
+
 test('a vague IP request clarifies which address and follows the platform answer', async () => {
   const first = await say('habari naomba i.p inayutumikasasa');
   assert.match(first.body,/IP ya router.*WAN.*Inform URL/);

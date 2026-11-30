@@ -21,6 +21,7 @@ import { offerDiagnostic } from './support-diagnostics.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
 import type { IncomingPhoto } from './product-photo.js';
+import { reportsUnauthorizedPayment } from './payment-help.js';
 
 interface Presence { accountId: string; jid: string }
 
@@ -282,11 +283,12 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const previousTurn = history.at(-1);
       if (canReply && !resume && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
+      const paymentDispute = reportsUnauthorizedPayment(newest);
       if (update?.status === 'resolution_queued' && update.outboundId &&
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',
           [update.outboundId, conversationId])) await startSupportConfirmation(client, conversation);
       if (canReply && update?.status === 'awaiting_confirmation' && eligible && !resume &&
-        !asksCaseStatus && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest)) {
+        !paymentDispute && !asksCaseStatus && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest)) {
         const feedback = await supportConfirmation(newest, conversation.memory.lastSupport?.problem);
         if (feedback === 'confirmed' || feedback === 'still_broken') {
           const fixed = feedback === 'confirmed';
@@ -319,7 +321,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       if (conversation.memory.supportUpdate?.status === 'details' &&
-          eligible && !resume && !asksCaseStatus && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest) && !/\?\s*$/.test(newest)) {
+          eligible && !resume && !paymentDispute && !asksCaseStatus && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest) && !/\?\s*$/.test(newest)) {
         const memory = { ...conversation.memory };
         delete memory.supportUpdate;
         delete memory.documentSummary;
