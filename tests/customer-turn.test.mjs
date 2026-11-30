@@ -179,6 +179,30 @@ test('an album can answer a support question from the readable screen instead of
     assert.deepEqual(reply.memory.support,memory.support);
   });
 
+test('a screenshot of the same issue supplements the open support case only once', async () => {
+  const lastSupport = { problem: 'Portal ya Wi-Fi haifunguki', system: 'wotefy', checkResult: 'Baadhi ya simu zinaathirika' };
+  const memory = { language: 'sw', handoffPending: true, lastSupport };
+  const photo = { count: 1, images: [{ mediaId: '44', base64: '', mimetype: 'image/png' }] };
+  const caption = 'Iyo ishu inanitesa sana kaka';
+  const reply = await customerTurn(client, chat(memory), caption, [], false, photo);
+  assert.match(reply.body, /Nimeongeza picha kwenye kesi yako/);
+  assert.equal(reply.handoff, true);
+  assert.equal(reply.supportAlert, 'handoff');
+  assert.deepEqual(reply.memory.lastSupport, { ...lastSupport, evidenceMediaId: '44' });
+  assert.equal(reply.memory.support, undefined);
+  const duplicate = await customerTurn(client, chat(reply.memory), caption, [], false, photo);
+  assert.match(duplicate.body, /tayari ipo kwenye kesi/);
+  assert.equal(duplicate.handoff, undefined);
+  const unavailable = await customerTurn(client, chat(memory), caption, [], false, { count: 1 });
+  assert.match(unavailable.body, /Sijaweza kufungua picha/);
+  assert.deepEqual(unavailable.memory.lastSupport, lastSupport);
+  const checked = await customerTurn(client, chat({ language: 'sw', support: { ...lastSupport, waitingFor: 'check' } }),
+    '[WhatsApp image]', [], false, photo);
+  assert.equal(checked.handoff, true);
+  assert.equal(checked.memory.lastSupport.evidenceMediaId, '44');
+  assert.doesNotMatch(checked.body, /tuma picha ya ujumbe/);
+});
+
 test('a short acknowledgement after an unreadable screenshot asks for the page title', async () => {
   const memory = {language:'sw',support:{system:'wotefy',waitingFor:'problem',evidenceMediaId:'44'}};
   const oldPrompt = 'Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?';

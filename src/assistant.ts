@@ -10,7 +10,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, pendingDashboardQuestio
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, type IncomingPhoto } from './product-photo.js';
+import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -1531,6 +1531,23 @@ async function answer(
           `For ${meters} m, I don’t have a verified specification showing that ${memory.product.name} will reach that far. Is the path open, or are there walls or trees in the way?`), memory: { ...memory, language } };
       }
     }
+    const openCase = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
+    const caseSystem = systemFrom(newest);
+    if (photo && openCase?.problem && !memory.support && !memory.deviceIdentification &&
+        (!caseSystem || caseSystem === openCase.system) && isCaseScreenshot(newest)) {
+      const evidenceMediaId = screenshotMediaId(photo);
+      if (!evidenceMediaId) return { body: say('Sijaweza kufungua picha hapa. Ukiweza, niandikie ujumbe unaoonekana kwenye skrini.',
+        'I couldn’t open the screenshot here. If you can, type the message shown on the screen.'), memory: { ...memory, language } };
+      const alreadyAttached = evidenceMediaId === openCase.evidenceMediaId;
+      memory.lastSupport = { ...openCase, evidenceMediaId };
+      return {
+        body: alreadyAttached ? say('Picha hiyo tayari ipo kwenye kesi yako.', 'That screenshot is already attached to your case.') : say(
+          'Nimeongeza picha kwenye kesi yako ili timu iione pamoja na maelezo uliyotoa.',
+          'I’ve added the screenshot to your case so the team can see it alongside the details you shared.'),
+        memory: { ...memory, language },
+        ...(alreadyAttached ? {} : { handoff: true, supportAlert: 'handoff' as const }),
+      };
+    }
     if (photo && (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) && supportPhotoInquiry(newest, memory)) {
       const images = 'count' in photo ? photo.images ?? [] : [photo];
       // OCR processes compete for CPU under the worker's container limit.
@@ -1540,7 +1557,7 @@ async function answer(
         if (screen) return understoodReply(screen, { ...memory, language }, say, newest, image.mediaId);
       }
       const read = 'count' in photo ? undefined : await understandImage(photo, language);
-      const mediaId = 'count' in photo ? images[0]?.mediaId : photo.mediaId;
+      const mediaId = screenshotMediaId(photo);
       if (read?.kind === 'error' && read.confidence >= 0.75)
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       if (read && read.confidence >= 0.75 && isPaymentSettingsImage(read))
@@ -2113,7 +2130,8 @@ async function answer(
     const guide = await row<{ content: string; source_url: string | null }>(client, 'SELECT content,source_url FROM knowledge WHERE published AND id=$1', [system + '-onboarding']);
     return result(guide ? [guide.content, guide.source_url].filter(Boolean).join('\n') : say('Timu inaweza kukusaidia kuanza usajili kwenye ' + system + '.', 'Our team can help you register for ' + system + '.'), guide ? {} : { handoff: true });
   }
-  const shoppingNow = (purchaseWords.test(newest) || (memory.product && cableWords.test(newest) && !coverageQuestion(newest)) ||
+  const shoppingText = photo ? newest.replace(/\[WhatsApp (?:image|album)\]/gi, '') : newest;
+  const shoppingNow = (purchaseWords.test(shoppingText) || (memory.product && cableWords.test(newest) && !coverageQuestion(newest)) ||
     (deviceQuery(newest) && /\b(?:nahitaji|nataka|need|buy)\b/i.test(newest))) && !supportQuestion(newest)
     && !emailOf(newest) && (!systemFrom(newest) || namesNewDevice(newest) || Boolean(deviceQuery(newest)));
   if (shoppingNow && memory.support) delete memory.support;
@@ -2169,10 +2187,11 @@ async function answer(
         return result(say('Vizuri, asante kwa kunijulisha kuwa sasa inafanya kazi. Nimeweka tatizo hili kuwa limetatuliwa.',
           'Thanks for confirming it’s working. I’ve marked this issue resolved.'), { confirmedSupportCheck: true });
       }
-      memory.lastSupport = { ...details, checkResult: lateEmail && newest.trim().toLowerCase() === lateEmail
+      memory.lastSupport = { ...details, evidenceMediaId: screenshotMediaId(photo) ?? details.evidenceMediaId,
+        checkResult: lateEmail && newest.trim().toLowerCase() === lateEmail
         ? undefined : newest === '[WhatsApp image]' ? say('Mteja ametuma picha.', 'Customer sent a screenshot.') : newest.slice(0, 280) };
       delete memory.support;
-      return result(supportReceipt(memory.lastSupport, say, true), { handoff: true, supportAlert: 'handoff' });
+      return result(supportReceipt(memory.lastSupport, say, !photo), { handoff: true, supportAlert: 'handoff' });
     }
     if (/\b(?:ile ile|ileile|same email|usual email)\b/i.test(newest)) {
       const previous = [...history].reverse().find(line => line.direction === 'inbound' && emailOf(line.body) === line.body.trim().toLowerCase());

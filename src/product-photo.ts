@@ -142,6 +142,17 @@ export function supportPhotoInquiry(text: string, memory: Conversation['memory']
     /\b(?:haifunguki|inagoma|imegoma|imekwama|error|hitilafu|tatizo|shida|(?:can.t|cannot) log ?in|not working)\b/i.test(text);
 }
 
+export function isCaseScreenshot(text: string) {
+  const caption = text.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim();
+  if (/\b(?:risiti|receipt|nimelipa|nimeshalipa|payment sent|bei|price|stock|nunua|buy)\b/i.test(caption)) return false;
+  return !caption || /\b(?:(?:hiyo|iyo|ile|hili|hilo) (?:ishu|issue|shida|tatizo)|(?:the )?same (?:issue|problem|error)|bado (?:hili )?(?:ni )?(?:tatizo|shida))\b/i.test(caption);
+}
+
+export function screenshotMediaId(photo?: IncomingPhoto) {
+  if (!photo) return;
+  return 'count' in photo ? photo.images?.find(image => image.mediaId)?.mediaId : photo.mediaId;
+}
+
 export async function printedModel(base64: string) {
   return readPhotoText(base64).then(text => text ? labelModel(text) : undefined);
 }
