@@ -18,7 +18,7 @@ import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, lo
 import { correctionQuestion, learningExcerpt, learningSignal, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
@@ -972,8 +972,18 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
     const greeting = openingGreeting(newest);
     const quote = conversation.memory;
+    const reaction = conversationalReaction(newest);
     const commissionPending = quote.commissionCheck || offeredCommissionCheck([...history].reverse()
       .find(line => line.direction === 'outbound')?.body ?? '');
+    const openSupport = quote.support || quote.handoffPending && quote.lastSupport;
+    const otherPending = quote.awaitingService || quote.installationQuote?.awaiting || quote.documentRequest ||
+      quote.coverageExtension || quote.dashboardQuestion || quote.omadaBandChoicePending || commissionPending;
+    if (!onlyDetect && (reaction === 'hesitation' || reaction === 'receipt' && openSupport && !otherPending)) {
+      const body = openSupport
+        ? say('Sawa. Ukipata taarifa zaidi kuhusu tatizo, unaweza kuendelea hapa.', 'Okay. If you have more details about the issue, you can continue here.')
+        : say('Nipo hapa ukitaka tuendelee.', 'I’m here if you’d like to continue.');
+      return { body, memory: { ...quote, language, replyStatus: 'answered' } };
+    }
     if (!onlyDetect && quote.lastQuote && !quote.awaitingService && !quote.installationQuote?.awaiting &&
         !quote.documentRequest && !quote.support && !quote.survey && !quote.setup && !quote.coverageExtension && !quote.dashboardQuestion && !quote.omadaBandChoicePending && !commissionPending &&
         /^(?:ok(?:ay)?|sawa|poa|got it)(?:\s+(?:mkuu|kaka|dada|boss))?[.! ]*$/i.test(newest.trim())) {

@@ -11,7 +11,7 @@ import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { beat } from './heartbeat.js';
 import { advanceSale, currentSale, withoutQuote } from './sales.js';
-import { latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripRideShare } from './customer-text.js';
+import { conversationalReaction, latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripRideShare } from './customer-text.js';
 import {
   alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue, handleHandoffFeedback,
   markFollowUpSent, recipient, scheduleFollowUp, setCustomerOptedOut, setMode, type Conversation,
@@ -282,6 +282,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const update = conversation.memory.supportUpdate;
       const previousTurn = history.at(-1);
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
+      const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
@@ -291,7 +292,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',
           [update.outboundId, conversationId])) await startSupportConfirmation(client, conversation);
       if (canReply && update?.status === 'awaiting_confirmation' && eligible && !resume &&
-        !paymentQuestion && !asksCaseStatus && !justAsksForSupport && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest)) {
+        !paymentQuestion && !asksCaseStatus && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest)) {
         const feedback = await supportConfirmation(newest, conversation.memory.lastSupport?.problem);
         if (feedback === 'confirmed' || feedback === 'still_broken') {
           const fixed = feedback === 'confirmed';
@@ -324,7 +325,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       if (conversation.memory.supportUpdate?.status === 'details' &&
-          eligible && !resume && !paymentQuestion && !asksCaseStatus && !justAsksForSupport && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest) && !/\?\s*$/.test(newest)) {
+          eligible && !resume && !paymentQuestion && !asksCaseStatus && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest) && !/\?\s*$/.test(newest)) {
         const memory = { ...conversation.memory };
         delete memory.supportUpdate;
         delete memory.documentSummary;

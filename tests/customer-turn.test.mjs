@@ -484,7 +484,7 @@ test('a greeting receives a welcome on a new or active chat', async () => {
 });
 
 test('greeting shorthand and well-being questions get a reply in Kiswahili', async () => {
-  for (const [text, expected] of [['Hbar', /^Habari/], ['Uko poa', /^Niko poa/]]) {
+  for (const [text, expected] of [['Hbar', /^Habari/], ['Mamb vp', /^Mambo/], ['Uko poa', /^Niko poa/]]) {
     const reply = await say(text, { language: 'en' });
     assert.match(reply.body, expected);
     assert.equal(reply.memory.language, 'sw');
@@ -499,6 +499,24 @@ test('greeting shorthand and well-being questions get a reply in Kiswahili', asy
   assert.deepEqual(farewell.memory.support, memory.support);
   assert.match((await say('Wwe unajishuhulisha na nn')).body,/WoteFy na LubFy/);
   assert.match((await say('Hbar, vifaa vina waka na kuzima')).body, /tatizo|WoteFy|umeme/i);
+});
+
+test('short support reactions preserve an open case while a substantive message gets a real answer', async () => {
+  const lastSupport = { problem: 'Ombi la kutoa pesa linaonyesha Pending', system: 'wotefy' };
+  const memory = { language: 'sw', handoffPending: true, lastSupport, supportUpdate: { status: 'details' } };
+  for (const text of ['Mmh', 'Sawa', 'Okay boss']) {
+    const turn = await say(text, memory);
+    assert.match(turn.body, /taarifa zaidi kuhusu tatizo|more details about the issue/);
+    assert.equal(turn.handoff, undefined);
+    assert.deepEqual(turn.memory.lastSupport, lastSupport);
+    assert.deepEqual(turn.memory.supportUpdate, memory.supportUpdate);
+  }
+  const report = await say('Sawa, mteja kalipia lakini hajaunganishwa', memory);
+  assert.match(report.body, /status ya muamala/);
+  const greeted = await say('Mamb vp', { language: 'en', support: { system: 'wotefy', waitingFor: 'problem' } });
+  assert.match(greeted.body, /^Mambo/);
+  assert.equal(greeted.memory.support.waitingFor, 'problem');
+  assert.equal((await say('Mmh')).body, 'Nipo hapa ukitaka tuendelee.');
 });
 
 test('a returning WoteFy user reports early voucher disconnection without repeating the platform', async () => {

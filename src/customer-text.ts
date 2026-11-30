@@ -224,8 +224,15 @@ const smallTalkWords = new Set([
 const greetingWord = /^(mambo+|vipi|vpp|niaje|habari|hujambo|sijambo|shikamoo|salama|poa|safi|nzuri|hello+|hi+|hey+|yo|sup|sasa|morning|afternoon|evening|asubuhi|mchana|jioni|usiku|night|a[h]?sante|shukran|thanks|thank|thx|kaka|dada|mkuu|boss|bro|brother|chief|mzee)$/;
 export function normalizedSmallTalk(text: string) {
   return text.toLowerCase().replace(/\b(?:hbar|habar|habali)\b/g, 'habari')
+    .replace(/\bmamb\b/g, 'mambo').replace(/\b(?:vp|vpp|vip)\b/g, 'vipi')
     .replace(/\b(?:pow|powa)\b/g, 'poa').replace(/\b(?:usku|usik)\b/g, 'usiku')
     .replace(/\bkwema\b/g, 'salama').replace(/\bhellow\b/g, 'hello');
+}
+
+export function conversationalReaction(text: string) {
+  const plain = text.trim().replace(/[\s,.!\u2026\p{S}\uFE0F]+$/u, '');
+  if (/^(?:sawa|ok(?:ay)?|got it)(?:\s+(?:mkuu|kaka|ndugu|dada|boss))?$/i.test(plain)) return 'receipt';
+  if (/^(?:h?m{2,}h?|a{2,}h+|eh+)(?:\s+(?:mkuu|kaka|ndugu|dada|boss))?$/i.test(plain)) return 'hesitation';
 }
 
 export function isFarewell(text: string) {
@@ -334,7 +341,7 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   if (explicit) return explicit;
   if (smallTalkOnly(text)) {
     const greeting = normalizedSmallTalk(text);
-    if (/\b(?:habari|salama|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
+    if (/\b(?:habari|mambo|vipi|niaje|salama|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
     if (/\b(?:good night|hello)\b/.test(greeting)) return 'en';
   }
   const sw = swMarkers.test(text) || powerCycle.test(text);
