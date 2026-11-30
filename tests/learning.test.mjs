@@ -138,3 +138,23 @@ test('an explanation question never opens the catalog just because the model cho
   assert.match(result.body,/Unaweza kufafanua/);
   assert.equal(result.stage,undefined);
 });
+
+test('semantic routing distinguishes viability, unrelated requests and a pending location', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const client = { query: async () => ({ rows: [] }) };
+  let decision = { intent: 'business_viability', statedLocation: 'Arusha' };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ finish_reason: 'stop',
+    message: { content: JSON.stringify({ language: 'sw', query: '', ...decision }) } }] }));
+  const say = (body, memory = {}) => customerTurn(client, { id: 'playground', stage: 'inquiry', memory }, body, []);
+  const open = await say('Nikiweka hotspot Mlandizi nitarudisha mtaji kweli?');
+  assert.doesNotMatch(open.body, /Arusha/);
+  assert.equal(open.memory.survey.waitingFor, 'location');
+  decision = { intent: 'off_topic' };
+  const unrelated = await say('Nitumie mapishi ya keki', open.memory);
+  assert.match(unrelated.body, /vifaa vya mtandao/);
+  assert.equal(unrelated.memory.survey.waitingFor, 'location');
+  decision = { intent: 'general', reply: 'Unataka kufahamu nini?' };
+  const location = await say('Mlandizi Sokoni', unrelated.memory);
+  assert.match(location.body, /Mlandizi Sokoni/);
+  assert.equal(location.memory.survey.waitingFor, 'site');
+});

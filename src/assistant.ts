@@ -35,13 +35,14 @@ type IncomingPhoto = { base64: string; mimetype: string; mediaId?: string } | { 
 export type ChatLine = ReplyHistoryLine;
 
 const decisionSchema = z.object({
-  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview']),
+  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic']),
   language: z.enum(['sw', 'en']),
   query: z.string().max(100),
   system: z.enum([...systemName.options, '']).default(''),
   kind: z.enum([...planKind.options, '']).default(''),
   site: z.string().max(80).default(''),
   reply: z.string().max(900).default(''),
+  statedLocation: z.string().trim().max(80).optional(),
   evidence: z.array(z.object({ id: z.string().max(100), quote: z.string().min(10).max(400) })).max(3).optional(),
   sendImage: z.boolean().default(false),
 });
@@ -250,7 +251,7 @@ async function decide(text: string, memory: Conversation['memory'], history: Cha
   const contents = JSON.stringify({ newest: [...new Set(text.split('\n').map(line => line.trim()))].join('\n'), memory: { system: memory.system, product: memory.product?.name,
     plan: memory.plan, planning: memory.planning, lastQuote: memory.lastQuote,
     options: memory.productOptions?.slice(-12).map(item => item.name), awaitingService: memory.awaitingService,
-    supportStep: memory.support?.waitingFor, siteFacts: memory.facts, requirements: memory.requirements,
+    supportStep: memory.support?.waitingFor, siteFacts: memory.facts, requirements: memory.requirements, survey: memory.survey,
     hasCompleteOrder: Boolean(memory.installationQuote?.order), proformaNumber: memory.issuedProforma?.number },
     history, approvedKnowledge: knowledge.map(entry => ({ ...entry, content: entry.content.slice(0, 3000) })) });
   const value = await deepseekJson({
@@ -268,6 +269,8 @@ Work through this order before choosing an intent:
    A length next to a device is coverage, not cable: "access point ya mita 300" asks for an AP that covers 300 m. Only a cable word (waya/cable) or a fitting word makes metres a cable order.
 5. When the customer names a device category with no model ("access point", "router", "switch"), set product and return just the category as query ("access point") — never the whole sentence. When they ask for other models after a list ("hauna model zingine", "others?", "more"), set product with an empty query so the catalog list widens.
 Classify based on the newest customer messages. product covers purchase, price, stock or photo of hardware. A bare model such as "EAP 650" is a product price request, never small talk.
+Use business_viability when the person is asking whether their proposed Wi-Fi or voucher business could earn money or cover its running costs. A question about paying their bill, buying a plan, or requesting a price is another intent. For business_viability, copy the location literally into statedLocation if they named one in the newest message. Leave it empty otherwise.
+Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use support when the customer says their system or device has a problem, even if the first report is vague. While supportStep is active, an observation or error message usually answers the pending support question. Clearly stated new sales questions and requests for a person can change the topic.
 Return the device identity as query only when the customer supplied it. For a reference to the remembered product, leave the query empty.
 plan requires the customer to specify the kind: subscription for operator software, wifi for end-user internet, bundle for equipment + services.
@@ -1212,12 +1215,22 @@ async function answer(
     ({ body, memory, ...changes });
   const draftReply = !priceWords.test(newest) && !purchaseWords.test(newest) && !quotationWords.test(newest) &&
     approvedGeneralReply(decision, knowledge);
-  const supportedReply = draftReply ? await verifyGeneralReply(decision, knowledge, newest) : undefined;
+  const surveyTown = memory.survey?.town?.toLowerCase();
+  const area = newest.trim().replace(/[.! ]+$/, '');
+  const addsArea = memory.survey?.purpose === 'viability' && memory.survey.waitingFor === 'site' &&
+    Boolean(surveyTown && area.toLowerCase().startsWith(surveyTown + ' '));
+  const surveyLocation = (memory.survey?.waitingFor === 'location' || addsArea) &&
+    decision.intent !== 'off_topic' &&
+    /^[\p{L}][\p{L}'’-]{1,25}(?:\s+[\p{L}][\p{L}'’-]{1,25}){0,3}$/u.test(area) &&
+    !/\b(?:nahitaji|naomba|nataka|nitumie|tuma|bei|vifaa|karibu|endelea|mfumo|support|ifanye|device|wi-?fi|wotefy|lubfy|router|nini|gani|send|price|what|why)\b/i.test(area);
+  const asksViability = profitQuestion(newest) || decision.intent === 'business_viability';
+  const supportedReply = draftReply && !asksViability && !surveyLocation
+    ? await verifyGeneralReply(decision, knowledge, newest) : undefined;
   if (supportedReply) {
     memory.trace = decision.evidence?.map(item => `Answered using approved knowledge: ${item.id}`);
     return result(supportedReply, { trace: memory.trace });
   }
-  if (draftReply) return result(say('Nahitaji ufafanuzi kidogo ili nikujibu kwa usahihi. Ni sehemu gani hasa unayotaka nieleze?',
+  if (draftReply && !asksViability && !surveyLocation) return result(say('Nahitaji ufafanuzi kidogo ili nikujibu kwa usahihi. Ni sehemu gani hasa unayotaka nieleze?',
     'I need a little clarification to answer accurately. Which part would you like explained?'));
   if (position && !selectedOption) {
     const total = memory.lastOptionIds?.length ?? memory.productOptions?.length;
@@ -1234,6 +1247,11 @@ async function answer(
       `${en} I’ve shared your request with the team so they can verify the details.`),
     { notify: true, alertTitle: 'Taarifa za mauzo zinahitaji ukaguzi' });
   };
+  if (!onlyDetect && !photo && decision.intent === 'off_topic' &&
+      !supportQuestion(newest) && !priceWords.test(newest) && !quotationWords.test(newest) && !namesNewDevice(newest)) {
+    return result(say('Ninaweza kukusaidia kuhusu vifaa vya mtandao, biashara ya Wi-Fi, WoteFy au LubFy.',
+      'I can help with networking equipment, Wi-Fi businesses, WoteFy or LubFy.'));
+  }
   if (browsingAlternatives) {
     const currentName = memory.product?.name ?? '';
     const category = deviceQuery(newest) || (/\b(?:EAP|(?:RG[ -]?)?RAP)[ -]?\d/i.test(currentName)
@@ -1316,7 +1334,7 @@ async function answer(
   const startsBusiness = /\b(?:wi-?fi|hotspot|intaneti|internet|billing|vocha|vouchers?)\b/i.test(newest) &&
     /\b(?:nianze|kuanza|nianzie|start(?:ing)?|getting started)\b/i.test(newest) &&
     /\b(?:biashara|kuuza|sina vifaa|business|sell(?:ing)?|no equipment)\b/i.test(newest);
-  if (!onlyDetect && startsBusiness && !monthly && !priceWords.test(newest) && !supportQuestion(newest)) {
+  if (!onlyDetect && startsBusiness && !monthly && !priceWords.test(newest) && !supportQuestion(newest) && !asksViability) {
     delete memory.support;
     const town = /\b(?:huku|nipo|niko)\s+([\p{L}]{2,30})\s+mjini\b/iu.exec(newest)?.[1];
     memory.survey = { waitingFor: 'site', town };
@@ -1357,15 +1375,27 @@ async function answer(
     return result(say(`Kwa kuanza biashara ya Wi-Fi${where}, ningeshauri uanze na eneo moja lenye wateja. Kwenye survey tungeangalia wateja wanakaa wapi, intaneti inayopatikana hapo na sehemu nzuri za kuweka access point. Hapo tunaweza kukadiria gharama za vifaa na kuchagua mfumo wa kukusanya malipo. Eneo unalolenga ni la aina gani, kwa mfano hostel, soko au makazi?`,
       'I’d start with one site. A survey would check where customers spend time, which internet connection is available and where the access points could go. That gives us a basis for an equipment budget and a billing system. What kind of site are you considering, for example a hostel, market or residential area?'));
   }
-  if (!onlyDetect && profitQuestion(newest) && !monthly && !supportQuestion(newest)
+  if (!onlyDetect && asksViability && !monthly && !supportQuestion(newest)
       && !['human', 'ready_to_pay', 'payment_reported'].includes(decision.intent)) {
     delete memory.support;
-    const town = /\b(?:ukija|kuja|huku|nipo|niko)\s+([\p{L}]{2,30})\s+mjini\b/iu.exec(newest)?.[1];
-    memory.survey = { waitingFor: 'site', town };
-    const where = town ? ' ' + town[0].toUpperCase() + town.slice(1).toLowerCase() + ' mjini' : '';
-    return result(say(
-      `Biashara ya Wi-Fi billing${where} inaweza kuleta faida, lakini faida inategemea mambo matatu: idadi ya wateja wanaolipa, bei ya packages zako, na gharama za intaneti na vifaa. Kwa kawaida faida inakuja pale mapato ya kila siku yanapozidi gharama za kila mwezi (intaneti, umeme na matengenezo). Nisaidie nkadirie: eneo unalolenga ni la aina gani — hostel, soko au makazi — na unatarajia wateja wangapi kwa siku?`,
-      `A Wi-Fi billing business${where} can be profitable, but profit comes down to three things: how many paying customers you have, your package pricing, and your internet and equipment costs. Profit usually starts when daily income passes your monthly running costs (internet, power and maintenance). Let me help you estimate: what kind of site are you targeting — a hostel, market or residential area — and how many customers do you expect a day?`));
+    const stated = decision.statedLocation;
+    const verifiedLocation = stated && /^[\p{L}][\p{L}'’ -]{1,79}$/u.test(stated) &&
+      newest.toLowerCase().includes(stated.toLowerCase()) ? stated : undefined;
+    const explicitTown = /\b(?:ukija|kuja|huku|nipo|niko)\s+([\p{L}]{2,30})\s+mjini\b/iu.exec(newest)?.[1];
+    const town = explicitTown ?? verifiedLocation;
+    memory.survey = { waitingFor: town ? 'site' : 'location', town, purpose: 'viability' };
+    const where = town ? ' ' + town[0].toUpperCase() + town.slice(1) + (explicitTown ? ' mjini' : '') : '';
+    const basis = say(`Ili kujua kama biashara ya Wi-Fi${where} inaweza kuleta faida, linganisha mapato na gharama za kipindi kilekile. Kwa mwezi, kadiria idadi ya wateja wanaolipa na bei ya vocha, kisha toa gharama za intaneti, umeme, mfumo na matengenezo. Gharama za kununua vifaa zinaathiri muda wa kurudisha mtaji.`,
+      `To assess a Wi-Fi business${where}, compare revenue and costs over the same period. Estimate monthly sales from paying customers and voucher prices, then subtract internet, electricity, billing and maintenance costs. Equipment costs affect how long it takes to recover your investment.`);
+    const ask = town ? say('Eneo unalolenga ni la aina gani, kwa mfano hostel, soko au makazi?',
+      'What kind of site are you considering, such as a hostel, market or residential area?')
+      : say('Unalenga mtaa au eneo gani hasa?', 'Which neighbourhood or area are you considering?');
+    return result(basis + '\n\n' + ask);
+  }
+  if (!onlyDetect && surveyLocation && !photo && !monthly && !supportQuestion(newest)) {
+    memory.survey = { ...memory.survey, town: area, waitingFor: 'site', purpose: 'viability' };
+    return result(say(`Sawa, ${area}. Ili tukadirie mahitaji ya Wi-Fi hapo, unalenga hostel, soko, makazi au aina nyingine ya eneo?`,
+      `Got it, ${area}. To estimate demand there, is this for a hostel, market, residential area or another kind of site?`));
   }
   const asksForSetup = /\b(?:vifaa|equipment|hardware|devices)\b/i.test(newest) &&
     /\b(?:wi[ -]?fi|hotspot|billing|vocha)\b/i.test(newest) &&
@@ -1396,14 +1426,32 @@ async function answer(
     }
   }
   if (!onlyDetect && memory.survey && !monthly && !signup) {
+    if (memory.survey.waitingFor === 'pass_price' && memory.survey.payingDaily) {
+      const passPrice = /^(?:tzs\s*|tsh\s*|sh\s*)?(\d[\d,]{0,8})\s*(?:tzs|tsh|sh)?[.! ]*$/i.exec(newest.trim())?.[1];
+      const amount = passPrice ? Number(passPrice.replace(/,/g, '')) : 0;
+      if (amount > 0) {
+        const daily = money({ amount: amount * memory.survey.payingDaily, currency: 'TZS' });
+        delete memory.survey;
+        return result(say(`Kwa makadirio hayo, mapato kabla ya gharama ni ${daily} kwa siku. Zidisha kwa siku utakazofanya biashara kwa mwezi, kisha toa gharama za intaneti, umeme, mfumo na matengenezo za mwezi huo.`,
+          `With those assumptions, estimated revenue before costs is ${daily} per day. Multiply by your operating days in a month, then subtract that month’s internet, electricity, billing and maintenance costs.`));
+      }
+    }
     const place = /^(?:ni |kwenye |eneo la |ni eneo la )?(hostel|hosteli|soko|sokoni|makazi|nyumba|shule|hoteli|hostels?|market|school|hotel)[.! ]*$/i.exec(newest.trim());
     if (place && memory.survey.waitingFor === 'site') {
       memory.survey = { ...memory.survey, site: place[1], waitingFor: 'users' };
+      if (memory.survey.purpose === 'viability') return result(say(
+        `Kwa ${place[1]}${memory.survey.town ? ' eneo la ' + memory.survey.town : ''}, unakadiria watu wangapi watanunua vocha kwa siku?`,
+        `For that ${place[1]}${memory.survey.town ? ' in ' + memory.survey.town : ''}, how many people do you expect to buy a pass each day?`));
       return result(say(`Kwa ${place[1]}, tuanze na sehemu ambazo watu watatumia Wi-Fi zaidi. Unatarajia watu wangapi watakuwa mtandaoni kwa wakati mmoja?`,
         `For the ${place[1]}, let’s start with the busiest areas. How many people do you expect online at the same time?`));
     }
     const count = /^(?:(?:kama|takribani|karibu|watu|watumiaji|about)\s+)*(\d{1,5})(?:\s+(?:users|people|watu|watumiaji))?[.! ]*$/i.exec(newest.trim());
     if (count && Number(count[1]) > 0 && memory.survey.waitingFor === 'users') {
+      if (memory.survey.purpose === 'viability') {
+        memory.survey = { ...memory.survey, waitingFor: 'pass_price', payingDaily: Number(count[1]) };
+        return result(say(`Kwa makadirio ya wateja ${count[1]} kwa siku, zidisha idadi hiyo kwa bei ya vocha na siku za biashara kwa mwezi. Kisha linganisha makadirio hayo na gharama zote za mwezi. Unapanga kuuza vocha kwa bei gani?`,
+          `Multiply your estimate of ${count[1]} paying customers per day by your pass price and your operating days per month. Compare that total with all monthly costs. How much would you charge per pass?`));
+      }
       memory.requirements = { ...memory.requirements, users: Number(count[1]) };
       const site = memory.survey.site;
       delete memory.survey;

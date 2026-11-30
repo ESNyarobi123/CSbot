@@ -44,7 +44,8 @@ export interface Conversation {
     requirements?: { coverageMeters?: number; users?: number;
       obstacles?: 'open' | 'obstructed'; environment?: 'indoor' | 'outdoor' | 'mixed' };
     /** Which planning flow produced the current shortlist. */
-    survey?: { waitingFor: 'site' | 'users'; town?: string; site?: string };
+    survey?: { waitingFor: 'location' | 'site' | 'users' | 'pass_price'; town?: string; site?: string;
+      purpose?: 'viability'; payingDaily?: number };
     planning?: 'mesh' | 'coverage';
     quoteFor?: 'product' | 'plan';
     documentRequest?: import('./quotation.js').DocumentRequest;

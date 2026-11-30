@@ -114,9 +114,12 @@ export function regionQuestion(text: string) {
  * not turn it into a product-availability question ("which product?").
  */
 export function profitQuestion(text: string) {
-  if (!/\b(?:faida|mapato|profit|income|revenue|biashara|business)\b/i.test(text)) return false;
-  return /\b(?:faida|mapato|profit|income|revenue)\b/i.test(text)
-    && /\b(?:biashara|business|wifi|wi-?fi|hotspot|billing|intaneti|internet|mfumo|system|wotefy|lubfy)\b/i.test(text);
+  if (/\b(?:faida|mapato|profit\w*|income|revenue)\b/i.test(text)) {
+    return /\b(?:biashara|business|wi[ -]?fi|hotspot|billing|vocha|intaneti|internet|mfumo|system|wotefy|lubfy)\b/i.test(text);
+  }
+  return /\b(?:biashara|business|wi[ -]?fi|hotspot|billing|vocha)\b/i.test(text) &&
+    /\b(?:inalipa|it pays|worth (?:it|starting))\b/i.test(text) &&
+    !/\b(?:unalipa(?:je| wapi)|nalipa(?:je| wapi)|kulipia|payment method)\b/i.test(text);
 }
 
 export const emailPattern = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/u;

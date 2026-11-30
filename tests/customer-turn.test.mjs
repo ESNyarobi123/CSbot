@@ -288,6 +288,23 @@ test('a profitability question gets business advice, never a product prompt', as
   assert.equal(reply.memory.survey?.town, 'kigoma');
 });
 
+test('an informal viability question keeps the neighbourhood and estimates daily sales', async () => {
+  const opening = await say('hivi mwanza biashara ya wifi ukiangalia inalipa kweli');
+  assert.match(opening.body, /mapato na gharama za kipindi kilekile/);
+  assert.equal(opening.memory.survey.waitingFor, 'location');
+  const location = await say('Mwanza mkuyuni', opening.memory);
+  assert.match(location.body, /Mwanza mkuyuni/);
+  assert.equal(location.memory.survey.town, 'Mwanza mkuyuni');
+  const venue = await say('Hostel', location.memory);
+  assert.match(venue.body, /watanunua vocha kwa siku/);
+  const demand = await say('30', venue.memory);
+  assert.match(demand.body, /vocha kwa bei gani/);
+  assert.equal(demand.memory.requirements?.users, undefined);
+  const projection = await say('500', demand.memory);
+  assert.match(projection.body, /mapato kabla ya gharama ni TZS 15,000 kwa siku/);
+  assert.equal(projection.memory.survey, undefined);
+});
+
 test('short answers to the survey continue planning in the same chat', async () => {
   const first = await say('Nahitaji survey ya WiFi');
   const site = await say('Hostel', first.memory);
