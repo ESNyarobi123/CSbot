@@ -183,3 +183,31 @@ test('an unseen wording for business reports keeps its semantic intent', async (
   assert.match(reply.body,/Analytics in LubFy.*revenue/);
   assert.equal(reply.memory.support.waitingFor,'system');
 });
+
+test('a model supplied for personal-device help is read literally in text and photos', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  let model = 'R7000';
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const payload = JSON.parse(options.body);
+    const vision = payload.messages[0].content.includes('Decide "kind"');
+    const value = vision
+      ? { kind:'device', model:'AC1200',brand:'TP-Link', confidence:0.95 }
+      : { intent:'device_identity',language:'en',query:model };
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]});
+  });
+  const client = { query:async()=>({rows:[]}) };
+  const chat = { id:'playground',stage:'inquiry',memory:{ language:'en',
+    deviceIdentification:{purpose:'help'},product:{id:'old',name:'Old sales quote'} } };
+  const exact = await customerTurn(client,chat,'The label reads Netgear R7000',[]);
+  assert.match(exact.body,/model shown is R7000/i);
+  assert.equal(exact.memory.product.id,'old');
+  model = 'R7000X';
+  const inferred = await customerTurn(client,chat,'The label reads Netgear R7000',[]);
+  assert.doesNotMatch(inferred.body,/R7000X/);
+  assert.match(inferred.body,/sticker underneath/);
+  const image = await customerTurn(client,chat,'[WhatsApp image]',[],false,
+    {base64:Buffer.from('no readable OCR').toString('base64'),mimetype:'image/png'});
+  assert.match(image.body,/AC1200 usually indicates a Wi-Fi class/);
+  assert.doesNotMatch(image.body,/price|stock/i);
+  assert.equal(image.memory.deviceIdentification.model,undefined);
+});

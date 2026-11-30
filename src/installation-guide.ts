@@ -41,7 +41,7 @@ const guides: Record<Family, readonly [string, string]> = {
   ],
 };
 
-const setupRequest = /\b(?:nafungaje|ninafungaje|nitaifungaje|nafanyaje installation|nasanidi vipi|kuinstall vipi|namna ya (?:kuinstall|kufunga|kusanidi|kuunganisha)|jinsi ya (?:kuinstall|kufunga|kusanidi|kuunganisha)|hatua za (?:installation|kufunga|kusanidi|kuunganisha)|how (?:to|do i|can i) (?:install|set up|configure|connect)|installation guide|setup guide|setup steps)\b/i;
+const setupRequest = /\b(?:nafungaje|ninafungaje|nitaifungaje|nafanyaje installation|nasanidi vipi|kuinstall vipi|nataka ku(?:i|ki)?unganisha|namna ya (?:kuinstall|kufunga|kusanidi|kuunganisha)|jinsi ya (?:kuinstall|kufunga|kusanidi|kuunganisha)|hatua za (?:installation|kufunga|kusanidi|kuunganisha)|how (?:to|do i|can i) (?:install|set up|configure|connect)|installation guide|setup guide|setup steps)\b/i;
 const pricing = /\b(?:bei|price|gharama|cost|shingapi|how much|quotation|invoice)\b/i;
 const familyOf = (text: string) => families.find(([, pattern]) => pattern.test(text))?.[0];
 const firmwareOf = (text: string) =>
@@ -62,10 +62,13 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
 
   const refersToQuote = /\b(?:hii|hiki|hiyo|ile|yake|this|that|it)\b/i.test(text);
   const quoted = refersToQuote ? memory.product?.name ?? '' : '';
+  const identified = memory.deviceIdentification?.purpose === 'help' ? memory.deviceIdentification : undefined;
+  const identifiedFamily = familyOf([identified?.brand, identified?.model].filter(Boolean).join(' '));
+  const useIdentified = explicit && !writtenModel && (!named || named === identifiedFamily);
   const previous = explicit || (named && memory.setup?.family && named !== memory.setup.family) ? undefined : memory.setup;
-  const family = named ?? familyOf(quoted) ?? previous?.family;
+  const family = named ?? (useIdentified ? identifiedFamily : undefined) ?? familyOf(quoted) ?? previous?.family;
   const selected = system || previous?.system || undefined;
-  const model = writtenModel ?? modelOf(quoted) ?? previous?.model;
+  const model = writtenModel ?? (useIdentified ? identified?.model : undefined) ?? modelOf(quoted) ?? previous?.model;
   const firmware = writtenFirmware ?? previous?.firmware;
   const identity = { family, system: selected, model, firmware };
   memory.setup = identity;

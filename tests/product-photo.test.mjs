@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, labelModel, photoReply, photoInquiry, supportPhotoInquiry, understoodReply } = await import('../dist/product-photo.js');
+const { errorFromScreenText, identifiedDeviceReply, labelModel, photoReply, photoInquiry, supportPhotoInquiry, understoodReply } = await import('../dist/product-photo.js');
 
 test('a photo can identify one printed model; two different models require clarification', () => {
   assert.equal(labelModel('Ruijie Reyee\nRG-RAP62-OD\nWi-Fi 6 AX3000'), 'RG-RAP62-OD');
   assert.equal(labelModel('SKU EAP650  EAP 650'), 'EAP 650');
   assert.equal(labelModel('AX3000 Wi-Fi 6   IP55'), undefined);
+  assert.equal(labelModel('Model: Archer C6   AC1200'), 'ARCHER C6');
+  assert.equal(labelModel('Model: hAP ax2'), 'HAP AX2');
   assert.equal(labelModel('Compare EAP 650 and EAP 610'), undefined);
+});
+
+test('a Wi-Fi speed class does not identify a model or trigger a POS quote', async () => {
+  const out = await photoReply({ model: 'AC1200' }, { language: 'sw' }, sw => sw);
+  assert.match(out.body, /AC1200.*daraja la Wi-Fi.*Model No\./);
+  assert.equal(out.memory.deviceIdentification.purpose, 'catalog');
+  assert.equal(out.memory.deviceIdentification.model, undefined);
+  assert.equal(out.stage, undefined);
+  const help = identifiedDeviceReply({ model: 'EAP 650' }, {}, sw => sw);
+  assert.match(help.body, /EAP 650.*msaada wa kuunganisha/);
+  assert.equal(help.memory.deviceIdentification.model, 'EAP 650');
+  assert.equal(help.memory.product, undefined);
 });
 
 test('receipt captions and explicit model names skip image recognition', () => {

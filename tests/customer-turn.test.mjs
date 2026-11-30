@@ -199,6 +199,27 @@ test('a model or product code is optional when asking for help choosing a device
   assert.match((await say('SKU ndio nini?', noModel.memory)).body, /namba ya kumbukumbu/);
 });
 
+test('brand and model replies after an existing-device question continue identification and setup', async () => {
+  const history = [{ direction:'outbound', body:'Unatumia brand na model gani ya kifaa, na eneo lako lina ukubwa gani?' }];
+  const brand = await say('Tp link omada', {}, history);
+  assert.match(brand.body, /chapa Tp link omada.*chini au nyuma.*Model No\./);
+  assert.equal(brand.memory.deviceIdentification.purpose, 'help');
+  assert.equal(brand.memory.product, undefined);
+  const where = await say('Wap ten', brand.memory);
+  assert.match(where.body, /stika iliyo chini au nyuma/);
+  const speed = await say('AC1200', where.memory);
+  assert.match(speed.body, /daraja la Wi-Fi/);
+  const model = await say('Model EAP 650', speed.memory);
+  assert.equal(model.memory.deviceIdentification.model, 'EAP 650');
+  const setup = await say('Nataka kuiunganisha na WoteFy', model.memory);
+  assert.match(setup.body, /Omada Controller.*EAP 650/s);
+  assert.equal(setup.stage, undefined);
+  const oldPrompt = [{ direction:'outbound', body:'Nimesoma AC1200 kwenye picha. Bado sijathibitisha bei na stock ya modeli hiyo. Unaweza kuthibitisha modeli kamili iliyo kwenye lebo?' }];
+  const recovered = await say('Wap ten', {}, oldPrompt);
+  assert.match(recovered.body, /Model No\./);
+  assert.equal(recovered.memory.deviceIdentification.purpose, 'catalog');
+});
+
 test('the Wi-Fi business messages from WhatsApp start a beginner consultation', async () => {
   const opening = await say('mimi nipo kigoma ila nipo kigoma mjini nawaza nianze biashara ya ya wifi billing system ila sijui nianzie wap sina vifaa ila sina elimu ya biashara hii unanishaulije');
   assert.match(opening.body, /Kigoma mjini.*eneo moja/);

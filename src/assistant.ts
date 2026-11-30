@@ -8,7 +8,7 @@ import { deepseekJson } from './deepseek.js';
 import { dashboardHelp, dashboardTopic, dashboardTopics } from './dashboard-help.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { errorFromScreenText, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply } from './product-photo.js';
+import { asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -36,7 +36,7 @@ type IncomingPhoto = { base64: string; mimetype: string; mediaId?: string } | { 
 export type ChatLine = ReplyHistoryLine;
 
 const decisionSchema = z.object({
-  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity', 'dashboard_help', 'site_selection']),
+  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity']),
   language: z.enum(['sw', 'en']),
   query: z.string().max(100),
   system: z.enum([...systemName.options, '']).default(''),
@@ -263,7 +263,7 @@ async function decide(text: string, memory: Conversation['memory'], history: Cha
     plan: memory.plan, planning: memory.planning, lastQuote: memory.lastQuote,
     options: memory.productOptions?.slice(-12).map(item => item.name), awaitingService: memory.awaitingService,
     supportStep: memory.support?.waitingFor, siteFacts: memory.facts, requirements: memory.requirements, survey: memory.survey,
-    dashboardQuestion: memory.dashboardQuestion,
+    dashboardQuestion: memory.dashboardQuestion, deviceIdentification: memory.deviceIdentification,
     hasCompleteOrder: Boolean(memory.installationQuote?.order), proformaNumber: memory.issuedProforma?.number },
     history, approvedKnowledge: knowledge.map(entry => ({ ...entry, content: entry.content.slice(0, 3000) })) });
   const value = await deepseekJson({
@@ -280,7 +280,8 @@ Work through this order before choosing an intent:
 4. Keep fitting, cable and equipment distinct. Use the cable length and supply choice that the customer stated. Leave missing selections open for the pricing workflow.
    A length next to a device is coverage, not cable: "access point ya mita 300" asks for an AP that covers 300 m. Only a cable word (waya/cable) or a fitting word makes metres a cable order.
 5. When the customer names a device category with no model ("access point", "router", "switch"), set product and return just the category as query ("access point") — never the whole sentence. When they ask for other models after a list ("hauna model zingine", "others?", "more"), set product with an empty query so the catalog list widens.
-Classify based on the newest customer messages. product covers purchase, price, stock or photo of hardware. A bare model such as "EAP 650" is a product price request, never small talk.
+Classify based on the newest customer messages. product covers purchase, price, stock or photo of hardware. A bare model such as "EAP 650" is a product price request unless the conversation asked for the model of a device they already use.
+When deviceIdentification.purpose is help, use device_identity for a brand or model the customer is supplying about their own equipment, or for a request to find its label. Copy only the literal model they stated into query. Leave query empty when they share only a brand, a Wi-Fi speed class or ask where to find the label. Explicit pricing, setup and troubleshooting requests still follow their usual intent.
 Use business_viability when the person is asking whether their proposed Wi-Fi or voucher business could earn money or cover its running costs. A question about paying their bill, buying a plan, or requesting a price is another intent. For business_viability, copy the location literally into statedLocation if they named one in the newest message. Leave it empty otherwise.
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
@@ -298,7 +299,7 @@ Only write reply for general intent. A question about a concept, its purpose, ho
 When approvedKnowledge supports an answer, reply directly in two to four short sentences. Include evidence as a list of {id, quote} pairs, with each id from approvedKnowledge and each quote copied verbatim from that entry. The excerpts must support all factual claims. Use conversation history to resolve meaning, never as a replacement for evidence. Do not quote the passages mechanically to the customer. If key details are missing, leave evidence empty and ask a single specific question that would resolve the ambiguity. No generic opening menu.
 Never give prices, stock levels, payment details, links absent from approved knowledge, or confirmation of payment. Only claim compatibility where approved knowledge explicitly confirms the exact model.`,
   });
-  if (explanation) return value && ['general', 'assistant_identity', 'dashboard_help', 'site_selection'].includes(value.intent) ? value
+  if (explanation) return value && ['general', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity'].includes(value.intent) ? value
     : { ...fallback(text, memory), intent: 'general' as const };
   if (value && !priceWords.test(text) && !purchaseWords.test(text) && !quotationWords.test(text) &&
     !supportQuestion(text) && approvedGeneralReply(value, knowledge)) return value;
@@ -1052,6 +1053,7 @@ async function answer(
     delete memory.system;
     delete memory.systemInUse;
     delete memory.dashboardQuestion;
+    delete memory.deviceIdentification;
     delete memory.optionPhotosRequested;
     history = [];
   }
@@ -1110,6 +1112,33 @@ async function answer(
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
     }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
+    const priorDeviceContext = deviceIdentificationFromReply(previousReply);
+    const identification = memory.deviceIdentification ?? priorDeviceContext ??
+      (memory.setup && !memory.setup.model ? { purpose: 'help' as const } : undefined);
+    if (identification && !photo && asksWhereOnDevice(newest) && !supportQuestion(newest) &&
+        !purchaseWords.test(newest) && !quotationWords.test(newest)) {
+      return { body: deviceLabelLocation(say), memory: { ...memory, language, deviceIdentification: identification } };
+    }
+    if (identification?.purpose === 'help' && !photo && !memory.setup && !supportQuestion(newest) &&
+        !purchaseWords.test(newest) && !quotationWords.test(newest)) {
+      const brand = requestedBrand(newest);
+      const brandOnly = brand && !newest.replace(/^(?:ni|chapa ni|natumia|i use|it is|it's)\s+/i, '')
+        .replace(new RegExp(brand.source, 'gi'), ' ').replace(/[.!?\s-]/g, '');
+      if (brandOnly) {
+        const name = newest.replace(/^(?:ni|chapa ni|natumia|i use|it is|it's)\s+/i, '').replace(/[.!?]+$/, '').trim();
+        return { body: say(`Nimepata chapa ${name}. `, `I have the brand, ${name}. `) + deviceLabelLocation(say),
+          memory: { ...memory, language, deviceIdentification: { ...identification, brand: name } } };
+      }
+      const typedModel = labelModel(newest);
+      if ((typedModel && newest.trim().split(/\s+/).length <= 5 && !/[?]/.test(newest)) || isWifiSpeedClass(newest)) {
+        return identifiedDeviceReply({ model: typedModel ?? newest.trim() }, { ...memory, language, deviceIdentification: identification }, say);
+      }
+    }
+    if (identification?.purpose === 'help' && !purchaseWords.test(newest) && !quotationWords.test(newest)) {
+      memory.deviceIdentification = identification;
+    } else if (purchaseWords.test(newest) || quotationWords.test(newest)) {
+      delete memory.deviceIdentification;
+    }
     const survey = memory.survey;
     if (!photo && survey?.purpose === 'viability') {
       const site = surveySite.exec(newest.trim())?.[1];
@@ -1194,7 +1223,7 @@ async function answer(
           `For ${meters} m, I don’t have a verified specification showing that ${memory.product.name} will reach that far. Is the path open, or are there walls or trees in the way?`), memory: { ...memory, language } };
       }
     }
-    if (photo && supportPhotoInquiry(newest, memory)) {
+    if (photo && (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) && supportPhotoInquiry(newest, memory)) {
       const read = 'count' in photo ? undefined
         : errorFromScreenText(await readPhotoText(photo.base64)) ?? await understandImage(photo);
       const mediaId = 'count' in photo ? undefined : photo.mediaId;
@@ -1413,6 +1442,12 @@ async function answer(
   if (!onlyDetect && !photo && decision.intent === 'assistant_identity') {
     return result(say('Mimi ni CSbot, msaidizi wa kidijitali wa Connect Solution. Ukihitaji msaada wa mhudumu, naweza kukuunganisha na timu yetu.',
       'I’m CSbot, Connect Solution’s digital assistant. I can connect you to our team when you need a person.'));
+  }
+  if (!onlyDetect && !photo && decision.intent === 'device_identity' && memory.deviceIdentification?.purpose === 'help' &&
+      !purchaseWords.test(newest) && !quotationWords.test(newest) && !supportQuestion(newest)) {
+    const stated = decision.query.trim();
+    const model = stated && newest.toLowerCase().includes(stated.toLowerCase()) ? stated : undefined;
+    return identifiedDeviceReply({ model }, memory, say);
   }
   if (!onlyDetect && !photo && decision.intent === 'dashboard_help' && decision.dashboardTopic && !supportQuestion(newest)) {
     const system = systemFrom(newest) || memory.systemInUse || memory.system || '';
@@ -1956,9 +1991,10 @@ async function answer(
     decision.intent = 'product';
     decision.query = '';
   }
-  if (photo && photoInquiry(newest, conversation.stage)) {
+  const identifyForHelp = memory.deviceIdentification?.purpose === 'help';
+  if (photo && photoInquiry(newest, conversation.stage, identifyForHelp)) {
     if ('count' in photo) {
-      const outcome = await photoReply({}, memory, say);
+      const outcome = identifyForHelp ? identifiedDeviceReply({}, memory, say) : await photoReply({}, memory, say);
       if (photo.count > 1) outcome.body = say(
         'Umetuma picha kadhaa. Ungependa nikague kifaa kipi kwanza? Unaweza kutaja modeli au kunitumia picha yake moja.',
         'You sent several photos. Which device should I check first? You can name the model or send one photo of it.');
@@ -1967,15 +2003,19 @@ async function answer(
     const visible = await readPhotoText(photo.base64);
     const error = errorFromScreenText(visible);
     if (error) return understoodReply(error, memory, say, newest, photo.mediaId);
-    const model = visible ? labelModel(visible) : undefined;
-    if (model) return photoReply({ model }, memory, say);
+    const model = (identifyForHelp && labelModel(newest)) || (visible ? labelModel(visible) : undefined);
+    if (model) return identifyForHelp ? identifiedDeviceReply({ model }, memory, say) : photoReply({ model }, memory, say);
     // No legible device. A photo is not always hardware: a customer can send a
     // Wi-Fi package page, a receipt or an error screen. Classify it and answer
     // that, instead of the old "write the model on the label".
     const read = await understandImage(photo).catch(() => undefined);
-    if (read?.kind === 'device' && read.confidence >= 0.8 && /[a-z]/i.test(read.model) && /\d/.test(read.model))
-      return photoReply({ model: read.model }, memory, say);
+    if (read?.kind === 'device' && read.confidence >= 0.8 && /[a-z]/i.test(read.model) && /\d/.test(read.model)) {
+      return identifyForHelp ? identifiedDeviceReply({ model: read.model }, memory, say) : photoReply({ model: read.model }, memory, say);
+    }
+    const speed = identifyForHelp && visible?.split('\n').map(line => line.trim()).find(isWifiSpeedClass);
+    if (speed && (!read || read.kind === 'device' || read.kind === 'other')) return identifiedDeviceReply({ model: speed }, memory, say);
     if (read && read.confidence >= 0.75) return understoodReply(read, memory, say, newest, photo.mediaId);
+    if (identifyForHelp) return identifiedDeviceReply({}, memory, say);
     if (newest.trim() !== '[WhatsApp image]') return photoReply({}, memory, say);
     return result(say('Nimepokea picha. Ungependa nikague ujumbe wa hitilafu, nitambue kifaa, au nikusaidie jambo lingine?',
       'I received the photo. Would you like help with an error message, identifying a device, or something else?'));

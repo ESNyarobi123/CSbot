@@ -41,6 +41,7 @@ export interface Conversation {
     /** The query behind productOptions, so "model zingine?" can widen the list. */
     optionQuery?: string;
     optionPhotosRequested?: boolean;
+    deviceIdentification?: { purpose: 'help' | 'catalog'; brand?: string; model?: string };
     /** Order of the last model list, so "namba 2" means the second model shown. */
     lastOptionIds?: string[];
     /** What the site must do, collected before a model list is offered. */

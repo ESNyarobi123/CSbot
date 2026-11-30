@@ -8,9 +8,52 @@ import { systemFrom, systemLabel } from './customer-text.js';
 import { firstSupportStep } from './support.js';
 
 export interface ProductPhotoContext { model?: string }
+type DeviceIdentification = NonNullable<Conversation['memory']['deviceIdentification']>;
+type Say = (sw: string, en: string) => string;
+
+export function deviceLabelLocation(say: Say) {
+  return say(
+    'Angalia stika iliyo chini au nyuma ya kifaa, karibu na sehemu za kuchomeka waya. Tafuta maandishi “Model” au “Model No.”. Unaweza kuniandikia yaliyoandikwa hapo au kutuma picha ya sehemu hiyo ukiwa umeficha nenosiri na QR.',
+    'Look for the sticker underneath or on the back of the device, near its ports. Find the line marked “Model” or “Model No.”. Type that line or send a photo of it with any password and QR code covered.');
+}
+
+export function deviceIdentificationFromReply(reply: string): DeviceIdentification | undefined {
+  if (!/\b(?:modeli?|brand|chapa)\b/i.test(reply) ||
+      !/\b(?:lebo|label|unatumia|do you use|using|of your device)\b/i.test(reply) || !/\?/.test(reply)) return;
+  return { purpose: /\b(?:bei na stock|price and stock|price and availability|bei sahihi|right price)\b/i.test(reply) ? 'catalog' : 'help' };
+}
+
+export function asksWhereOnDevice(text: string) {
+  return /^(?:wapi?|where)(?:\s+(?:tena|ten|exactly|again|hapo|mkuu|please))?[?!. ]*$/i.test(text.trim()) ||
+    /\b(?:lebo|stika|label|modeli?|model no)\b.{0,35}\b(?:wapi|wap|where)\b|\b(?:wapi|wap|where)\b.{0,35}\b(?:lebo|stika|label|modeli?|model no)\b/i.test(text);
+}
+
+const speedClass = /^(?:(?:AC|AXE?|BE|N)[ -]?\d{2,5}|WI[ -]?FI[ -]?[4-7])$/i;
+export function isWifiSpeedClass(text: string) {
+  return speedClass.test(text.trim());
+}
+
+export function identifiedDeviceReply(
+  device: ProductPhotoContext, memory: Conversation['memory'], say: Say,
+): Outcome {
+  const identification: DeviceIdentification = { purpose: 'help', ...memory.deviceIdentification };
+  const raw = device.model?.trim();
+  const model = raw && /^[\p{L}\p{N} .()/-]{2,48}$/u.test(raw) && /\d/.test(raw) &&
+    /[a-z]/i.test(raw) && !isWifiSpeedClass(raw) ? raw : undefined;
+  memory = { ...memory, deviceIdentification: { ...identification, model: model ?? identification.model } };
+  if (!model) {
+    const observed = raw && isWifiSpeedClass(raw)
+      ? say(`${raw} kwa kawaida ni daraja la Wi-Fi. `, `${raw} usually indicates a Wi-Fi class. `)
+      : '';
+    return { memory, body: observed + deviceLabelLocation(say) };
+  }
+  return { memory, body: say(
+    `Modeli uliyoonyesha ni ${model}. Unahitaji msaada wa kuunganisha kifaa, kukiweka kwenye WoteFy au LubFy, au kukagua tatizo lililopo?`,
+    `The model shown is ${model}. Do you need help connecting it, setting it up with WoteFy or LubFy, or troubleshooting an issue?`) };
+}
 
 const key = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const family = /\b(?:(?:RG[ -]?)?RAP[ -]?\d{2,5}(?:PRO)?(?:[ -](?:OD|G))?|CF[ -]?WA[ -]?\d{2,5}|(?:EAP|WR|AP|RB|CCR|CRS|ER)[ -]?\d{2,5}[A-Z0-9]*(?:-(?:HD|OUTDOOR|AX|PRO))?)\b/gi;
+const family = /\b(?:(?:RG[ -]?)?RAP[ -]?\d{2,5}(?:PRO)?(?:[ -](?:OD|G))?|CF[ -]?WA[ -]?\d{2,5}|(?:EAP|WR|AP|RB|CCR|CRS|ER)[ -]?\d{2,5}[A-Z0-9]*(?:-(?:HD|OUTDOOR|AX|PRO))?|HAP[ -]+(?:AX[ -]?(?:[2-3]|LITE)|AC(?:[ -]?(?:[2-3]|LITE))?|LITE)|ARCHER[ -]+(?:AXE?|BE|C)[ -]?\d{1,5}[A-Z0-9]*)\b/gi;
 
 export function labelModel(text: string) {
   const codes = new Map<string, string>();
@@ -43,11 +86,11 @@ async function readLabel(bytes: Buffer) {
 const refersToPhoto = /\b(hii|hiki|hiyo|hicho|hili|kwenu|hapo|bei|mnauza|mnayo|inapatikana|stock|available|availability|this|that|price|sell|cost)\b/i;
 const privateOrSupport = /\b(malipo|lipa|nimelipa|risiti|muamala|receipt|paid|payment|support|tatizo|error|haifanyi|haifunguki)\b/i;
 
-export function photoInquiry(newest: string, stage: Conversation['stage']) {
-  if (privateOrSupport.test(newest) || labelModel(newest)) return false;
+export function photoInquiry(newest: string, stage: Conversation['stage'], identifying = false) {
+  if (privateOrSupport.test(newest) || (!identifying && labelModel(newest))) return false;
   const caption = newest.replaceAll('[WhatsApp image]', '').trim();
   if (!caption) return !['ready_to_pay', 'payment_reported', 'paid'].includes(stage);
-  return refersToPhoto.test(caption);
+  return identifying || refersToPhoto.test(caption);
 }
 
 export function supportPhotoInquiry(text: string, memory: Conversation['memory']) {
@@ -80,10 +123,11 @@ export async function photoReply(
 ): Promise<Outcome> {
   // The photo introduces a new item. A later "ile" must never buy the previous quote.
   const { product, lastQuote, quoteFor, optionQuery, productOptions, awaitingService, ...context } = memory;
-  if (!photo.model) return { memory: context, body: say(
+  if (!photo.model) return { memory: { ...context, deviceIdentification: { purpose: 'catalog' } }, body: say(
     'Nimepokea picha. Ukiulizia kifaa hiki, unaweza kuniandikia modeli iliyo kwenye lebo? Nitaangalia bei na stock.',
     'I received the photo. If you’re asking about this device, could you type the model on its label? I’ll check its price and stock.') };
   const model = photo.model;
+  if (isWifiSpeedClass(model)) return identifiedDeviceReply(photo, { ...context, deviceIdentification: { purpose: 'catalog' } }, say);
   try {
     const exact = (item: { type?: string; sku?: string; name: string }) =>
       item.type !== 'Service' && [item.name, item.sku, labelModel(item.name)].some(value => value && key(value) === key(model));
@@ -96,11 +140,11 @@ export async function photoReply(
       const body = say(`Kwenye lebo nimesoma ${model}. ${product.name} ni ${price}. ${available ? 'Ipo stock kwa sasa.' : 'Imeisha stock kwa sasa.'}`,
         `I can read ${model} on the label. ${product.name} is ${price}. ${available ? 'It’s currently in stock.' : 'It’s currently out of stock.'}`);
       const trace = [`Photo label: ${model}`, 'Checked the exact catalog match, current price and availability'];
-      return { body, trace, stage: 'quoted', memory: { ...context, trace, facts: { ...context.facts, photo: model, identified: product.name }, product: { id: product.id, name: product.name },
+      return { body, trace, stage: 'quoted', memory: { ...context, deviceIdentification: undefined, trace, facts: { ...context.facts, photo: model, identified: product.name }, product: { id: product.id, name: product.name },
         quoteFor: 'product', lastQuote: `${product.name} — ${price}` } };
     }
   } catch { /* A catalog outage must not turn the pictured item into a stock claim. */ }
-  return { memory: context, body: say(`Nimesoma ${model} kwenye picha. Bado sijathibitisha bei na stock ya modeli hiyo. Unaweza kuthibitisha modeli kamili iliyo kwenye lebo?`,
+  return { memory: { ...context, deviceIdentification: { purpose: 'catalog' } }, body: say(`Nimesoma ${model} kwenye picha. Bado sijathibitisha bei na stock ya modeli hiyo. Unaweza kuthibitisha modeli kamili iliyo kwenye lebo?`,
     `I read ${model} in the photo. I couldn’t verify the price and stock for that exact model. Could you confirm the full model on the label?`) };
 }
 
