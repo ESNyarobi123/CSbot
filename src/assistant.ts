@@ -1584,7 +1584,9 @@ async function answer(
   if (!onlyDetect && memory.documentRequest?.resumeAfterPlan) delete memory.documentRequest;
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
-    const setup = installationGuide(newest, memory, (sw, en) => language === 'en' ? en : sw);
+    const namingSupportSystem = (memory.support?.waitingFor === 'system' || memory.support?.waitingFor === 'check') &&
+      supportSystemAnswer(newest);
+    const setup = !namingSupportSystem && installationGuide(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (setup) return { body: setup, memory: { ...memory, language } };
     const recommendation = billingRecommendation(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (recommendation) return { body: recommendation, memory: { ...memory, language } };

@@ -586,6 +586,28 @@ test('adding a device starts setup in the customer language, while a failed add 
   assert.equal(thanks.memory.support.waitingFor,'system');
 });
 
+test('a short power cycling report starts a useful check before handing off', async () => {
+  const add = await say('Natak kuadd device', {language:'en'});
+  const report = await say('Inawaka inazima',add.memory);
+  assert.match(report.body,/taa ya power.*Wi-Fi/);
+  assert.equal(report.memory.language,'sw');
+  assert.equal(report.memory.support.waitingFor,'check');
+  assert.equal(report.memory.support.problem,'Inawaka inazima');
+  assert.equal(report.handoff,undefined);
+  const platform = await say('Wotefy',report.memory);
+  assert.equal(platform.memory.support.system,'wotefy');
+  assert.match(platform.body,/taa ya power/);
+  const check = await say('Taa ya power nayo inazima',platform.memory);
+  assert.equal(check.handoff,true);
+  assert.equal(check.memory.lastSupport.system,'wotefy');
+  assert.equal(check.memory.lastSupport.problem,'Inawaka inazima');
+  assert.match(check.memory.lastSupport.checkResult,/Taa ya power nayo/);
+  const alternate = await say('Router inawaka kisha inazima', {language:'en'});
+  assert.match(alternate.body,/taa ya power/);
+  const nonDevice = await say('Wi-Fi inawaka inazima kwenye simu');
+  assert.doesNotMatch(nonDevice.body,/Tuangalie umeme kwanza/);
+});
+
 test('a commission amount request and confirmation stay tied to the agent programme', async () => {
   const request = 'Nataka kujuwa malipo ya Commission kwa Agent yanakuwaje?';
   const info = await say(request);

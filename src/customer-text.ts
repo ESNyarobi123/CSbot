@@ -52,6 +52,7 @@ const paymentPage = /\b(?:(?:sehemu|ukurasa)\b.{0,24}\b(?:malipo|kulipi[ae])|(?:
 const pageBlocked = /\b(?:ha(?:zi|i)fung(?:ui|uki)|haziwezi kufungua|haionekani|hautokei|(?:won.t|doesn.t|don.t|cannot|can.t|does not|do not) (?:open|load|show|see|reach)|not (?:opening|loading|appearing)|never (?:opens?|loads?|appears?))\b/i;
 const trialFailure = /\b(?:free[ -]?trial|jaribio la bure)\b/i;
 const failure = /\b(?:haiwa[ -]?connect|hai[ -]?connect|inakuja (?:hivyo|kama)|haifanyi|haifunguki|haitokei|haikubali|haianzi|inagoma|error|failed|unavailable|not working)\b/i;
+const powerCycle = /\b(?:i|ki|vi|zi)na\s*waka\s*(?:(?:na|halafu|kisha)\s+)?(?:ku|(?:i|ki|vi|zi)na\s*)?zima\b/i;
 
 export function symptomOf(text: string) {
   const line = text.replace(/\n/g, ' ');
@@ -76,7 +77,12 @@ export function symptomOf(text: string) {
   }
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
       /\b(?:device|router|kifaa|gateway|eap|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';
-  if (/\b(?:router|kifaa|vifaa|access point|switch|eap|devices?)\b.{0,55}\b(?:haiwaki|hakiwaki|hakina umeme|no power|won.t power on|(?:vi|ki|i)na\s*waka na kuzima|keeps? restarting|turns? on and off)\b/i.test(line)) return 'power';
+  if (/\b(?:router|kifaa|vifaa|access point|switch|eap|devices?)\b.{0,55}\b(?:haiwaki|hakiwaki|hakina umeme|no power|won.t power on|keeps? restarting|turns? on and off)\b/i.test(line)) return 'power';
+  const cycling = powerCycle.exec(line);
+  if (cycling) {
+    const subject = line.slice(0, cycling.index).trim().replace(/^(?:mkuu|kaka|boss)[,.! ]*$/i, '');
+    if (!subject || /\b(?:router|kifaa|vifaa|access point|switch|eap|taa|power)\b/i.test(subject)) return 'power';
+  }
   return undefined;
 }
 
@@ -319,7 +325,7 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
     if (/\b(?:habari|salama|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
     if (/\b(?:good night|hello)\b/.test(greeting)) return 'en';
   }
-  const sw = swMarkers.test(text);
+  const sw = swMarkers.test(text) || powerCycle.test(text);
   const en = enMarkers.test(text) ||
     /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?(?:use|have)\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
   if (sw && !en) return 'sw';
