@@ -129,7 +129,7 @@ const purchaseWords = /\b(bei|price|cost|stock|picha|photo|image|availability|ip
 // Only an explicit price, stock or photo word makes a message a product enquiry.
 const strongPurchaseWords = /\b(bei|price|cost|stock|picha|photo|image|nunua|order|buy|available)\b/i;
 const imageWords = /\b(picha|photos?|images?|pictures?)\b/i;
-const surveySite = /^(?:ni |kwenye |eneo la |ni eneo la )?(hostel|hosteli|bweni|soko|sokoni|makazi|nyumba|shule|hoteli|hostels?|market|school|hotel)[.! ]*$/i;
+const surveySite = /^(?:ni |kwenye |eneo la |ni eneo la )?(hostel|hosteli|bweni|soko|sokoni|makazi|nyumba|shule|hoteli|hostels?|market|school|hotel|jengo moja|majengo (?:mawili|matatu|tofauti|kadhaa)|one building|(?:two|three|several|separate) buildings)[.! ]*$/i;
 function asksForProductPhoto(text: string) {
   const request = /\b(?:naomba|nahitaji|nataka|nitumie|unitumie|mnitumie|tuma|nionyeshe|nioneshe|nipe|niletee|nipatie|send(?: me)?|show(?: me)?|share|can i see|may i see)\s+(?:(?:bei|price)\s+(?:na|and)\s+|(?:na|the|a|some)\s+)?(?:picha|photos?|images?|pictures?)\b/i;
   const bare = /^(?:picha|photos?|images?|pictures?)(?:[ ,]+(?:yake|hiyo|hii|ile|tafadhali|please)){0,3}[.!? ]*$/i;
@@ -1073,6 +1073,23 @@ function venueAdvice(text: string, say: (sw: string, en: string) => string) {
       'Check internet and power, then pilot voucher sales at one location before adding equipment. Which two locations are you considering?')].filter(Boolean).join(' ');
 }
 
+function rentalWifiAdvice(text: string, say: (sw: string, en: string) => string) {
+  const rental = /\b(?:wapangaji|vyumba vya kupanga|nyumba za kupanga|tenants?|apartments?|rental (?:rooms?|units?|properties))\b/i;
+  const equipment = /\b(?:access?\s*points?|aps?|wi-?fi|(?:TP[ -]?Link )?Omada|ruijie|reyee|mikrotik|cudy|unifi)\b/i;
+  const advice = /\b(?:inafaa|itafaa|inaweza|itaweza|nikiweka|nifanyeje|napanga|ufungaji|kufunga|want|should|suitable|work|coverage|set up|install)\b/i;
+  if (!rental.test(text) || !equipment.test(text) || !advice.test(text) || profitQuestion(text) || supportQuestion(text)) return;
+  const layout = say(
+    'Access point inaweza kuhudumia wapangaji. Idadi na mahali pa kuiweka hutegemea mpangilio wa vyumba, sakafu na kuta. Anza kwa kupima signal ndani ya vyumba vya mbali. Maeneo yenye kuta nyingi yanaweza kuhitaji AP tofauti zilizounganishwa kwa waya.',
+    'An access point can serve tenants. How many you need and where they should go depends on the rooms, floors and walls. Start by checking the signal inside the farthest rooms. Areas with many walls may need separate wired APs.');
+  const fit = systemFit({ name: text });
+  const billing = fit === 'lubfy'
+    ? say('Kwa vocha, LubFy ina njia za kuunganisha familia hii ya vifaa. Uoanifu wa portal unategemea modeli na firmware. WoteFy husimamia vifaa vya Omada.',
+      'For vouchers, LubFy offers setup paths for this device family. Portal compatibility depends on the model and firmware. WoteFy manages Omada equipment.')
+    : fit === 'wotefy' ? systemAdvice({ name: text }, say).trim() : '';
+  return [layout, billing, say('Vyumba viko jengo moja au vimegawanyika kwenye majengo kadhaa?',
+    'Are the rooms in one building or spread across several buildings?')].filter(Boolean).join('\n\n');
+}
+
 export function retryCommercialTurn(client: PoolClient, conversation: Conversation, text: string, history: ChatLine[]) {
   return answer(client, conversation, text, history);
 }
@@ -1134,6 +1151,14 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const surveyPlace = !photo && memory.survey?.waitingFor === 'site' && !memory.survey.purpose && surveySite.exec(newest.trim())?.[1];
+    if (surveyPlace) {
+      memory.survey = { ...memory.survey, site: surveyPlace, waitingFor: 'users' };
+      return { body: say(
+        `Kwa ${surveyPlace.toLowerCase()}, tuanze na sehemu ambazo watu watatumia Wi-Fi zaidi. Unatarajia watu wangapi watakuwa mtandaoni kwa wakati mmoja?`,
+        'Let’s start with the busiest areas. How many people do you expect online at the same time?'),
+      memory: { ...memory, language } };
+    }
     if (reportsUnauthorizedPayment(newest)) {
       const problem = say('Mteja ameripoti muamala ambao hakuidhinisha.', 'Customer reports a transaction they did not authorize.');
       const details = paymentDisputeDetails(newest);
@@ -1221,6 +1246,8 @@ async function answer(
       'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
     memory: { ...memory, language } };
     if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const rental = rentalWifiAdvice(newest, say);
+      if (rental) return { body: rental, memory: { ...memory, language, survey: { waitingFor: 'site' } } };
       const ssid = ssidControls(newest, history.slice(-10).reverse()
         .filter(line => line.direction === 'inbound').map(line => line.body), say, pendingSsidHelp);
       if (ssid) return { body: ssid.body, memory: { ...memory, language, ssidHelp: ssid.pending } };
@@ -2024,12 +2051,6 @@ async function answer(
       question].join('\n\n'));
   }
   if (!onlyDetect && memory.survey && !memory.survey.purpose && !monthly && !signup) {
-    const place = surveySite.exec(newest.trim());
-    if (place && memory.survey.waitingFor === 'site') {
-      memory.survey = { ...memory.survey, site: place[1], waitingFor: 'users' };
-      return result(say(`Kwa ${place[1]}, tuanze na sehemu ambazo watu watatumia Wi-Fi zaidi. Unatarajia watu wangapi watakuwa mtandaoni kwa wakati mmoja?`,
-        `For the ${place[1]}, let’s start with the busiest areas. How many people do you expect online at the same time?`));
-    }
     const count = /^(?:(?:kama|takribani|karibu|watu|watumiaji|about)\s+)*(\d{1,5})(?:\s+(?:users|people|watu|watumiaji))?[.! ]*$/i.exec(newest.trim());
     if (count && Number(count[1]) > 0 && memory.survey.waitingFor === 'users') {
       memory.requirements = { ...memory.requirements, users: Number(count[1]) };

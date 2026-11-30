@@ -654,6 +654,19 @@ test('a venue comparison extends a Wi-Fi business discussion without repeating s
   assert.doesNotMatch(response.body, /mapato na gharama|Unalenga mtaa gani/);
 });
 
+test('rental Wi-Fi advice covers the layout before billing and continues with a building answer', async () => {
+  const answer = await say('Hivi ruijie AP inafaa kwneye nyumba za wapangaji nikiweka');
+  assert.match(answer.body,/wapangaji.*vyumba.*kuta/);
+  assert.match(answer.body,/LubFy.*modeli na firmware.*WoteFy/s);
+  assert.equal(answer.memory.survey.waitingFor,'site');
+  const follow = await say('Jengo moja',answer.memory);
+  assert.match(follow.body,/jengo moja.*watu wangapi/i);
+  assert.equal(follow.memory.survey.waitingFor,'users');
+  const omada = await say('Would TP-Link Omada access points work for apartments?',{language:'en'});
+  assert.match(omada.body,/tenants.*floors.*walls/);
+  assert.match(omada.body,/WoteFy.*Omada Controller/);
+});
+
 test('a safe WhatsApp name or handle gives a personal greeting once in a day', async () => {
   const named = { ...chat(), customer_name: 'Asha Juma 🌿' };
   const first = await customerTurn(client, named, 'Habari', []);
