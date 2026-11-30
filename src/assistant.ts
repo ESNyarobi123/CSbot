@@ -1478,10 +1478,13 @@ async function answer(
     ? 'TP Link' : newest;
   const statedBrand = requestedBrand(brandText);
   const brandName = statedBrand?.exec(brandText)?.[0];
-  const brandFilter = !onlyDetect && !photo && memory.productOptions?.length && brandName &&
-    brandText.trim().replace(/[.!?]+$/, '').trim().replace(/^(?:za|ya|by|from)\s+/i, '').toLowerCase() === brandName.toLowerCase()
-    ? brandName : undefined;
   const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
+  const browsingBrand = namesEquipment && !modelQuery(newest) &&
+    /\b(?:mnazouza|mnazouzia|mnazo|mlizonazo|nionyeshe|zilizo stock|show me|do you (?:sell|stock|carry)|you (?:sell|stock|carry))\b/i.test(newest);
+  const selectingBrand = memory.productOptions?.length &&
+    brandText.trim().replace(/[.!?]+$/, '').trim().replace(/^(?:za|ya|by|from)\s+/i, '').toLowerCase() === brandName?.toLowerCase();
+  const brandFilter = !onlyDetect && !photo && brandName && (browsingBrand || selectingBrand) &&
+    !supportQuestion(newest) && !quotationWords.test(newest) ? brandName : undefined;
   const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
     (namesEquipment || /^(?:(?:na )?aina (?:nyingine|zingine)(?: je)?|nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
   const browsingAlternatives = !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
@@ -1606,7 +1609,8 @@ async function answer(
     decision.intent = 'product';
     decision.query = '';
   }
-  decision.sendImage = asksForProductPhoto(newest) || Boolean((selectedOption || brandFilter) && memory.optionPhotosRequested);
+  decision.sendImage = asksForProductPhoto(newest) ||
+    Boolean((selectedOption || (brandFilter && !browsingBrand)) && memory.optionPhotosRequested);
   if (decision.sendImage && decision.intent === 'general') {
     decision.intent = 'product';
     decision.query = modelQuery(newest);
@@ -2355,7 +2359,7 @@ async function answer(
   if (decision.intent === 'product') {
     // A category word ("access point") is a list request, not a model. The classifier
     // sometimes answers with one model it guessed, so the category it named wins.
-    if (!modelQuery(newest) && !cableWords.test(newest)) {
+    if (!brandFilter && !modelQuery(newest) && !cableWords.test(newest)) {
       const category = deviceQuery(newest);
       if (category) decision.query = category;
     }
@@ -2379,7 +2383,8 @@ async function answer(
       // The model often keeps the shared model number and drops the brand, so
       // "Comfast AP 3000" was searched as "AP 3000" and answered with Cudy.
       const lookup = decision.query && customerBrand && !customerBrand.test(decision.query) ? newest : decision.query;
-      const isApList = (brandFilter && memory.optionQuery === 'access point') || (brandedRange && coverageFollowup);
+      const isApList = (brandFilter && (browsingBrand ? deviceQuery(newest) === 'access point' : memory.optionQuery === 'access point')) ||
+        (brandedRange && coverageFollowup);
       const items = choice && (!customerBrand || customerBrand.test(`${choice.name} ${choice.sku ?? ''}`))
         ? [choice] : lookup ? (await searchProducts(lookup)).items : [memory.product!];
       // A category request ("access point") is answered with devices; the loose

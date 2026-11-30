@@ -381,6 +381,9 @@ test('the confirmed photo model is matched with the brand before using live cata
   const mismatch = await customerTurn(client,{...chat,memory:{...memory,deviceIdentification:{purpose:'catalog',brand:'Cudy'}}},'Model EAP 650',[]);
   assert.match(mismatch.body,/Bado sijathibitisha bei na stock/);
   assert.doesNotMatch(mismatch.body,/450,000/);
+  const browse = await customerTurn(client,chat,'Ninaweza kuona TP Link devices mnazouza?',[]);
+  assert.match(browse.body,/TP LINK EAP 650.*450,000/);
+  assert.doesNotMatch(browse.body,/kwenye lebo|Cudy/);
 });
 
 test('a requested AP count prices the platform subscription without rewriting an open quote', async () => {
