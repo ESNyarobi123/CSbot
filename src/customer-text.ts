@@ -294,7 +294,7 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   }
   const sw = swMarkers.test(text);
   const en = enMarkers.test(text) ||
-    /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?use\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
+    /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?(?:use|have)\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
   if (sw && !en) return 'sw';
   if (en && !sw) return 'en';
   return undefined;

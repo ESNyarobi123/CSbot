@@ -507,6 +507,11 @@ test('a monthly fee typed as "mwez" is a plan question, not a product search', a
 test('a market-wide billing comparison gives hardware fit without claiming a ranking', async () => {
   const ranking = await say('Ni mfumo gani wa Billing system namb moja unaofanya vzr apa Tanzania');
   assert.match(ranking.body, /WoteFy.*Omada.*LubFy.*MikroTik, Cudy au UniFi.*modeli/);
+  const neutral = await say('I have a UniFi controller');
+  assert.match(neutral.body, /already have that equipment/);
+  const answered = await say('I have a UniFi controller',ranking.memory);
+  assert.match(answered.body, /recommend \*LubFy\*/);
+  assert.match((await say('Cudy',ranking.memory)).body, /ningependekeza \*LubFy\*/);
   const owned = await say('Mfumo upi utanifaa?', {
     facts: { equipment: 'CUDY AP' }, product: { id: 'eap', name: 'EAP 650' },
   });

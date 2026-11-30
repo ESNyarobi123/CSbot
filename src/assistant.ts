@@ -718,6 +718,7 @@ function billingRecommendation(text: string, memory: Conversation['memory'], say
     const marketRanking = /\b(?:namb(?:a|er)?\s*(?:moja|one|1)|(?:best|bora).{0,24}(?:tanzania|tz))\b/i.test(text);
     const ranking = marketRanking ? say('Sina takwimu zilizothibitishwa za kupanga mifumo kwa ubora Tanzania. ',
       'I don’t have verified data to rank providers across Tanzania. ') : '';
+    memory.billingChoicePending = true;
     return ranking + overview + ' ' + say('Tayari una router au access point? Ukitaja modeli, nitakuelekeza chaguo linalofaa.',
       'Do you already have a router or access point? Share its model and I’ll narrow down the choice.');
   }
@@ -1085,6 +1086,7 @@ async function answer(
     delete memory.planning;
     delete memory.system;
     delete memory.systemInUse;
+    delete memory.billingChoicePending;
     delete memory.dashboardQuestion;
     delete memory.dashboardPackageSystem;
     delete memory.deviceIdentification;
@@ -1093,6 +1095,8 @@ async function answer(
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
+  const pendingBillingChoice = memory.billingChoicePending;
+  delete memory.billingChoicePending;
   const packageSystem = pendingDashboard === 'package_kind' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   if (!onlyDetect) {
@@ -1441,6 +1445,20 @@ async function answer(
     if (setup) return { body: setup, memory: { ...memory, language } };
     const recommendation = billingRecommendation(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (recommendation) return { body: recommendation, memory: { ...memory, language } };
+    const ownsHardware = (systemFit({ name: newest }) || (modelName.test(newest) && namesNewDevice(newest))) &&
+      /^(?:(?:i|we) (?:already )?(?:have|use)|(?:tayari )?(?:nina|tuna|natumia|ninatumia|tunatumia))\s/i.test(newest) &&
+      !/[?,;]|\b(?:je|ila|lakini|but|need|want|how|what|which|ningependa|nahitaji|nataka|naomba|wateja|users|mita|metres|meters)\b/i.test(newest);
+    const identifiesBillingHardware = pendingBillingChoice && (isModelReference(newest) ||
+      /^(?:omada|mikrotik|cudy|unifi|ubiquiti|cambium|ruijie|reyee)[.! ]*$/i.test(newest.trim()));
+    const awaitingDeviceDetails = memory.onboarding || memory.support || memory.setup || memory.deviceIdentification ||
+      memory.survey || memory.planning || memory.installationQuote?.awaiting;
+    if (!photo && (identifiesBillingHardware || (ownsHardware && (pendingBillingChoice || !awaitingDeviceDetails))) &&
+        !supportQuestion(newest) && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const say = (sw: string, en: string) => language === 'en' ? en : sw;
+      const fit = pendingBillingChoice ? billingRecommendation(newest, memory, say, true) : undefined;
+      return { body: fit ?? say('Sawa, nimeelewa una kifaa hicho tayari. Ungependa kikusaidie kufanya nini?',
+        'Got it, you already have that equipment. What would you like to use it for?'), memory: { ...memory, language } };
+    }
   }
   const knownSymptom = symptomOf(newest) || (pendingDashboard !== 'package_kind' && memory.support?.waitingFor === 'check');
   const knowledge = onlyDetect || knownSymptom ? [] : await retrieveKnowledge(client, newest, systemFrom(newest) || memory.system);
