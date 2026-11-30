@@ -107,6 +107,20 @@ test('a setup request shows verified live prices and keeps findings when a catal
   }
 });
 
+test('a mixed invoice list shows only verified unit prices and sends the full request for review', async () => {
+  const chat = {id:'playground', stage:'quoted', memory:{language:'sw',product:{id:'eap650',name:'TP LINK EAP 650'}}};
+  const body = 'No naomba invoice ya eap 110,225,605,610,650 na cuddy 13000 na 3000 na ruijie na comfast';
+  const outcome = await customerTurn(client,chat,body,[]);
+  assert.equal(outcome.handoff,true);
+  assert.equal(outcome.document,undefined);
+  assert.match(outcome.body,/Bei za kifaa kimoja.*\n• TP LINK EAP 650 — TZS 450,000/);
+  assert.match(outcome.body,/uthibitisho EAP 110, EAP 225, EAP 605, EAP 610/);
+  assert.doesNotMatch(outcome.body,/Jumla|EAP 605 —/);
+  assert.ok(outcome.memory.documentSummary.includes(body));
+  assert.match(outcome.memory.documentSummary,/450,000/);
+  assert.equal(outcome.memory.documentRequest,undefined);
+});
+
 test('asking only for installation and cable is not a product search', () => {
   const question = 'Je bei ya installation ni shingapi na waya meter 15 jumla shingapi';
   const decision = resolveDecision(question, { product: { id: 'eap650', name: 'TP LINK EAP 650' } });

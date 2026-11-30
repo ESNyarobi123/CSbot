@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { log } from './db.js';
 import { deepseekJson } from './deepseek.js';
-import { documentJson, isModelReference, modelQuery, money, readProduct, requestedBrand, searchProducts } from './pos.js';
+import { catalog, documentJson, isModelReference, modelQuery, money, readProduct, requestedBrand, searchProducts } from './pos.js';
 import { asksPlanCapacity, cableMeters, cableWords, hardwareCableOrder, installationQuote, installationWords, updateInstallationQuote, type OrderPreview } from './installation-quote.js';
 import { deviceIdentificationPrompt, systemFrom } from './customer-text.js';
 import type { ReplyHistoryLine } from './reply-policy.js';
@@ -233,22 +233,56 @@ export function previewChangedProduct(memory: Conversation['memory'], say: Say) 
   return proformaTurn('proforma', memory, undefined, say, undefined, 'preview', true);
 }
 
+const shorthandModels = /\b(eap|rap|wr|rb)[ -]?(\d{2,5})((?:\s*[,/;]\s*\d{2,5}\b)+)/gi;
+
 export function requestsDocumentItemList(text: string) {
-  return /\b(?:eap|rap|wr|rb)\s*\d{2,5}\s*[,/;]\s*\d{2,5}\b/i.test(text) ||
+  return [...text.matchAll(shorthandModels)].length > 0 ||
     /\b(?:vifaa vyote|ap zote|modeli? zote|all (?:models|devices|items))\b/i.test(text) ||
     [...text.matchAll(modelIdentity)].length > 1;
 }
 
-function handoffItemList(memory: Conversation['memory'], text: string, say: Say) {
+async function handoffItemList(memory: Conversation['memory'], text: string, say: Say) {
   delete memory.documentRequest;
   delete memory.installationQuote;
   if (memory.issuedProforma) memory.supersededProforma = true;
   delete memory.issuedProforma;
   memory.documentReviewPending = true;
-  memory.documentSummary = memory.lastDocument = text.slice(0, 500);
-  return { body: say('Nimepeleka orodha yako kwa timu ya mauzo ili ithibitishe modeli, idadi na bei kabla ya kutuma hati.',
-    'I’ve shared your list with sales to verify the models, quantities and prices before sending the document.'),
-  handoff: true, alertTitle: 'Ombi la hati ya bidhaa nyingi' };
+  memory.lastDocument = text.slice(0, 500);
+  const opening = say('Nimepeleka orodha yako kwa timu ya mauzo ili ithibitishe modeli, idadi na bei kabla ya kutuma hati.',
+    'I’ve shared your list with sales to verify the models, quantities and prices before sending the document.');
+  const expanded = text.replace(shorthandModels, (_match, family: string, first: string, rest: string) =>
+    [first, ...(rest.match(/\d+/g) ?? [])].map(number => `${family} ${number}`).join(', '));
+  const requested = new Map<string, { model: string; code: string; brand?: RegExp }>();
+  for (const match of expanded.matchAll(modelIdentity)) {
+    const model = match[0].toUpperCase();
+    const code = normalizeModel(model);
+    const brandName = /\b(?:tp[ -]?link(?: omada)?|omada|cudy|mikrotik|comfast|ruijie|reyee|unifi)\s*$/i
+      .exec(expanded.slice(Math.max(0, match.index - 25), match.index))?.[0];
+    const brand = brandName && requestedBrand(brandName);
+    requested.set(`${brand || ''}:${code}`, { model, code, brand: brand || undefined });
+  }
+  const lookups = await Promise.all([...requested.values()].slice(0, 6).map(async ({ code, model, brand }) => {
+    try {
+      const { items } = await catalog(model, 12);
+      const exact = items.filter(item => item.type === 'Stocked' && item.price.amount > 0 &&
+        (!brand || brand.test(`${item.name} ${item.brand ?? ''}`)) &&
+        [item.name, item.sku].some(label => label && [...label.matchAll(modelIdentity)]
+          .some(match => normalizeModel(match[0]) === code)));
+      return { model, product: exact.length === 1 ? exact[0] : undefined };
+    } catch { return { model, product: undefined }; }
+  }));
+  const prices = lookups.flatMap(({ product }) => product ? [`• ${product.name} — ${money(product.price)}`] : []);
+  const pending = lookups.filter(({ product }) => !product).map(({ model }) => model);
+  const checked = prices.length ? [
+    say('*Bei za kifaa kimoja nilizothibitisha kwenye POS*', '*Verified unit prices from the POS*'),
+    ...prices,
+  ].join('\n') : '';
+  const missing = pending.length ? say(
+    `Bado zinahitaji uthibitisho ${pending.join(', ')}.`,
+    `Still to verify ${pending.join(', ')}.`) : '';
+  memory.documentSummary = [memory.lastDocument, checked, missing].filter(Boolean).join('\n\n');
+  return { body: [opening, checked, missing].filter(Boolean).join('\n\n'),
+    handoff: true, alertTitle: 'Ombi la hati ya bidhaa nyingi' };
 }
 
 export async function quotationTurn(
