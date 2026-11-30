@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { compose, type ComposeInput } from './brain.js';
 import { row } from './db.js';
+import { systemFrom } from './customer-text.js';
 import type { Conversation } from './store.js';
 
 const volatile = /\b(?:bei|gharama|how much|price|cost|stock|ipo|available|availability|invoice|ankara|proforma|malipo|payment|paid|kulipa|kulipia|punguzo|discount|sale|order|oda|plan|package|kifurushi|subscription|subscription fee|warranty|dhamana|tzs|tsh|usd)\b/i;
@@ -39,8 +40,12 @@ export async function writeKnowledgeReply(
 }
 
 export function learningSignal(text: string): 'correction' | 'suggestion' | undefined {
-  if (/\b(?:hunielewi|haunielewi|hujanielewa|sijakuuliza|nilichouliza|that(?:'s| is) not what i asked|you misunderstood)\b/i.test(text)) return 'correction';
+  if (/\b(?:hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|sijakuuliza|hicho sijauliza|nilichouliza|that(?:'s| is) not what i asked|you misunderstood|you(?:'re| are) not (?:answering|understanding))\b/i.test(text)) return 'correction';
   if (/\b(?:pendekezo langu|naomba muongeze|ningependekeza muongeze|mkiweka feature|feature request|i suggest adding|you should add)\b/i.test(text)) return 'suggestion';
+  const proposed = /\b(?:ingekuwa (?:vizuri|nzuri)|it would be (?:good|great|helpful|useful)|i wish)\b/i.test(text);
+  const capability = /\b(?:sms|text messages?|notifications?|taarifa|arifa|feature|option|chaguo|dashboard|ripoti|reports?|(?:ku|mu)ongez\w*|add(?:ing)?)\b/i.test(text);
+  const change = /\b(?:angeweza|tungeweza|mkiweka|mfumo uweze|if (?:we|you|it|the system|customers?|visitors?) could|could (?:get|receive|send|add|show)|ability to)\b/i.test(text);
+  if (proposed && capability && change) return 'suggestion';
 }
 
 export function learningExcerpt(text: string) {
@@ -58,6 +63,17 @@ export async function queueKnowledgeReview(client: PoolClient, conversation: Con
   if (!filtered) return;
   await client.query(`INSERT INTO knowledge_review_items (conversation_id,message_id,kind,system,sample)
     VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [
-    conversation.id, messageId, kind, conversation.memory.lastSupport?.system ?? conversation.memory.system ?? 'general', filtered,
+    conversation.id, messageId, kind,
+    systemFrom(sample) || conversation.memory.support?.system || conversation.memory.systemInUse ||
+      conversation.memory.lastSupport?.system || conversation.memory.system || 'general', filtered,
   ]);
+}
+
+export async function queueTurnFeedback(client: PoolClient, conversation: Conversation,
+  messages: { id: string; body: string; kind: string }[]) {
+  for (const message of messages) {
+    if (message.kind !== 'text' && message.kind !== 'audio') continue;
+    const kind = learningSignal(message.body);
+    if (kind) await queueKnowledgeReview(client, conversation, message.id, kind, message.body);
+  }
 }

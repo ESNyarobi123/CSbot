@@ -19,7 +19,7 @@ import {
 import { audioAllowed, pendingVoice, transcribe } from './voice.js';
 import { offerDiagnostic } from './support-diagnostics.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
-import { learningSignal, queueKnowledgeReview } from './learning.js';
+import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
 
 interface Presence { accountId: string; jid: string }
 
@@ -244,8 +244,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       const canReply = awaitingAgent || (mode === 'bot' && pending.some(message => message.auto_reply));
-      const signal = !resume && !platformNotice(newest) && learningSignal(newest);
-      if (signal) await queueKnowledgeReview(client, conversation, firstMessage, signal, newest);
+      if (!resume) await queueTurnFeedback(client, conversation, pending);
       if (canReply && mode === 'bot' && pending.every(message => message.kind === 'text' && acknowledgesCatalogWait(message.body)) &&
         await row(client, `UPDATE commercial_retries SET last_inbound_id=$2
           WHERE conversation_id=$1 RETURNING conversation_id`, [conversationId, ids[ids.length - 1]])) {

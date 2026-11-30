@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
 process.env.DEEPSEEK_API_KEY = 'learning-fixture';
-const { learningSignal, learningExcerpt, reusableKnowledgeQuestion, writeKnowledgeReply } = await import('../dist/learning.js');
+const { learningSignal, learningExcerpt, reusableKnowledgeQuestion, writeKnowledgeReply, queueTurnFeedback } = await import('../dist/learning.js');
 const { changesCustomerSite, withoutSiteFacts } = await import('../dist/brain.js');
 const { relevantKnowledge } = await import('../dist/assistant.js');
 
@@ -43,11 +43,31 @@ test('an approved answer is cached only for the same chat and current article co
 test('feedback is recognized with contact details removed and a new site starts with fresh requirements', () => {
   assert.equal(learningSignal('Naomba muongeze chaguo la kuweka maelezo ya vifaa'), 'suggestion');
   assert.equal(learningSignal('Hunielewi, nilichouliza ni kuhusu waya'), 'correction');
+  assert.equal(learningSignal('Mbona huelewi nataka unielekeze namna ya kubadili kifurushi'), 'correction');
+  assert.equal(learningSignal('Angeweza kupata sms ya kumjulisha kuna huduma ingekuwa nzuri sana kupata watu wengi zaidi'), 'suggestion');
+  assert.equal(learningSignal('It would be useful if visitors could receive a text message when they arrive'), 'suggestion');
+  assert.equal(learningSignal('Ingekuwa vizuri kama ungeeleza bei ya kifaa'), undefined);
+  assert.equal(learningSignal('Je nikipata SMS ya malipo nitume?'), undefined);
   assert.equal(learningSignal('Bei ya AP ni ngapi?'), undefined);
   assert.equal(learningExcerpt('email mtu@example.test namba +255 626 632 015 OTP: 123456'), 'email [email] namba [number] [credential]');
   assert.equal(changesCustomerSite('Kwenye site yangu mpya'), true);
   assert.deepEqual(withoutSiteFacts({ coverage_m: '1000', town: 'Kigoma', place: 'outdoor', last_model: 'EAP225' }),
     { last_model: 'EAP225' });
+});
+
+test('a bundled chat stores each piece of feedback against its own message and system', async () => {
+  const writes = [];
+  const client = { query: async (sql, values) => { assert.match(sql,/ON CONFLICT DO NOTHING/); writes.push(values); } };
+  await queueTurnFeedback(client, {id:'74',memory:{systemInUse:'wotefy'}}, [
+    {id:'1',kind:'text',body:'Habari'},
+    {id:'2',kind:'text',body:'Mbona huelewi, nilikuwa naulizia kifurushi'},
+    {id:'3',kind:'audio',body:'Kwa LubFy naomba muongeze arifa kwa wateja. Email mtu@example.test'},
+    {id:'4',kind:'image',body:'Feature request'},
+  ]);
+  assert.deepEqual(writes, [
+    ['74','2','correction','wotefy','Mbona huelewi, nilikuwa naulizia kifurushi'],
+    ['74','3','suggestion','lubfy','Kwa LubFy naomba muongeze arifa kwa wateja. Email [email]'],
+  ]);
 });
 
 test('semantic answers handle unseen wording and unrelated topics using the supplied evidence', async (t) => {
