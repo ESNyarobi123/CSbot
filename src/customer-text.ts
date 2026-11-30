@@ -281,7 +281,7 @@ export function customerProfile(text: string, previous: CustomerProfile | undefi
 const swMarkers = /\b(naomba|nahitaji|ninahitaji|natak(?:a)?|kuadd|bei|gani|ngapi|tafadhali|a[h]?sante|sawa|ndio|habari|mambo|vipi|je|kwa|ya|za|nini|wapi|lini|kwanini|niletee|nipe|niambie|nijibu|tafuta|ipo|zipo|haipo|hauna|mna|una|nina|sina|kama|lakini|bado|hii|hiyo|hizo|zile|wanangu|mimi|wewe|zote|yote|kifaa|bidhaa|pamoja|maelezo|sifa|hadi)\b/i;
 // "details" and "specs" are typed by Kiswahili speakers too ("niambie details zote"),
 // so they say nothing about the language. Only unambiguously English words do.
-const enMarkers = /\b(the|please|how|what|which|where|when|why|price|cost|stock|available|need|want|does|can|could|would|thanks|thank|hello|hi|hey|are|your|more|other|my name is|call me)\b/i;
+const enMarkers = /\b(the|please|how|what|which|where|when|why|price|cost|stock|available|need|want|does|can|could|would|thanks|thank|hello|hi|hey|are|your|more|other|my name is|call me|won.t|shows? an error)\b/i;
 
 /** The language the customer just wrote, when the message makes it obvious. */
 export function messageLanguage(text: string): 'sw' | 'en' | undefined {

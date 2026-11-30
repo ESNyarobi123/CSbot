@@ -229,6 +229,7 @@ test('editing hotspot packages and changing a reseller subscription stay distinc
   assert.match(billing.body,/\*Billing\*.*available changes/);
   const broken = await say("LubFy won't save a change to my hotspot package and shows an error");
   assert.equal(broken.memory.support?.system ?? broken.memory.lastSupport?.system,'lubfy');
+  assert.match(broken.body,/error next to a field.*save button/);
   assert.doesNotMatch(broken.body,/Edit the price/);
 });
 
@@ -247,6 +248,19 @@ test('package edits use the requested duration and preserve a stated unchanged p
   assert.equal(recovered.handoff,undefined);
   const different = await say('How do I edit my LubFy hotspot package from 6 hours to 8 hours?');
   assert.match(different.body,/Adjust.*480 minutes.*Custom/);
+});
+
+test('hotspot discovery distinguishes notifying arrivals from showing the portal', async () => {
+  const discovery = await say('Napenda kufahamu ni njia gani mtakuja nayo itakayotusaidia kuwapa taarifa wateja wapya kuwa kuna huduma ya internet mahali alipo');
+  assert.match(discovery.body,/kabla ya kujiunga.*bango.*jina.*Portal/);
+  const sms = await say('Eneo husika ni pale mtu akifika eneo langu apate sms kny simu yake kwamba kuna huduma yangu',discovery.memory);
+  assert.match(sms.body,/Sina uthibitisho.*SMS.*amefika karibu.*wajiandikishe/);
+  const correction = await say('Sio hadi aingie kny WiFi',sms.memory);
+  assert.match(correction.body,/kabla ya kujiunga.*bango/);
+  const en = await say('Can visitors receive a text message when they arrive near my hotspot?');
+  assert.match(en.body,/can’t confirm.*text.*arrived nearby.*opt in/);
+  const qr = await say('Can I have a QR that opens my Wi-Fi portal?');
+  assert.match(qr.body,/public Wi-Fi portal URL/);
 });
 
 test('a venue comparison extends a Wi-Fi business discussion without repeating startup advice', async () => {

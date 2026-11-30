@@ -1,6 +1,6 @@
 import { supportQuestion } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
 export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind';
 type System = 'wotefy' | 'lubfy' | '';
@@ -28,6 +28,14 @@ function requestedDuration(text: string) {
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
+  const arrivals = /\b(?:(?:akifika|wakifika|anapofika|wanapofika|ana(?:p|v)yofika)|mahali alipo|eneo langu|(?:arriv(?:e|es|ing)|walk(?:s|ing)? in)|in the area|nearby)\b/i.test(text);
+  if (arrivals && /\b(?:sms|text messages?|sms alerts?)\b/i.test(text)) return 'arrival_sms';
+  if (/\b(?:kabla ya (?:kuingia|kujiunga|kuunganisha)|asipoingia|sio hadi aingie|before (?:they |users? )?(?:join|connect))\b/i.test(text) &&
+      /\b(?:wi-?fi|internet|intaneti)\b/i.test(text)) {
+    return /\b(?:sms|text messages?)\b/i.test(text) ? 'arrival_sms' : 'site_discovery';
+  }
+  if (arrivals && /\b(?:kuwapa taarifa|kuwajulisha|wajue|notify|inform|let (?:new )?(?:customers|guests|visitors) know)\b/i.test(text) &&
+      /\b(?:wi-?fi|internet|intaneti|hotspot)\b/i.test(text)) return 'site_discovery';
   if (packageChange.test(text) && packageObject.test(text)) {
     if (customerPackages.test(text)) return 'portal_packages';
     if (accountPlan.test(text)) return 'subscription_change';
@@ -78,6 +86,12 @@ export function pendingDashboardQuestion(topic: DashboardTopic): DashboardQuesti
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'site_discovery') return say(
+    'Ili wageni wajue Wi‑Fi inapatikana kabla ya kujiunga, weka bango kwenye mlango au mapokezi lenye jina wanaloona kwenye orodha ya Wi‑Fi na maelekezo mafupi ya kujiunga. Ukiongeza QR, ijaribu kwa simu ya mgeni kabla ya kuchapisha bango. Portal itaonekana baada ya mgeni kujiunga na Wi‑Fi.',
+    'To let visitors know Wi-Fi is available before they connect, put a sign at the entrance or reception with the network name they’ll see on their phone and short instructions for joining. If you add a QR code, test it with a visitor’s phone before printing. The portal appears after they join the Wi-Fi.');
+  if (topic === 'arrival_sms') return say(
+    'Sina uthibitisho kwamba WoteFy au LubFy inaweza kutuma SMS kwa simu ya mgeni kwa sababu tu amefika karibu. Portal huanza mgeni akijiunga na Wi‑Fi. Ili ajue huduma ipo kabla ya hapo, tumia bango lenye jina la Wi‑Fi na hatua za kujiunga. Kwa SMS, unaweza kuwaomba wateja wanaotaka taarifa wajiandikishe kwanza.',
+    'I can’t confirm that WoteFy or LubFy can send a text to someone just because they arrived nearby. The portal starts after they join the Wi-Fi. A sign with the network name and steps to join helps visitors before then. For SMS updates, you can invite customers to opt in first.');
   if (topic === 'package_change') return say(
     'Ndiyo. Kama ni vifurushi vya Wi-Fi unavyouzia wateja, fungua *Packages* kwenye dashboard na uchague kifurushi unachotaka kuhariri. Unamaanisha vifurushi vya wateja au plan unayolipia kutumia mfumo?',
     'Yes. To edit Wi-Fi packages you sell to customers, open *Packages* in your dashboard and select the package. Do you mean customer packages or the plan you pay for to use the platform?');
