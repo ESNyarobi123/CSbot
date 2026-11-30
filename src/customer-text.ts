@@ -61,6 +61,15 @@ const powerCycle = /\b(?:i|ki|vi|zi)na\s*waka\s*(?:(?:na|halafu|kisha)\s+)?(?:ku
 const reportsPayment = /\b(?:(?:(?:ni|a|wa|tu)(?:me(?:sha)?|sha)|ka)lip(?:a|ia)|malipo|pesa (?:imekatwa|zimekatwa)|paid|payment|charged)\b/i;
 const accessAfterPayment = /\b(?:ha(?:i(?:ja)?|ja|a)unganish\w*|ha(?:i|a)pati (?:intaneti|internet|wi-?fi)|(?:didn.t|did not|can.t|cannot|couldn.t|could not) (?:connect|get online)|no internet(?: access)?|(?:isn.t|is not) connected)\b/i;
 
+export function voucherCheckStage(text: string) {
+  const answer = /^(?:ni\s+)?(kabla|baada|before|after)(?:\s+ya)?(?:\s+(?:(?:kuingiza|kuweka) (?:vocha|code)|(?:entering|submitting) (?:the )?(?:voucher|code)))?(?:[,. ]+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
+  if (answer) return /^(?:kabla|before)$/i.test(answer) ? 'before' : 'after';
+}
+
+export function referencesSupportScreenshot(text: string) {
+  return /\b(?:(?:hiyo|iyo|ile) picha|picha (?:niliyotuma|niliyokutumia)|nilivyokutumia|(?:the|that) screenshot|screen(?:shot)? i sent)\b/i.test(text);
+}
+
 export function symptomOf(text: string) {
   const line = text.replace(/\n/g, ' ');
   if (/\b(?:omada|eap)\b/i.test(line) &&
@@ -87,6 +96,9 @@ export function symptomOf(text: string) {
   if (portalFailure.test(line) || slowPortalOpening.test(line) || stuckOnJoin) {
     return 'redirect';
   }
+  if (signInPage.test(line) && referencesSupportScreenshot(line) &&
+      /\b(?:ku(?:mu)?ung(?:a|anisha) (?:mtu|mteja|simu)|wi-?fi|(?:connect|sign in).{0,25}(?:the|a|my) (?:guest|customer|phone))\b/i.test(line) &&
+      /\b(?:inakuja (?:tena|hivyo|iv[y]?o|vile)|tatizo|shida|error|problem|doesn.t work|happens again)\b/i.test(line)) return 'voucher_stage_unknown';
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
       /\b(?:device|router|kifaa|gateway|eap|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';
   if (/\b(?:router|kifaa|vifaa|access point|switch|eap|devices?)\b.{0,55}\b(?:haiwaki|hakiwaki|hakina umeme|no power|won.t power on|keeps? restarting|turns? on and off)\b/i.test(line)) return 'power';

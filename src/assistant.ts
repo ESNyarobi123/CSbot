@@ -19,7 +19,7 @@ import { correctionQuestion, learningExcerpt, learningSignal, referencedSuggesti
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
-  rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel,
+  referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
@@ -2148,24 +2148,41 @@ async function answer(
   if (monthly && symptomOf(newest) !== 'access_payment') delete memory.support;
   if (!onlyDetect && supportActive) {
     if (memory.supportUpdate?.status === 'resolved') delete memory.supportUpdate;
+    const currentSymptom = symptomOf(newest);
+    const sameScreenshot = (currentSymptom === 'redirect' || currentSymptom === 'voucher_stage_unknown') && referencesSupportScreenshot(newest);
     // A new turn can arrive after the intake was already handed off. The system
     // and email are still known facts of this chat, so a follow-up about a device
     // must not start the questions over.
     const carried = memory.support ?? (memory.lastSupport && memory.handoffPending && !newSite &&
         memory.supportUpdate?.status !== 'resolved'
-      ? { system: memory.lastSupport.system, email: memory.lastSupport.email } : undefined);
+      ? { system: memory.lastSupport.system, email: memory.lastSupport.email,
+        evidenceMediaId: sameScreenshot ? memory.lastSupport.evidenceMediaId : undefined } : undefined);
     const explicitSystem = systemFrom(newest);
     let intakeState: NonNullable<Conversation['memory']['support']> = explicitSystem && carried?.system && explicitSystem !== carried.system
       ? { problem: carried.problem, waitingFor: carried.waitingFor === 'system' ? 'system' as const : undefined }
       : { ...carried, system: carried?.system ?? memory.systemInUse };
-    const currentSymptom = symptomOf(newest);
-    if (currentSymptom && currentSymptom !== symptomOf(intakeState.problem ?? '') &&
+    const previousSymptom = symptomOf(intakeState.problem ?? '');
+    if (currentSymptom && currentSymptom !== previousSymptom &&
         (intakeState.waitingFor === 'check' || currentSymptom === 'access_payment')) {
-      intakeState = { system: intakeState.system, email: intakeState.email };
+      intakeState = { system: intakeState.system, email: intakeState.email,
+        evidenceMediaId: sameScreenshot ? intakeState.evidenceMediaId : undefined };
     }
     const sameCheck = intakeState.waitingFor === 'check' &&
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
     if (sameCheck) {
+      const voucherStage = !photo && previousSymptom === 'voucher_stage_unknown' && voucherCheckStage(newest);
+      if (voucherStage) {
+        const before = voucherStage === 'before';
+        const problem = before ? say('Portal haifunguki vizuri kabla ya kuingiza vocha.', 'The portal doesn’t open properly before voucher entry.')
+          : say('Tatizo linaonekana baada ya kuingiza vocha.', 'The issue appears after voucher submission.');
+        const instruction = before ? say(
+          'Kwenye simu yenye tatizo, jiunge na Wi-Fi kisha jaribu kufungua portal kwenye browser. Je, inafunguka kwa mkono?',
+          'On the affected phone, join the Wi-Fi and try opening the portal in a browser. Does it open manually?') : say(
+          'Baada ya kuingiza vocha, ni ujumbe gani unaoonekana, au ukurasa unarudi kwenye sehemu ya kuingiza vocha?',
+          'After entering the voucher, what message appears, or does the page return to the voucher entry screen?');
+        memory.support = { ...intakeState, problem, checkInstruction: instruction };
+        return result(instruction);
+      }
       if (!photo && supportCheckPending(newest)) {
         return result(say('Sawa, ukipata nafasi ya kujaribu niambie ulichoona.', 'When you get a chance to try it, let me know what you see.'));
       }

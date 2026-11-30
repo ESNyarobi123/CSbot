@@ -299,6 +299,9 @@ export function firstSupportStep(
   if (symptom === 'power') return say(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
+  if (symptom === 'voucher_stage_unknown') return say(
+    'Tatizo linaonekana kabla mteja hajaingiza vocha, au baada ya kuiingiza?',
+    'Does the issue appear before the customer enters their voucher, or after they submit it?');
   if (symptom === 'access_payment') return say(
     'Kwa kuwa intaneti bado haipatikani baada ya malipo, angalia status ya muamala kwenye portal au dashboard. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Malipo yanaonyesha yanasubiri au yamekamilika?',
     'Since internet access is still unavailable after paying, check the payment status in the portal or dashboard. If you were charged, wait for the transaction to be checked before paying again. Does it show a pending payment or a completed one?');

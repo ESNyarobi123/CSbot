@@ -203,6 +203,25 @@ test('a screenshot of the same issue supplements the open support case only once
   assert.doesNotMatch(checked.body, /tuma picha ya ujumbe/);
 });
 
+test('a voucher screenshot clarification distinguishes opening the portal from entering the code', async () => {
+  const lastSupport = { problem: 'Wi-Fi inakwama wakati wa kuunganisha mteja', system: 'wotefy', evidenceMediaId: '44' };
+  const memory = { language: 'sw', handoffPending: true, lastSupport };
+  const report = 'Yaan hiyo picha apo nikitaka kumuunga mtu wifi baada ya kwenda kule kwenye vocha inakuja hivyo tena mala kwa mala mteja anachoka anaondoka nakosa sana! Pesa';
+  const unclear = await say(report, memory);
+  assert.match(unclear.body, /kabla.*vocha.*baada/);
+  assert.equal(unclear.handoff, undefined);
+  assert.equal(unclear.memory.support.evidenceMediaId, '44');
+  const short = await say('Kabla ya kuingiza vocha mkuu', unclear.memory);
+  assert.match(short.body, /simu yenye tatizo.*browser.*kwa mkono/);
+  assert.equal(short.memory.support.evidenceMediaId, '44');
+  const after = await say('Baada ya kuingiza vocha', unclear.memory);
+  assert.match(after.body, /ujumbe gani unaoonekana/);
+  const correction = await say('Yaani kwenye vocha kule hamna shida kabisa kama mfumo ukikubali lakini tatizo linakuja pale ambalo unataka kuunga mtu ukibonyeza Jina lako la site ili Ije sehemu ya vocha ndo inakuja vile nilivyokutumia', unclear.memory);
+  assert.match(correction.body, /browser.*kwa mkono/);
+  assert.equal(correction.memory.support.evidenceMediaId, '44');
+  assert.equal(correction.handoff, undefined);
+});
+
 test('a short acknowledgement after an unreadable screenshot asks for the page title', async () => {
   const memory = {language:'sw',support:{system:'wotefy',waitingFor:'problem',evidenceMediaId:'44'}};
   const oldPrompt = 'Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?';
