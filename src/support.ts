@@ -186,6 +186,9 @@ export function supportCheckHelp(support: Intake, say: Say) {
     case 'checkout_failure': return say(
       'Fungua portal ya Wi‑Fi kisha chagua kifurushi. Angalia kama ujumbe unaonekana kabla ya kuthibitisha malipo. Unaona ujumbe gani?',
       'Open the Wi‑Fi portal and choose a package. Look for a message before confirming payment. What message appears?');
+    case 'checkout_page': return say(
+      'Unganisha simu moja yenye tatizo kwenye Wi-Fi ya site na ufungue portal kwenye browser. Chagua kifurushi, kisha angalia kinachoonekana badala ya ukurasa wa malipo. Ni skrini tupu, ujumbe wa hitilafu, au inarudi kwenye vifurushi?',
+      'Connect one affected phone to the site’s Wi-Fi and open the portal in a browser. Select a package and look at what appears in place of the payment page. Is it a blank page, an error, or does it return to the packages?');
     default: return say(
       'Ni sehemu gani ya hatua niliyopendekeza huioni? Eleza ukurasa uliofungua au tuma picha yenye taarifa nyeti zimefichwa.',
       'Which part of the check is hard to find? Tell me what page you’re on or send a screenshot with private information hidden.');
@@ -231,6 +234,9 @@ export function firstSupportStep(
   say: (sw: string, en: string) => string,
 ) {
   const symptom = symptomOf(support.problem ?? '');
+  if (symptom === 'checkout_page') return say(
+    'Tujaribu simu moja yenye tatizo kwenye Wi-Fi hiyo. Fungua portal kwenye browser na chagua kifurushi. Je, simu hiyo inaona vifurushi halafu ukurasa wa malipo unashindwa kufunguka, au portal yenyewe haionekani?',
+    'Let’s check one affected phone on that Wi-Fi. Open the portal in a browser and select a package. Can the phone see the packages but fail to open the payment page, or does the portal itself fail to appear?');
   if (symptom === 'power') return say(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');

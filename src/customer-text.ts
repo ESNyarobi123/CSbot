@@ -44,6 +44,8 @@ const supportWords = /\b(shida|tatizo|matatizo|haifanyi kazi|haifanyi vizuri|hai
 
 /** A first-line technical report, e.g. "Portal haifunguki kwenye simu". */
 const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:inachelewa|inachukua muda|haitokei|inaonyesha hitilafu|shows an error)|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
+const paymentPage = /\b(?:(?:sehemu|ukurasa)\b.{0,24}\b(?:malipo|kulipi[ae])|(?:payment|checkout) (?:page|screen))\b/i;
+const pageBlocked = /\b(?:ha(?:zi|i)fung(?:ui|uki)|haziwezi kufungua|haionekani|hautokei|(?:won.t|doesn.t|don.t|cannot|can.t|does not|do not) (?:open|load|show|see|reach)|not (?:opening|loading|appearing)|never (?:opens?|loads?|appears?))\b/i;
 const trialFailure = /\b(?:free[ -]?trial|jaribio la bure)\b/i;
 const failure = /\b(?:haiwa[ -]?connect|hai[ -]?connect|inakuja (?:hivyo|kama)|haifanyi|haifunguki|haitokei|haikubali|haianzi|inagoma|error|failed|unavailable|not working)\b/i;
 
@@ -53,6 +55,7 @@ export function symptomOf(text: string) {
   if (/\b(?:nimelipa|wamelipa|amelipa|malipo|paid|payment)\b/i.test(line) &&
       /\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&
       /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haijaunganishwa|haipati|bado|pending|still|not activated|did not connect)\b/i.test(line)) return 'access_payment';
+  if (paymentPage.test(line) && pageBlocked.test(line)) return 'checkout_page';
   if (/\b(?:malipo|payments?|checkout)\b.{0,24}\b(?:yanakwama|yanagoma|yamekwama|hayakamiliki|yanakataliwa|fail(?:s|ed|ing)?|(?:gets?|is) stuck|won.t go through|declined)\b/i.test(line)) return 'checkout_failure';
   if (trialFailure.test(line) && failure.test(line)) return 'trial';
   if (/\b(?:vouchers?|vocha)\b/i.test(line) &&
@@ -174,7 +177,8 @@ const smallTalkWords = new Set([
 const greetingWord = /^(mambo+|vipi|vpp|niaje|habari|hujambo|sijambo|shikamoo|salama|poa|safi|nzuri|hello+|hi+|hey+|yo|sup|sasa|morning|afternoon|evening|asubuhi|mchana|jioni|usiku|night|a[h]?sante|shukran|thanks|thank|thx|kaka|dada|mkuu|boss|bro|brother|chief|mzee)$/;
 export function normalizedSmallTalk(text: string) {
   return text.toLowerCase().replace(/\b(?:hbar|habar|habali)\b/g, 'habari')
-    .replace(/\b(?:pow|powa)\b/g, 'poa').replace(/\b(?:usku|usik)\b/g, 'usiku');
+    .replace(/\b(?:pow|powa)\b/g, 'poa').replace(/\b(?:usku|usik)\b/g, 'usiku')
+    .replace(/\bkwema\b/g, 'salama').replace(/\bhellow\b/g, 'hello');
 }
 
 export function isFarewell(text: string) {
@@ -283,8 +287,8 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   if (explicit) return explicit;
   if (smallTalkOnly(text)) {
     const greeting = normalizedSmallTalk(text);
-    if (/\b(?:habari|usiku mwema|(?:uko|mko)\s+(?:poa|safi|salama|vizuri))\b/.test(greeting)) return 'sw';
-    if (/\bgood night\b/.test(greeting)) return 'en';
+    if (/\b(?:habari|salama|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
+    if (/\b(?:good night|hello)\b/.test(greeting)) return 'en';
   }
   const sw = swMarkers.test(text);
   const en = enMarkers.test(text) ||

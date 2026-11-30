@@ -199,6 +199,18 @@ test('FAQ and QR instructions address the customer’s task without opening a su
   assert.deepEqual(next.memory.support, faq.memory.support);
 });
 
+test('checkout page problems distinguish opening the portal from reaching payment', async () => {
+  const greeting = await say('Kwema');
+  assert.match(greeting.body,/^Habari/);
+  const sw = await say('Mbn simu nyingi hazifungui sehemu ya mtu kulipia',greeting.memory);
+  assert.match(sw.body,/simu moja yenye tatizo.*browser.*ukurasa wa malipo.*portal yenyewe/);
+  assert.equal(sw.memory.support.waitingFor,'check');
+  const en = await say('The payment screen never loads on most phones');
+  assert.match(en.body,/affected phone.*browser.*payment page.*portal itself/);
+  const hello = await say('Hellow');
+  assert.match(hello.body,/^Hey!/);
+});
+
 test('a venue comparison extends a Wi-Fi business discussion without repeating startup advice', async () => {
   const history = [{ direction: 'inbound', body: 'Nataka kuanza biashara ya Wi-Fi' }];
   const response = await say('Nataka kutafuta kijiwe kizuri cha boda au cha kahawa', {}, history);
