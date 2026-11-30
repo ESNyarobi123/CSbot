@@ -250,10 +250,19 @@ test('a commission amount request and confirmation stay tied to the agent progra
   const consent = await say('Ndio mkuu',rate.memory,[...history,{direction:'outbound',body:rate.body}]);
   assert.equal(consent.handoff,true);
   assert.match(consent.memory.documentSummary,/kiwango cha commission/);
-  assert.equal(consent.memory.commissionCheck,undefined);
+  assert.equal(consent.memory.commissionCheck.requested,true);
+  const phone = await say('Kwa simu',consent.memory,[{direction:'outbound',body:consent.body}]);
+  assert.equal(phone.handoff,true);
+  assert.match(phone.memory.documentSummary,/anapendelea kupigiwa simu/);
+  assert.equal((await say('Kwa simu',phone.memory,[{direction:'outbound',body:phone.body}])).handoff,undefined);
   const legacy = await say('Ndio',{},[{direction:'outbound',
     body:'Ungependa nielekeze swali hili kwa timu ili wakuthibitishie kiwango cha commission kinachotumika?'}]);
   assert.equal(legacy.handoff,true);
+  const direct = await say('Fikisha ujumbe wangu kwa team malipo ya commission exactly ni kiasi gani?');
+  assert.equal(direct.handoff,true);
+  const legacyPhone = await say('Kwa simu',{},[{direction:'outbound',
+    body:'Nitaipeleka swali lako kwa team ya malipo ili wakuthibitishie kiasi halisi cha commission. Je, unahitaji jibu la haraka kwa simu au kwa ujumbe?'}]);
+  assert.match(legacyPhone.memory.documentSummary,/kupigiwa simu/);
   const english = await say('How much commission do agents earn on LubFy?');
   const confirmed = await say('Yes please',english.memory,[{direction:'outbound',body:english.body}]);
   assert.match(confirmed.memory.documentSummary,/LubFy/);

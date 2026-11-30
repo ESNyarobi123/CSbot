@@ -33,7 +33,7 @@ export interface Conversation {
     system?: 'wotefy' | 'lubfy';
     systemInUse?: 'wotefy' | 'lubfy';
     dashboardQuestion?: 'qr_purpose' | 'usage_measure';
-    commissionCheck?: { system?: 'wotefy' | 'lubfy' };
+    commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     product?: { id: string; name: string };
     lastQuote?: string;
     installationQuote?: import('./installation-quote.js').InstallationQuoteContext;
