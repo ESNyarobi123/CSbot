@@ -10,6 +10,30 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('an unreadable provider template cannot trigger a previously open support case', async () => {
+  const memory = { support: { problem:'Portal haifunguki', waitingFor:'system' } };
+  const reply = await say('[WhatsApp template]', memory);
+  assert.equal(reply.body, '');
+  assert.deepEqual(reply.memory.support, memory.support);
+});
+
+test('a new multi-model invoice request invalidates the old preview and its PDF follow-up', async () => {
+  const product = { id:'old', name:'EAP 650' };
+  const order = { currency:'TZS', lines:[{ productId:'old', name:'EAP 650', quantity:2, unitPrice:450000, role:'device' }] };
+  const memory = { product, installationQuote:{productId:'old',order},
+    documentRequest:{kind:'invoice',order}, issuedProforma:{number:'PF-OLD',order,summary:'Old order'} };
+  const turn = await say('No, naomba invoice ya EAP 110,225,605,610,650 na Cudy WR3000 na Comfast', memory);
+  assert.equal(turn.handoff,true);
+  assert.equal(turn.memory.documentReviewPending,true);
+  assert.equal(turn.memory.documentRequest,undefined);
+  assert.equal(turn.memory.issuedProforma,undefined);
+  assert.equal(turn.memory.installationQuote,undefined);
+  const follow = await say('naomba nitengenezee pdf', turn.memory);
+  assert.match(follow.body,/orodha mpya lipo kwa timu/);
+  assert.doesNotMatch(follow.body,/900,000|uthibitishe/);
+  assert.equal(follow.document,undefined);
+});
+
 test('a customer who asks to speak Kiswahili switches an English chat immediately', async () => {
   const turn = await say('Mm naongea kiswahili', { language: 'en' });
   assert.equal(turn.memory.language, 'sw');

@@ -48,6 +48,7 @@ export interface Conversation {
     planning?: 'mesh' | 'coverage';
     quoteFor?: 'product' | 'plan';
     documentRequest?: import('./quotation.js').DocumentRequest;
+    documentReviewPending?: true;
     documentSummary?: string;
     lastDocument?: string;
     issuedProforma?: { number: string; order: import('./installation-quote.js').OrderPreview; summary: string };

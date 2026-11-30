@@ -9,7 +9,7 @@ import { deviceIdentificationPrompt, systemFrom } from './customer-text.js';
 import type { ReplyHistoryLine } from './reply-policy.js';
 import type { Conversation } from './store.js';
 
-export const quotationWords = /\b(?:invoice|ankara|pro[ -]?forma|quotation|nukuu ya bei)\b/i;
+export const quotationWords = /\b(?:invo(?:i|pi)ce|ankara|pro[ -]?forma|quotation|nukuu ya bei)\b/i;
 const writtenCounts: Record<string, number> = {
   moja: 1, mbili: 2, viwili: 2, tatu: 3, vitatu: 3, nne: 4, vinne: 4, tano: 5, vitano: 5,
   sita: 6, saba: 7, nane: 8, vinane: 8, tisa: 9, kumi: 10,
@@ -181,6 +181,7 @@ async function proformaTurn(
         [productId, role === 'installation' ? '' : name, quantity, unitPrice, role]),
       plan && [plan.name, plan.cycle, plan.amount, plan.setup]]);
     if (!confirmed || comparable(pending!.order!) !== comparable(order)) {
+      delete memory.documentReviewPending;
       memory.documentRequest = { kind, order };
       return { body: [
         confirmed ? say('Bei au vipengele vya oda vimebadilika. Hii ndiyo oda ya sasa.',
@@ -232,11 +233,30 @@ export function previewChangedProduct(memory: Conversation['memory'], say: Say) 
   return proformaTurn('proforma', memory, undefined, say, undefined, 'preview', true);
 }
 
+export function requestsDocumentItemList(text: string) {
+  return /\b(?:eap|rap|wr|rb)\s*\d{2,5}\s*[,/;]\s*\d{2,5}\b/i.test(text) ||
+    /\b(?:vifaa vyote|ap zote|modeli? zote|all (?:models|devices|items))\b/i.test(text) ||
+    [...text.matchAll(modelIdentity)].length > 1;
+}
+
+function handoffItemList(memory: Conversation['memory'], text: string, say: Say) {
+  delete memory.documentRequest;
+  delete memory.installationQuote;
+  if (memory.issuedProforma) memory.supersededProforma = true;
+  delete memory.issuedProforma;
+  memory.documentReviewPending = true;
+  memory.documentSummary = memory.lastDocument = text.slice(0, 500);
+  return { body: say('Nimepeleka orodha yako kwa timu ya mauzo ili ithibitishe modeli, idadi na bei kabla ya kutuma hati.',
+    'I’ve shared your list with sales to verify the models, quantities and prices before sending the document.'),
+  handoff: true, alertTitle: 'Ombi la hati ya bidhaa nyingi' };
+}
+
 export async function quotationTurn(
   text: string, memory: Conversation['memory'], requestKey: string | undefined,
   say: Say, priorPlanChoice?: string, semanticRequest = false,
 ) {
   const explicit = quotationWords.test(text) || semanticRequest;
+  if (explicit && requestsDocumentItemList(text)) return handoffItemList(memory, text, say);
   const pending = memory.documentRequest ?? (revisesIssuedProforma(text, memory) && memory.issuedProforma
     ? { kind: 'invoice' as const, order: memory.issuedProforma.order } : undefined);
   if (!explicit && !pending) return;
@@ -305,6 +325,7 @@ export async function quotationTurn(
   delete memory.documentSummary;
 
   const handoff = (body: string, details: string) => {
+    delete memory.documentReviewPending;
     memory.documentSummary = memory.lastDocument = details;
     return { body, handoff: true, alertTitle: kind === 'invoice' ? 'Ombi la invoice ya mauzo' : 'Quotation inahitaji ukaguzi' };
   };
@@ -314,8 +335,7 @@ export async function quotationTurn(
   }
   const namedModels = [...itemText.matchAll(modelIdentity)];
   if (combineItems.test(text) || namedModels.length > 1 || counts.length > 1 || /\b(?:subscription|package|kifurushi|leseni|VAT|TIN|tax|kodi|discount|punguzo)\b/i.test(text)) {
-    return handoff(say('Nimepeleka orodha yako kwa timu ya mauzo ili ikague vipengele kabla ya kuandaa hati.',
-      'I’ve sent your request to sales so they can review each item before preparing the document.'), text.slice(0, 500));
+    return handoffItemList(memory, text, say);
   }
 
   const exactModel = namedModels.length ? normalizeModel(namedModels[0][0]) : undefined;

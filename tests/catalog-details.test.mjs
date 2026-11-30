@@ -80,6 +80,16 @@ test('a coverage distance next to a device is not a cable order', () => {
   assert.equal(coverageMeters('bei ya waya mita 300'), undefined);
 });
 
+test('a setup inquiry searches hardware categories and explains roles', async () => {
+  const first = await respond(client, conversation({}), 'Nitumie vifaa vya kutengeneza wifi system na bei zake na specifications zake zote', []);
+  assert.match(first.body, /router.*access point/);
+  assert.match(first.body, /COMFLAST CF-WA 933 — TZS 120,000.*900Mbps/);
+  assert.doesNotMatch(first.body, /Sijaipata bidhaa|CAT 6 CABLE|AP INSTALLATION/);
+  const follow = await respond(client, conversation(first.memory), 'Vifaa vya wifi billing system', []);
+  assert.match(follow.body, /Mifano ya vifaa na bei za sasa kutoka POS/);
+  assert.equal(follow.memory.product,undefined);
+});
+
 test('access point plus a distance lists AP models with prices, never cable', async () => {
   const outcome = await respond(client, conversation({}), 'Nahitaji access point ya mita 300', []);
   assert.doesNotMatch(outcome.body, /Waya|CAT 6/);

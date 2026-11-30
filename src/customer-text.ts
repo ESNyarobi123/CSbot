@@ -65,6 +65,7 @@ export function supportQuestion(text: string) {
  * chat to sell to a notification.
  */
 export function platformNotice(text: string) {
+  if (/^\[WhatsApp template\]$/i.test(text.trim())) return true;
   if (/^hi there!\s*(?:👋\s*)?thanks for reaching out to us\./i.test(text.trim()) &&
       /this channel is used for sharing exciting offers and updates\./i.test(text) &&
       /please reach us on\b/i.test(text) && /we look forward to assisting you![\s]*$/i.test(text.trim()) &&

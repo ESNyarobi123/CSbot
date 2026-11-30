@@ -5,7 +5,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, revisesIssuedProforma } from './quotation.js';
+import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { errorFromScreenText, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply } from './product-photo.js';
 import type { PoolClient } from 'pg';
@@ -997,6 +997,13 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const reviewingItemList = memory.documentReviewPending || (memory.handoffPending && memory.lastDocument &&
+      quotationWords.test(memory.lastDocument) && requestsDocumentItemList(memory.lastDocument));
+    if (!photo && reviewingItemList &&
+      /^(?:(?:sawa|ndio|ndiyo|naomba|tafadhali|please|yes)\s+)*(?:(?:ni(?:tengenezee|tumie)|unitumie|tuma|send(?: me)?|prepare)\s+)?(?:pdf|invoice|proforma|hati|hiyo|ile|it)(?:\s+(?:mkuu|kaka|tafadhali|hapa|please))?[.!? ]*$/i.test(newest.trim())) {
+      return { body: say('Ombi la PDF ya orodha mpya lipo kwa timu ya mauzo. Watahakiki vipengele kabla ya kukutumia hati hapa.',
+        'Sales has the PDF request for the new list. They’ll verify the items before sending the document here.'), memory: { ...memory, language } };
+    }
     if (!photo && languagePreference(newest)) {
       return { body: say('Ndiyo, tunaweza kuendelea kwa Kiswahili. Nikusaidie nini?',
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
@@ -1359,6 +1366,34 @@ async function answer(
     return result(say(
       `Biashara ya Wi-Fi billing${where} inaweza kuleta faida, lakini faida inategemea mambo matatu: idadi ya wateja wanaolipa, bei ya packages zako, na gharama za intaneti na vifaa. Kwa kawaida faida inakuja pale mapato ya kila siku yanapozidi gharama za kila mwezi (intaneti, umeme na matengenezo). Nisaidie nkadirie: eneo unalolenga ni la aina gani — hostel, soko au makazi — na unatarajia wateja wangapi kwa siku?`,
       `A Wi-Fi billing business${where} can be profitable, but profit comes down to three things: how many paying customers you have, your package pricing, and your internet and equipment costs. Profit usually starts when daily income passes your monthly running costs (internet, power and maintenance). Let me help you estimate: what kind of site are you targeting — a hostel, market or residential area — and how many customers do you expect a day?`));
+  }
+  const asksForSetup = /\b(?:vifaa|equipment|hardware|devices)\b/i.test(newest) &&
+    /\b(?:wi[ -]?fi|hotspot|billing|vocha)\b/i.test(newest) &&
+    /\b(?:kutengeneza|kuanzisha|kuweka|kufunga|kuanza|system|mfumo|setup|building|setting up)\b/i.test(newest);
+  if (!onlyDetect && asksForSetup && !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !namesNewDevice(newest)) {
+    const roles = say('Kwa setup ya Wi-Fi unahitaji intaneti, router ya kuunganisha mtandao na access point ya kusambaza Wi-Fi kwa wateja. Mfumo wa billing unasimamia vocha au malipo.',
+      'A Wi-Fi setup needs an internet connection, a router and an access point to spread Wi-Fi to customers. The billing system manages vouchers or payments.');
+    const question = say('Eneo unalotaka kuhudumia ni la ndani au la nje?', 'Do you want to cover an indoor or an outdoor area?');
+    try {
+      const categories = ['router', 'access point'];
+      const lists = await Promise.all(categories.map(category => catalog(category, 24)));
+      const candidates = lists.map(list => list.items.filter(item => soldAsDevice(item) &&
+        item.available !== false && item.available_to_sell !== 0).slice(0, 2));
+      const options = candidates.flat().map(optionOf);
+      if (!options.length) return result(roles + '\n\n' + question);
+      memory.productOptions = options;
+      memory.lastOptionIds = options.map(option => option.id);
+      memory.optionQuery = 'access point';
+      const wantsSpecs = /\b(?:specifications?|specs?|sifa|maelezo)\b/i.test(newest);
+      const list = candidates.flat().map((item, index) => {
+        const notes = wantsSpecs && cleanSpecs(item.description).slice(0, 130);
+        return optionLines([options[index]], index) + (notes ? ' · ' + notes : '');
+      });
+      return result([roles, say('Mifano ya vifaa na bei za sasa kutoka POS', 'Equipment examples and current POS prices') +
+        '\n' + list.join('\n'), question].join('\n\n'));
+    } catch (error) {
+      return commercialUnavailable(error, 'Sijaweza kuhakiki bei za vifaa kwa sasa.', 'I couldn’t check current equipment prices.');
+    }
   }
   if (!onlyDetect && memory.survey && !monthly && !signup) {
     const place = /^(?:ni |kwenye |eneo la |ni eneo la )?(hostel|hosteli|soko|sokoni|makazi|nyumba|shule|hoteli|hostels?|market|school|hotel)[.! ]*$/i.exec(newest.trim());
