@@ -109,6 +109,15 @@ test('a customer can choose two displayed options and receive both catalog photo
   assert.equal(invalid.additionalImages, undefined);
 });
 
+test('a bare brand after asking for AP photos shows the models within that category', async () => {
+  const first = await respond(client, conversation({ language: 'en' }), 'Send the picture of access point', []);
+  const filtered = await respond(client, conversation(first.memory), 'TP Link', []);
+  assert.match(filtered.body, /EAP 110/);
+  assert.match(filtered.body, /EAP 650/);
+  assert.doesNotMatch(filtered.body, /COMFLAST|CAT 6/);
+  assert.equal(filtered.memory.optionPhotosRequested, true);
+});
+
 test('a setup inquiry searches hardware categories and explains roles', async () => {
   const first = await respond(client, conversation({}), 'Nitumie vifaa vya kutengeneza wifi system na bei zake na specifications zake zote', []);
   assert.match(first.body, /router.*access point/);

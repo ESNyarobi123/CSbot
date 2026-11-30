@@ -1188,6 +1188,10 @@ async function answer(
     !quotationWords.test(newest) && !cableWords.test(newest);
   const position = !onlyDetect && !photo && memory.productOptions?.length ? listedPosition(newest) : undefined;
   const selectedOption = position ? listedChoice(newest, memory) : undefined;
+  const statedBrand = requestedBrand(newest);
+  const brandName = statedBrand?.exec(newest)?.[0];
+  const brandFilter = !onlyDetect && !photo && memory.productOptions?.length && brandName &&
+    newest.trim().replace(/[.!?]+$/, '').trim().toLowerCase() === brandName.toLowerCase() ? brandName : undefined;
   const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
   const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
     (namesEquipment || /^(?:nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
@@ -1198,7 +1202,7 @@ async function answer(
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
   if (!onlyDetect && (quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
-      !position && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
+      !position && !brandFilter && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
       !asksDeviceCapability && !choosingDevice) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     // Older chats could retain the bundle while treating the plan capacity as
@@ -1260,6 +1264,7 @@ async function answer(
   }
   const detected = fallback(newest, memory);
   const decision = selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
+    : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
     : knownSymptom || detected.intent === 'human' || detected.intent === 'support'
     ? detected : await decide(newest, memory, history, knowledge);
   if (decision.intent === 'document_preview') {
@@ -1278,7 +1283,7 @@ async function answer(
     decision.intent = 'product';
     decision.query = '';
   }
-  decision.sendImage = asksForProductPhoto(newest) || Boolean(selectedOption && memory.optionPhotosRequested);
+  decision.sendImage = asksForProductPhoto(newest) || Boolean((selectedOption || brandFilter) && memory.optionPhotosRequested);
   if (decision.sendImage && decision.intent === 'general') {
     decision.intent = 'product';
     decision.query = modelQuery(newest);
@@ -2020,7 +2025,7 @@ async function answer(
       if (uploaded) return result(uploaded.body, { imageUrl: uploaded.imageUrl });
     }
     try {
-      const customerBrand = requestedBrand(newest);
+      const customerBrand = statedBrand;
       const choice = selectedOption ?? memory.productOptions?.find(item => [item.name, item.sku].some(value =>
         value?.toLowerCase() === decision.query.toLowerCase()));
       // The model often keeps the shared model number and drops the brand, so
@@ -2034,6 +2039,11 @@ async function answer(
       if (categoryOnly) {
         const devices = items.filter(soldAsDevice);
         items.splice(0, items.length, ...devices);
+      }
+      if (brandFilter && memory.optionQuery === 'access point') {
+        const accessPoints = items.filter(item => soldAsDevice(item) &&
+          /\b(?:access points?|ap|eap|cpe)\b/i.test(`${item.name} ${'category' in item ? item.category ?? '' : ''}`));
+        items.splice(0, items.length, ...accessPoints);
       }
       if (!items.length) {
         log.debug({ query: decision.query }, 'Product search returned no matches');
@@ -2075,7 +2085,7 @@ async function answer(
       // Every candidate contradicted the model number, so nothing here is the
       // item the customer means.
       if (!scored.length) return result(await missingProduct(decision.query ?? '', newest, memory, say, voice));
-      const best = scored[0]?.score > 0 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].item : undefined;
+      const best = !brandFilter && scored[0]?.score > 0 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].item : undefined;
       if (items.length > 1 && exact.length !== 1 && !best) {
         const meters = coverageMeters(newest);
         // A stated distance is a requirement, so the datasheet decides the order:
