@@ -28,6 +28,7 @@ export interface Conversation {
     onboarding?: boolean;
     setup?: import('./installation-guide.js').SetupContext;
     omadaBandChoicePending?: true;
+    ssidHelp?: import('./installation-guide.js').SsidHelpContext;
     paymentSettingsPending?: true;
     preferredName?: string;
     nameAddressedAt?: number;

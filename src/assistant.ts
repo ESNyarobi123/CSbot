@@ -1,4 +1,4 @@
-import { installationGuide, sharedOmadaNetwork } from './installation-guide.js';
+import { installationGuide, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, updateInstallationQuote,
@@ -1121,10 +1121,12 @@ async function answer(
   const pendingDashboard = memory.dashboardQuestion;
   const pendingBillingChoice = memory.billingChoicePending;
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
+  const pendingSsidHelp = !newSite ? memory.ssidHelp : undefined;
   const pendingPaymentSettings = !newSite && memory.paymentSettingsPending;
   const previousSubscription = !newSite ? memory.omadaSubscription : undefined;
   delete memory.billingChoicePending;
   delete memory.omadaBandChoicePending;
+  delete memory.ssidHelp;
   delete memory.paymentSettingsPending;
   delete memory.omadaSubscription;
   const packageSystem = pendingDashboard === 'package_kind' ? memory.dashboardPackageSystem : undefined;
@@ -1173,6 +1175,9 @@ async function answer(
       'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
     memory: { ...memory, language } };
     if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const ssid = ssidControls(newest, history.slice(-10).reverse()
+        .filter(line => line.direction === 'inbound').map(line => line.body), say, pendingSsidHelp);
+      if (ssid) return { body: ssid.body, memory: { ...memory, language, ssidHelp: ssid.pending } };
       const wireless = sharedOmadaNetwork(newest, say, pendingOmadaBandChoice);
       if (wireless) return { body: wireless.body, memory: { ...memory, language, omadaBandChoicePending: wireless.pending } };
       if (!supportQuestion(newest) && /^(?:(?:kwani?|hivi|so)\s+)?(?:kazi? ya router (?:ni\s+|n\s+)?(?:nini|nn)|router (?:inafanya kazi gani|ni ya nini)|what (?:does (?:a |the )?router do|is (?:a |the )?router for))[.!? ]*$/i.test(newest.trim())) {

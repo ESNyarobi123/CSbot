@@ -13,6 +13,36 @@ const families = [
 ] as const;
 type Family = typeof families[number][0];
 export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string };
+type SsidAction = 'hide' | 'stop';
+export type SsidHelpContext = { omada: boolean; action?: SsidAction };
+
+export function ssidControls(text: string, recent: string[], say: Say, pending?: SsidHelpContext) {
+  if (supportQuestion(text)) return;
+  const network = /\b(?:ssid|wi[ -]?fi (?:name|network)|jina la (?:wi[ -]?fi|mtandao))\b/i;
+  const hiding = /\b(?:hide|hidden|kuficha|ficha|isionekane|isisomeke|broadcast)\b/i;
+  const stopping = /\b(?:kuzim(?:a|ia)|kizime|izime|zima|kufunga|disable|turn off|stop)\b/i;
+  const asksSsid = network.test(text) && (hiding.test(text) || stopping.test(text));
+  const shortChoice = pending && text.trim().split(/\s+/).length <= 9 &&
+    !/\b(?:password|nenosiri|portal|modem|gharama|price|bei|invoice)\b/i.test(text);
+  const namedFamily = familyOf(text);
+  if (!asksSsid && !(shortChoice && (hiding.test(text) || stopping.test(text) || namedFamily === 'omada'))) return;
+  const omada = (namedFamily ?? (pending?.omada ? 'omada' : undefined) ?? recent.map(familyOf).find(Boolean)) === 'omada';
+  const clearStop = shortChoice || /\b(?:kabisa|stop working|stop access|disconnect|isitumike|(?:one|single) ap|ap moja)\b/i.test(text);
+  const action: SsidAction | undefined = hiding.test(text) ? 'hide' : stopping.test(text) && clearStop
+      ? 'stop' : pending?.action;
+  if (!action) return { pending: { omada }, body: say(
+    'Unataka jina la Wi‑Fi lisitokee kwenye orodha ya simu, au unataka Wi‑Fi hiyo ikome kutumika? Kuficha jina bado kunaruhusu mtu aliye nalo kujiunga.',
+    'Do you want the Wi-Fi name hidden from the network list, or do you want that network to stop working? People who know the name can still join a hidden network.') };
+  if (!omada) return { pending: { omada, action }, body: say(
+    'Ni modeli gani ya router au access point inayotangaza Wi‑Fi hiyo? Nitakuonyesha sehemu sahihi ya mipangilio yake.',
+    'Which router or access point is broadcasting that Wi-Fi network? The steps depend on its model.') };
+  if (action === 'hide') return { body: say(
+    'Kwenye site husika ya Omada Controller, fungua *WLAN*, hariri jina hilo, kisha kwenye *Advanced Settings* zima *SSID Broadcast* na ubonyeze *Apply*. Mtu mwenye jina hilo bado anaweza kuliandika na kujiunga.',
+    'In the relevant Omada Controller site, open *WLAN*, edit that network, and turn off *SSID Broadcast* under *Advanced Settings*. Click *Apply*. People who know the network name can still enter it manually to join.') };
+  return { body: say(
+    'Kwenye Omada, ukiitaka izime kwenye AP moja, fungua *Devices*, chagua AP hiyo, kisha nenda *Config → Wireless → WLANs*. Zima *Enable* kwenye mstari wa SSID husika, kisha *Apply*. Kwa kuzima kwa muda kwenye AP zote za kundi hilo, tumia *WLAN Schedule* na *Radio Off* kwenye SSID. Waliounganishwa kwenye SSID hiyo watakatika sehemu ulizozima.',
+    'To stop the network on one Omada AP, open *Devices*, select that AP, and go to *Config → Wireless → WLANs*. Turn off *Enable* on that SSID’s row and click *Apply*. To switch it off for a period across its WLAN group, use the SSID’s *WLAN Schedule* with *Radio Off*. Connected clients will disconnect where you turn it off.') };
+}
 
 export function sharedOmadaNetwork(text: string, say: Say, awaitingBandChoice = false) {
   if (supportQuestion(text)) return;

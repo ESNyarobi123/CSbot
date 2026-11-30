@@ -192,6 +192,29 @@ test('router explanations, shared Wi-Fi names and portal bypass keep distinct in
   assert.match(where.body,/Portal.*SSID & Network/);
 });
 
+test('an ambiguous SSID request clarifies whether to hide or disconnect the network', async () => {
+  const history = [
+    {direction:'inbound',body:'Nina omada natk 5g na 4g zote ziwe znasoma jn moja'},
+    {direction:'inbound',body:'Kwan Kaz ya router n nn'},
+    {direction:'outbound',body:'Router inaunganisha mtandao na intaneti.'},
+  ];
+  const first = await say('Jins ya kuzima ssid',{language:'sw'},history);
+  assert.match(first.body,/lisitokee.*ikome kutumika/);
+  assert.deepEqual(first.memory.ssidHelp,{omada:true});
+  const hide = await say('Nataka isionekane tu',first.memory);
+  assert.match(hide.body,/WLAN.*Advanced Settings.*SSID Broadcast.*bado.*kujiunga/);
+  const stop = await say('Nataka izime kabisa',first.memory);
+  assert.match(stop.body,/Devices.*Config.*Wireless.*WLANs.*Enable.*WLAN Schedule.*Radio Off/);
+  assert.doesNotMatch(stop.body,/SSID Broadcast|password|nenosiri/);
+  const unknown = await say('How do I hide my Wi-Fi network?',{language:'en'});
+  assert.match(unknown.body,/Which router or access point/);
+  const named = await say('Omada EAP 225',unknown.memory);
+  assert.match(named.body,/SSID Broadcast/);
+  const change = await say('Bei ya EAP 650?',first.memory);
+  assert.equal(change.memory.ssidHelp,undefined);
+  assert.doesNotMatch(change.body,/SSID Broadcast/);
+});
+
 test('an explicit request to readopt an Omada device carries recovery details to support', async () => {
   const before = await say('EAP yangu iko Online kwenye Omada Controller lakini Google inafunguka bila Portal.');
   const message = 'Fundi, EAP ilifanya Reset bahati mbaya. Nimerudisha SSID kuwa Guest WiFi. Tafadhali i-adopt tena kwenye Controller LubFy-site-test, Inform host server.ssdomada.site, MAC AA-BB-CC-DD-EE-FF, halafu uwasha Portal.';
