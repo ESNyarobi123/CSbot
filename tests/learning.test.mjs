@@ -209,5 +209,11 @@ test('a model supplied for personal-device help is read literally in text and ph
     {base64:Buffer.from('no readable OCR').toString('base64'),mimetype:'image/png'});
   assert.match(image.body,/AC1200 usually indicates a Wi-Fi class/);
   assert.doesNotMatch(image.body,/price|stock/i);
+  assert.equal(image.memory.deviceIdentification.purpose,'help');
+  assert.equal(image.memory.product.id,'old');
   assert.equal(image.memory.deviceIdentification.model,undefined);
+  const captioned = await customerTurn(client,chat,'Hii picha ya lebo',[],false,
+    {base64:Buffer.from('no readable OCR').toString('base64'),mimetype:'image/png'});
+  assert.equal(captioned.memory.deviceIdentification.purpose,'help');
+  assert.match(captioned.body,/AC1200 kwa kawaida ni daraja la Wi-Fi/);
 });

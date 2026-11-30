@@ -1134,9 +1134,12 @@ async function answer(
         return identifiedDeviceReply({ model: typedModel ?? newest.trim() }, { ...memory, language, deviceIdentification: identification }, say);
       }
     }
-    if (identification?.purpose === 'help' && !purchaseWords.test(newest) && !quotationWords.test(newest)) {
+    const deviceCaption = photo ? newest.replaceAll('[WhatsApp image]', '')
+      .replace(/\b(?:picha|photos?|pictures?|images?)\b/gi, '') : newest;
+    const shoppingForDevice = purchaseWords.test(deviceCaption) || quotationWords.test(deviceCaption);
+    if (identification?.purpose === 'help' && !shoppingForDevice) {
       memory.deviceIdentification = identification;
-    } else if (purchaseWords.test(newest) || quotationWords.test(newest)) {
+    } else if (shoppingForDevice) {
       delete memory.deviceIdentification;
     }
     const survey = memory.survey;
