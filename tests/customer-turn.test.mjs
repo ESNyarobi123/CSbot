@@ -53,6 +53,25 @@ test('Wi-Fi join reports about the voucher screen route to portal support', asyn
   assert.equal(sales.memory.support, undefined);
 });
 
+test('slow sign-in stays on the captive portal step through informal follow-ups', async () => {
+  const memory = {language:'sw',systemInUse:'wotefy'};
+  const slow = await say('Tatizola kuchelewa kufunguka portal ni nini naomba msaada',memory);
+  assert.match(slow.body,/WoteFy.*portal kiotomatiki.*browser/);
+  assert.doesNotMatch(slow.body,/Payment expired|PENDING/);
+  const detail = await say('Yaani kwenye vocha kule hamna shida kabisa kama mfumo ukikubali lakini tatizo linakuja pale ambalo unataka kuunga mtu ukibonyeza Jina lako la site ili Ije sehemu ya vocha ndo inakuja vile nilivyokutumia',memory);
+  assert.match(detail.body,/portal kiotomatiki/);
+  const click = await say('Nabonyeza wapi hapo',detail.memory);
+  assert.match(click.body,/Settings.*Wi[-‑]Fi.*bonyeze jina.*browser/);
+  assert.equal(click.handoff,undefined);
+  const lastSupport = {system:'wotefy',problem:'Portal ya Wi-Fi inaonyesha hitilafu',checkResult:'Inachukua nusu saa'};
+  for (const text of ['Bado kaka ni tatizo linakuja mda mwingi sana nikiwa nataka kumuunga mtu wifi','Iyo ishu inanitesa sana kaka']) {
+    const ongoing = await say(text,{...memory,lastSupport,handoffPending:true});
+    assert.match(ongoing.body,/foleni ya timu/);
+    assert.deepEqual(ongoing.memory.lastSupport,lastSupport);
+    assert.equal(ongoing.handoff,undefined);
+  }
+});
+
 test('an app-generated trip share preserves the active case and any customer-written question', async () => {
   const share = "I'm on my way — follow my Bolt ride: https://ride.bolt.eu/?s=example\n\nEstimated arrival: 14:52\nDropoff: Example location\nVehicle: Test vehicle";
   const memory = {language:'sw',support:{problem:'Portal haifunguki',waitingFor:'system'}};

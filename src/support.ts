@@ -152,7 +152,10 @@ export function supportProgress(text: string, memory: Conversation['memory'], sa
   if (!support?.problem) return;
   const asksProgress = /\b(?:kesi|tatizo|shida|ombi la msaada|support (?:case|ticket|request))\b/i.test(text) &&
     /\b(?:status|update|hatua gani|mmefikia wapi|mmesha|imesha|imefikia wapi|inaendeleaje|iliishia wapi|any news|what(?:'s| is) the status)\b/i.test(text);
-  if (!asksProgress) return;
+  const sameProblem = memory.handoffPending && text.length <= 125 && !symptomOf(text) &&
+    !/\b(?:ila|lakini|but|also|invoice|bei|price|gharama|nunua|buy)\b/i.test(text) &&
+    /^(?:bado(?:\s+(?:kaka|mkuu|boss))?[, ]+(?:ni )?(?:hili )?(?:tatizo|shida) (?:linakuja|linatokea|inajirudia|inatokea)\b|(?:hiyo|iyo|ile) (?:ishu|issue|shida) (?:inanitesa|bado ipo|bado inaendelea)(?:\s+(?:sana|kaka|mkuu))*[.! ]*$|(?:i have |it.s )?(?:still (?:the same issue|happening)|the same (?:issue|problem) keeps happening)[.! ]*$)/i.test(text.trim());
+  if (!asksProgress && !sameProblem) return;
   if (memory.support?.waitingFor === 'check') return say(
     'Bado tunasubiri matokeo ya hatua tuliyojaribu. Ukiwa tayari, niambie kilichotokea.',
     'We’re waiting for the outcome of the check. When you’re ready, tell me what happened.');
@@ -183,7 +186,7 @@ export function supportProgress(text: string, memory: Conversation['memory'], sa
 }
 
 export function asksHowToCheck(text: string) {
-  return /^(?:(?:sawa|ok|okay|mkuu|kaka|ila|lakini)\b[,. ]+)*(?:naangalia(?:je|\s+(?:vipi|wapi))|niangalie(?:je|\s+wapi)|nitaangaliaje|naipataje|naifunguaje|ninafunguaje|nitajuaje|naonaje|naiona wapi|nifanyeje|naanzia wapi|nitaipata wapi|naipata wapi|sijui (?:nitaangalia|naangalia|pa kuanzia|jinsi|wapi)|sifahamu (?:jinsi|wapi)|how (?:do|can|should) i (?:check|find|see|open|test|know)|where (?:do|can|should) i (?:check|look|find|see))\b/i.test(text.trim());
+  return /^(?:(?:sawa|ok|okay|mkuu|kaka|ila|lakini)\b[,. ]+)*(?:naangalia(?:je|\s+(?:vipi|wapi))|niangalie(?:je|\s+wapi)|nitaangaliaje|naipataje|naifunguaje|ninafunguaje|nitajuaje|naonaje|naiona wapi|nifanyeje|naanzia wapi|nitaipata wapi|naipata wapi|(?:na|nita|ni)bonyez[ae] wapi|sijui (?:nitaangalia|naangalia|pa kuanzia|jinsi|wapi)|sifahamu (?:jinsi|wapi)|how (?:do|can|should) i (?:check|find|see|open|test|know)|where (?:do|can|should) i (?:check|look|find|see|tap|click))\b/i.test(text.trim());
 }
 
 export function supportCheckPending(text: string) {
@@ -202,8 +205,8 @@ export function supportCheckHelp(support: Intake, say: Say) {
       'Angalia taa yenye maandishi “Power” au alama ya umeme kwenye kifaa. Tatizo likitokea, niambie kama taa hiyo inazima au inabaki ikiwaka.',
       'Look for the light marked “Power” or the power symbol on the device. When the issue occurs, tell me whether that light goes out or stays on.');
     case 'redirect': return say(
-      'Kwenye simu iliyounganishwa na Wi‑Fi hiyo, fungua browser uangalie kama ukurasa wa kuingia kwenye Wi‑Fi unaonekana. Unaona ukurasa gani?',
-      'On a phone connected to that Wi-Fi, open a browser and check whether the Wi-Fi sign-in page appears. What page do you see?');
+      'Kwenye simu ya majaribio, fungua *Settings → Wi‑Fi* na ubonyeze jina la Wi‑Fi la site. Ikishaunganishwa, fungua browser uangalie kama ukurasa wa vocha unaonekana. Ukikwama, niambie simu inaonyesha nini baada ya kubonyeza jina la Wi‑Fi.',
+      'On a test phone, open *Settings → Wi-Fi* and tap the site’s Wi-Fi name. Once connected, open a browser and check whether the voucher page appears. If you get stuck, tell me what appears right after you tap the Wi-Fi name.');
     case 'omada_portal_bypass': return say(
       'Kwenye site yako ya Omada, tafuta *Portal* kwenye mipangilio ya uthibitishaji. Fungua portal profile kisha angalia orodha ya *SSID & Network*. Je, ina jina lilelile la Wi-Fi unaloona kwenye simu ya mgeni?',
       'In the affected Omada site, look for *Portal* in the authentication settings. Open the portal profile and look at *SSID & Network*. Does it list the same network name the guest’s phone shows?');

@@ -48,6 +48,9 @@ const joinAction = /\b(?:(?:uki|niki|waki)(?:bonyeza|jiunga|unganisha)|baada ya 
 const wifiNetwork = /\b(?:wi-?fi|ssid|mtandao|network)\b/i;
 const signInPage = /\b(?:(?:ukurasa|sehemu).{0,20}(?:vocha|kuingia|login)|(?:kwa|kwenye) (?:vocha|portal)|(?:voucher|sign[ -]?in|login) (?:page|screen)|captive portal)\b/i;
 const signInDelay = /\b(?:ha(?:i|u)(?:ku|ni|m|tu|wa)?peleki|ha(?:i|u)funguki|haitoki|haionekani|inachelewa|inachukua (?:muda|mda)|(?:doesn.t|won.t) (?:open|appear|load|redirect|pop up)|never (?:opens?|appears?|loads?|redirects?|pops? up)|(?:takes? (?:too long|a long time)|slow to (?:open|appear|load)))\b/i;
+const slowPortalOpening = /\b(?:kuchelewa|inachelewa|kinachelewa|unachelewa|haifunguk[ia]|slow (?:opening|loading|to (?:open|load)))\s+(?:(?:ku|i)funguka\s+|(?:the|this)\s+)?(?:portal|(?:voucher|sign[ -]?in|login) (?:page|screen))\b/i;
+const joinNetworkName = /\b(?:jina(?:\s+(?:lako|langu|lake))? la (?:site|wi[ -]?fi|mtandao)|network name|ssid)\b/i;
+const issueOnRedirect = /\b(?:tatizo (?:linakuja|linatokea)|shida (?:inakuja|inatokea)|ina(?:kuja|tokea) (?:hivyo|iv[y]?o|vile)|something (?:goes wrong|happens))\b/i;
 const paymentPage = /\b(?:(?:sehemu|ukurasa)\b.{0,24}\b(?:malipo|kulipi[ae])|(?:payment|checkout) (?:page|screen))\b/i;
 const pageBlocked = /\b(?:ha(?:zi|i)fung(?:ui|uki)|haziwezi kufungua|haionekani|hautokei|(?:won.t|doesn.t|don.t|cannot|can.t|does not|do not) (?:open|load|show|see|reach)|not (?:opening|loading|appearing)|never (?:opens?|loads?|appears?))\b/i;
 const trialFailure = /\b(?:free[ -]?trial|jaribio la bure)\b/i;
@@ -72,7 +75,9 @@ export function symptomOf(text: string) {
   if (/\b(?:wi-?fi|[il]nt(?:ernet|aneti|anet)|mtandao|vifaa|routers?|access points?|devices?)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)kat(?:a|ika)|inakosekana|drops?|disconnect\w*|goes offline)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)rudi|returns?|comes back|reconnect\w*|intermittent(?:ly)?|sometimes|mara kwa mara|wakati mwing\w*|keeps?)\b/i.test(line)) return 'intermittent_connection';
-  if (portalFailure.test(line) || (joinAction.test(line) && wifiNetwork.test(line) && signInPage.test(line) && signInDelay.test(line))) {
+  const stuckOnJoin = joinAction.test(line) && signInPage.test(line) &&
+    ((wifiNetwork.test(line) && signInDelay.test(line)) || (joinNetworkName.test(line) && issueOnRedirect.test(line)));
+  if (portalFailure.test(line) || slowPortalOpening.test(line) || stuckOnJoin) {
     return 'redirect';
   }
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
