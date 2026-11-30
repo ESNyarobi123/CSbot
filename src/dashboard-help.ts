@@ -1,8 +1,8 @@
 import { supportQuestion, systemFrom } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'subscription_change', 'subscription_renewal', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
@@ -17,6 +17,17 @@ const packageChange = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|change|ed
 const packageObject = /\b(?:vifurushi|kifurushi|packages?|passes|plans?|mpango|subscription)\b/i;
 const customerPackages = /\b(?:wateja|wageni|portal|hotspot|day pass|vocha|voucher|customers?|guests?)\b/i;
 const accountPlan = /\b(?:subscription|mpango wa (?:mfumo|akaunti)|plan (?:yangu|yetu|ya (?:mfumo|akaunti|mwezi|wote[ -]?fy|lub[ -]?fy))|(?:my|our) plan|(?:monthly|account|platform|reseller) plan)\b/i;
+const platformAnswer = /^(?:(?:ni|kwa|kwenye|natumia|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i;
+const renewalTerms = /\b(?:renew(?:al|ing)?|reactivat\w+|kuhuisha|kuongeza muda|muda (?:wake )?umeisha|imeisha muda|expired|kuendelea kutumia)\b/i;
+const paymentSteps = /\b(?:jinsi (?:ya\s*|yakulipa)|namna (?:ya\s*)?(?:kulipa|kulipia)|nalipa(?:je| vipi)|nilipa(?:je| vipi)|hatua gani|step gani|how (?:to|do i|can i)|what (?:do i|steps?))\b/i;
+const payingPlan = /\b(?:(?:ya)?kulip(?:a|ia)|nalip(?:a|aje|ie)|nilip(?:a|aje)|pay(?:ing|ment)?)\b/i;
+
+function subscriptionRenewal(text: string) {
+  const account = accountPlan.test(text) || /\b(?:mfumo|billing (?:system|plan)|subscription)\b/i.test(text) || Boolean(systemFrom(text));
+  if (!account || /\b(?:nimelipa|nimeshalipa|already paid|pending|vocha|vouchers?|guest (?:pass|plan|package)|(?:kifurushi|vifurushi) (?:vya|cha) (?:mteja|wateja)|router|access point|ufungaji|installation)\b/i.test(text)) return false;
+  return (paymentSteps.test(text) && payingPlan.test(text)) || renewalTerms.test(text) &&
+    (payingPlan.test(text) || /\b(?:renew|reactivat\w+|kuhuisha|kuongeza muda)\b/i.test(text));
+}
 const duration = /\b(?:(saa|masaa|dakika|siku)\s*(\d{1,5})|(\d{1,5})\s*(hours?|hrs?|h|minutes?|mins?|days?))\b/gi;
 
 function requestedDuration(text: string) {
@@ -42,13 +53,13 @@ function discoveryLocation(text: string) {
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
+  if ((pending === 'renewal_platform' && platformAnswer.test(text.trim())) || subscriptionRenewal(text)) return 'subscription_renewal';
   const ip = /\bi\.?p\.?(?:v[46])?\b|\binform (?:url|host)\b/i.test(text);
   const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
     /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:add?ress|ya (?:router|kifaa|controller|wan)))?[.!? ]*$/i.test(text);
   const addressAnswer = pending === 'network_address' &&
     /^(?:(?:ni|ya|kwa|the|my|my own)\s+)*(?:omada controller|controller|inform url|router(?: yangu)?|kifaa|ap|device|wan|public ip)[.! ]*$/i.test(text.trim());
-  if (pending === 'controller_platform' && systemFrom(text) &&
-      /^(?:(?:ni|kwa|kwenye|natumia|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+mkuu)?[.! ]*$/i.test(text.trim())) return 'controller_address';
+  if (pending === 'controller_platform' && platformAnswer.test(text.trim())) return 'controller_address';
   if (((ip && asksAddress) || addressAnswer) &&
       !/\b(?:bei|price|buy|nunua|invoice|proforma|kuunganisha|connect|configure|install)\b/i.test(text)) {
     if (/\b(?:controller|inform (?:url|host))\b/i.test(text)) return 'controller_address';
@@ -123,6 +134,7 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'network_address') return 'network_address';
   if (topic === 'device_address') return 'network_address';
   if (topic === 'controller_address' && !system) return 'controller_platform';
+  if (topic === 'subscription_renewal' && !system) return 'renewal_platform';
   if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
 }
 
@@ -195,6 +207,16 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
     return say(
       `Kwenye dashboard, fungua *Packages*, chagua kifurushi husika, kisha bonyeza ${edit}. Badilisha bei, muda au kiwango cha data unachotaka, kisha hifadhi. Hakiki mabadiliko kwenye portal ya site husika.`,
       `In your dashboard, open *Packages*, select the package, then click ${edit}. Edit the price, duration or data allowance and save. Check the change on that site’s portal.`);
+  }
+  if (topic === 'subscription_renewal') {
+    if (system === 'wotefy') return say(
+      'Ingia kwenye akaunti yako ya WoteFy na ufungue *Your WoteFy plan*. Kwenye mpango uliokwisha, chagua *Renew & pay*. Hakiki kiasi kwenye checkout, chagua njia ya malipo, kisha fuata maelekezo ya skrini. Ukilipa kwa simu, thibitisha ombi kwenye simu yako. Subiri uthibitisho na hakikisha mpango umeonyesha *Active*.',
+      'Sign in to WoteFy and open *Your WoteFy plan*. On the expired plan, choose *Renew & pay*. Check the amount at checkout and follow the instructions for the payment method you choose. For mobile money, approve the prompt on your phone. Wait for confirmation and check that the plan is *Active*.');
+    if (system === 'lubfy') return say(
+      'Ingia kwenye LubFy. Ukiona ukurasa wa kuchagua mpango kwa sababu muda umeisha, tumia ukurasa huo. Ukiwa kwenye dashboard, fungua *Billing*. Chagua mpango, hakiki kiasi kwenye checkout na fuata hatua za *Mobile money* au *Wallet* ikiwa inapatikana. Subiri uthibitisho na hakiki hali ya mpango.',
+      'Sign in to LubFy. If expiry opens the plan selection page, continue there. From the dashboard, open *Billing*. Select your plan, check the amount at checkout, and follow the steps for *Mobile money* or *Wallet* if available. Wait for confirmation and check the plan status.');
+    return say('Unatumia WoteFy au LubFy? Nikijua mfumo, nitakuonyesha mahali pa kuhuisha mpango kwenye akaunti yako.',
+      'Are you using WoteFy or LubFy? I’ll show you where to renew your account plan.');
   }
   if (topic === 'subscription_change') {
     const page = system === 'lubfy' ? '*Billing*' : system === 'wotefy' ? '*Your WoteFy plan*' : say('sehemu ya plan ya akaunti', 'your account’s plan page');

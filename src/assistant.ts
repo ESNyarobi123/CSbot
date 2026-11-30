@@ -1238,8 +1238,11 @@ async function answer(
       const systemStatement = editingPackage && confirmedSystem(newest.split(/\b(?:je|can i|how (?:do|can) i)\b/i, 1)[0], history);
       if (systemStatement) memory.systemInUse = systemStatement;
       const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousCustomerText ? systemFrom(previousCustomerText) : '';
+      const renewalSystem = topic === 'subscription_renewal' && !newSite
+        ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
+          (previousCustomerText && systemFrom(previousCustomerText)) : '';
       const system = systemFrom(newest) || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
-        (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
+        renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
       if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };

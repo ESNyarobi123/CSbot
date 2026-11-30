@@ -177,6 +177,27 @@ test('an unauthorized wallet transaction interrupts routine withdrawal and suppo
   }
 });
 
+test('an expired platform subscription gets renewal steps, distinct from voucher or payment support', async () => {
+  const unknown = await say('Jinsi ya kulipia mfumo ukiwa muda umeisha');
+  assert.match(unknown.body,/Unatumia WoteFy au LubFy/);
+  assert.equal(unknown.memory.dashboardQuestion,'renewal_platform');
+  const selected = await say('WoteFy mkuu',unknown.memory);
+  assert.match(selected.body,/Your WoteFy plan.*Renew & pay.*Active/);
+  const current = {language:'sw',handoffPending:true,lastSupport:{system:'wotefy',problem:'Swali la wallet'}};
+  const followup = await say('Yaani nilisha unganishwa kwenye mfumo wa billing system ila muda wake umeisha  nalipaje ?',current);
+  assert.match(followup.body,/Your WoteFy plan.*Renew & pay/);
+  assert.doesNotMatch(followup.body,/Packages zinazopatikana|TZS/);
+  assert.deepEqual(followup.memory.lastSupport,current.lastSupport);
+  const wotefy = await say('Jinsi yakulipa na fuata step gani ili niweze kuendelea kutumia huu mfumo wa wotefy');
+  assert.match(wotefy.body,/Renew & pay.*checkout/);
+  const lubfy = await say('How do I renew my expired LubFy subscription?',{language:'en'});
+  assert.match(lubfy.body,/Billing.*Mobile money.*Wallet/);
+  for(const message of ['How do my guests pay for vouchers in WoteFy?', 'I already paid, but my WoteFy subscription still shows expired']) {
+    const reply = await say(message,{language:'en'});
+    assert.doesNotMatch(reply.body,/Renew & pay/);
+  }
+});
+
 test('a vague IP request clarifies which address and follows the platform answer', async () => {
   const first = await say('habari naomba i.p inayutumikasasa');
   assert.match(first.body,/IP ya router.*WAN.*Inform URL/);
