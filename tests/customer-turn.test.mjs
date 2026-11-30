@@ -236,6 +236,10 @@ test('package edits use the requested duration and preserve a stated unchanged p
   const first = await say('Natumia wotefy je naweza kubadir vifurushi');
   const direct = await say('Nataka unielekeze namna ya kubadili kifurushi mfano nilikuwa natumia masaa12 bila kikomo sasa nataka niweke masaa 24 bila kikomo',first.memory);
   assert.match(direct.body,/Edit package.*1 day.*saa 24.*Data limit type.*Unlimited.*Hifadhi/);
+  const retried = await say('Mbona huelewi nataka unielekeze namna ya kubadili kifurushi',direct.memory,[
+    {direction:'inbound',body:'Nataka kubadili kifurushi kutoka masaa 12 kwenda masaa 24 bila kikomo'},
+  ]);
+  assert.match(retried.body,/Edit package.*1 day.*Unlimited.*Hifadhi/);
   const history = [{direction:'inbound',body:'Mbona huelewi nataka unielekeze namna ya kubadili kifurushi'}];
   const recovered = await say('Kutoka masaa 12 bila kikomo kwa sh 1000 kwenda masaa 24 bila kikomo kwa sh 1000',
     {lastSupport:{system:'wotefy',problem:'kubadili kifurushi'},handoffPending:true}, history);

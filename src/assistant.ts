@@ -1087,7 +1087,9 @@ async function answer(
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
     const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
-    const topic = !photo ? dashboardTopic(newest, memory.dashboardQuestion, followsPackageEdit) : undefined;
+    const requestedTopic = !photo ? dashboardTopic(newest, memory.dashboardQuestion, followsPackageEdit) : undefined;
+    const revisitingPackage = requestedTopic === 'package_change' && previousTopic === 'portal_packages';
+    const topic = revisitingPackage ? previousTopic : requestedTopic;
     if (topic) {
       const editingPackage = topic === 'package_change' || topic === 'portal_packages' || topic === 'subscription_change';
       const systemStatement = editingPackage && confirmedSystem(newest.split(/\b(?:je|can i|how (?:do|can) i)\b/i, 1)[0], history);
@@ -1097,7 +1099,7 @@ async function answer(
         (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       memory.dashboardQuestion = pendingDashboardQuestion(topic);
       if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
-      return { body: dashboardHelp(topic, system, say, newest), memory: { ...memory, language } };
+      return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
     }
     if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {
       memory.support ??= { system: systemFrom(newest) || memory.systemInUse || memory.system };
