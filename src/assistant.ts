@@ -38,7 +38,7 @@ export type ChatLine = ReplyHistoryLine;
 
 const replyEvidence = z.array(z.object({ id: z.string().max(100), quote: z.string().min(10).max(400) })).max(3);
 const decisionSchema = z.object({
-  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity']),
+  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity', 'billing_recommendation']),
   language: z.enum(['sw', 'en']),
   query: z.string().max(100),
   system: z.enum([...systemName.options, '']).default(''),
@@ -298,6 +298,7 @@ Work through this order before choosing an intent:
 Classify based on the newest customer messages. product covers purchase, price, stock or photo of hardware. A bare model such as "EAP 650" is a product price request unless the conversation asked for the model of a device they already use.
 When deviceIdentification.purpose is help, use device_identity for a brand or model the customer is supplying about their own equipment, or for a request to find its label. Copy only the literal model they stated into query. Leave query empty when they share only a brand, a Wi-Fi speed class or ask where to find the label. Explicit pricing, setup and troubleshooting requests still follow their usual intent.
 Use business_viability when the person is asking whether their proposed Wi-Fi or voucher business could earn money or cover its running costs. A question about paying their bill, buying a plan, or requesting a price is another intent. For business_viability, copy the location literally into statedLocation if they named one in the newest message. Leave it empty otherwise.
+Use billing_recommendation when the customer is choosing, comparing or asking for a recommendation between Wi-Fi billing platforms. This includes informal questions asking which performs best or which would suit their existing gear. Use general for geographic availability, business_viability for profit, and plan for subscription prices.
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
@@ -317,7 +318,7 @@ Only write reply for general intent. A question about a concept, its purpose, ho
 When approvedKnowledge supports an answer, reply directly in two to four short sentences. Include evidence as a list of {id, quote} pairs, with each id from approvedKnowledge and each quote copied verbatim from that entry. The excerpts must support all factual claims. Use conversation history to resolve meaning, never as a replacement for evidence. Do not quote the passages mechanically to the customer. If key details are missing, leave evidence empty and ask a single specific question that would resolve the ambiguity. No generic opening menu.
 Never give prices, stock levels, payment details, links absent from approved knowledge, or confirmation of payment. Only claim compatibility where approved knowledge explicitly confirms the exact model.`,
   });
-  if (explanation) return value && ['general', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity'].includes(value.intent) ? value
+  if (explanation) return value && ['general', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity', 'billing_recommendation'].includes(value.intent) ? value
     : { ...fallback(text, memory), intent: 'general' as const };
   if (value && !priceWords.test(text) && !purchaseWords.test(text) && !quotationWords.test(text) &&
     !supportQuestion(text) && approvedGeneralReply(value, knowledge)) return value;
@@ -693,25 +694,37 @@ export function systemAdvice(
   return '';
 }
 
-function billingRecommendation(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string) {
+function billingRecommendation(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string, classified = false) {
   const billing = /\b(?:mfumo|mifumo|platform|system|billing|wotefy|lubfy)\b/i.test(text);
-  const recommendation = /\b(?:unanishauri|unashauri|ushauri|pendekeza|unapendekeza|recommend|bora|best|better|ipi ni nzuri|which (?:system|platform)|upi (?:ni|unafaa))\b/i.test(text);
-  if (!billing || !recommendation || supportQuestion(text) || profitQuestion(text) || regionQuestion(text)) return;
+  const recommendation = /\b(?:unanishauri|unashauri|ushauri|pendekeza|unapendekeza|recommend|bora|best|better|namb(?:a|er)?\s*(?:moja|one|1)|(?:mfumo|system|platform) (?:gani|upi)|ipi ni nzuri|which (?:system|platform)|upi (?:ni|unafaa))\b/i.test(text);
+  if ((!classified && (!billing || !recommendation)) || supportQuestion(text) || profitQuestion(text) || regionQuestion(text)) return;
+  if (priceWords.test(text) || quotationWords.test(text)) return;
   if (/\b(?:plan|package|kifurushi|vifurushi)\b/i.test(text) &&
       !/\b(?:mfumo upi|which (?:system|platform))\b/i.test(text)) return;
 
   const preferred = systemFrom(text);
   const named = namesNewDevice(text);
-  const current = named ? undefined : memory.product;
-  const fit = systemFit({ name: named ? text : (current?.name ?? memory.facts?.equipment ?? '') });
-  if (!fit) return say(
-    'Ni modeli gani ya router au access point unayotumia? Nikijua modeli, nitakushauri uchague WoteFy au LubFy.',
-    'What router or access point model are you using? I can then recommend WoteFy or LubFy.');
+  const owned = memory.facts?.equipment;
+  const current = named || (owned && !memory.installationQuote?.awaiting) ? undefined : memory.product;
+  const equipment = named ? text : current?.name || owned || '';
+  const fit = systemFit({ name: equipment });
+  if (!fit) {
+    const overview = say(
+      'WoteFy imejengwa kwa vifaa vya TP-Link Omada. LubFy inafaa kuangalia ukiwa na vifaa vya chapa tofauti, kama MikroTik, Cudy au UniFi, na pia inaunganishwa na Omada kupitia Controller. Uoanifu hutegemea modeli.',
+      'For a TP-Link Omada-only setup, I’d start with WoteFy. Consider LubFy for a mixed setup with equipment such as MikroTik, Cudy or UniFi. LubFy also integrates Omada through its controller. Compatibility depends on the model.');
+    if (named) return overview + ' ' + say(
+      'Uoanifu wa kifaa ulichotaja unahitaji kuthibitishwa. Ni modeli gani nyingine unayotumia kwenye mtandao huo, kama ipo?',
+      'The device you named needs a compatibility check. What other model, if any, do you use on that network?');
+    const marketRanking = /\b(?:namb(?:a|er)?\s*(?:moja|one|1)|(?:best|bora).{0,24}(?:tanzania|tz))\b/i.test(text);
+    const ranking = marketRanking ? say('Sina takwimu zilizothibitishwa za kupanga mifumo kwa ubora Tanzania. ',
+      'I don’t have verified data to rank providers across Tanzania. ') : '';
+    return ranking + overview + ' ' + say('Tayari una router au access point? Ukitaja modeli, nitakuelekeza chaguo linalofaa.',
+      'Do you already have a router or access point? Share its model and I’ll narrow down the choice.');
+  }
 
   const mixed = /\b(?:chapa tofauti|brand tofauti|vifaa vya aina tofauti|mix(?:ed|ing)? brands|multiple brands|different brands)\b/i.test(text)
-    || (omadaFleet.test(text) && multiVendorFleet.test(text));
-  const usingLubFy = preferred === 'lubfy' &&
-    /\b(?:tayari natumia|natumia|ninatumia|tunatumia|already us(?:e|ing)|(?:i|we) use)\b.{0,20}\blubfy\b/i.test(text);
+    || (omadaFleet.test(equipment) && multiVendorFleet.test(equipment));
+  const usingLubFy = confirmedSystem(text, []) === 'lubfy' || memory.systemInUse === 'lubfy';
   const recommend = fit === 'lubfy' || mixed || usingLubFy ? 'lubfy' : 'wotefy';
   const label = current?.name;
   const quantity = current && memory.installationQuote?.productId === current.id ? memory.installationQuote.quantity : undefined;
@@ -730,8 +743,8 @@ function billingRecommendation(text: string, memory: Conversation['memory'], say
       `${context}, I’d recommend *WoteFy* for an Omada-only setup because it’s built around Omada.`) + ' ' + alternative;
   } else {
     body = say(
-      `${context}, ningependekeza *LubFy*. ${usingLubFy ? 'Unaweza kuendelea na mfumo unaoutumia tayari; Omada inaunganishwa kupitia Omada Controller.' : 'Ina njia za kuunganisha chapa tofauti. Tutathibitisha modeli na firmware kabla ya ufungaji.'}`,
-      `${context}, I’d recommend *LubFy*. ${usingLubFy ? 'You can keep the platform you already use; Omada connects through Omada Controller.' : 'It has setup options for different brands. We’ll confirm the exact model and firmware before installation.'}`,
+      `${context}, ningependekeza *LubFy*. ${usingLubFy && fit === 'wotefy' ? 'Unaweza kuendelea na mfumo unaoutumia tayari. Omada inaunganishwa kupitia Omada Controller.' : 'Ina njia za kuunganisha chapa tofauti. Tutathibitisha modeli na firmware kabla ya ufungaji.'}`,
+      `${context}, I’d recommend *LubFy*. ${usingLubFy && fit === 'wotefy' ? 'You can keep the platform you already use. Omada connects through Omada Controller.' : 'It has setup options for different brands. We’ll confirm the exact model and firmware before installation.'}`,
     );
   }
   const quote = memory.installationQuote;
@@ -1496,6 +1509,10 @@ async function answer(
     const stated = decision.query.trim();
     const model = stated && newest.toLowerCase().includes(stated.toLowerCase()) ? stated : undefined;
     return identifiedDeviceReply({ model }, memory, say);
+  }
+  if (!onlyDetect && !photo && decision.intent === 'billing_recommendation') {
+    const recommendation = billingRecommendation(newest, memory, say, true);
+    if (recommendation) return result(recommendation);
   }
   if (!onlyDetect && !photo && decision.intent === 'dashboard_help' && decision.dashboardTopic && !supportQuestion(newest) &&
       (!['sales_payment', 'sales_demand'].includes(decision.dashboardTopic) ||

@@ -411,6 +411,6 @@ test('a recommendation stays grounded when the customer names mixed or unconfirm
   const mixed = await respond(client, existing, 'Mfumo upi ni best kwa Omada EAP650 na MikroTik?', []);
   assert.match(mixed.body, /ningependekeza \*LubFy\*/);
   const other = await respond(client, existing, 'Kwa COMFAST CF-E5 mfumo upi ni best?', []);
-  assert.match(other.body, /modeli gani/);
+  assert.match(other.body, /Uoanifu wa kifaa ulichotaja unahitaji kuthibitishwa/);
   assert.doesNotMatch(other.body, /ningependekeza/);
 });

@@ -222,6 +222,17 @@ test('package type can be described without naming the feature or platform again
   assert.match(turn.body,/\*Adjust\*.*duration/);
 });
 
+test('a conversational platform comparison uses the same recommendation as a direct question', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  t.mock.method(globalThis,'fetch',async ()=>Response.json({choices:[{finish_reason:'stop',message:{
+    content:JSON.stringify({intent:'billing_recommendation',language:'en',query:''}),
+  }}]}));
+  const turn = await customerTurn({query:async()=>({rows:[]})},
+    {id:'playground',stage:'inquiry',memory:{language:'en',facts:{equipment:'UNIFI CONTROLLER'}}},
+    'Where would you put me between those two?',[]);
+  assert.match(turn.body,/recommend \*LubFy\*/);
+});
+
 test('a model supplied for personal-device help is read literally in text and photos', async (t) => {
   const { customerTurn } = await import('../dist/assistant.js');
   let model = 'R7000';

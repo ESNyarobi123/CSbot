@@ -504,6 +504,17 @@ test('a monthly fee typed as "mwez" is a plan question, not a product search', a
   assert.doesNotMatch(reply.body, /SKU|unaulizia bidhaa/i);
 });
 
+test('a market-wide billing comparison gives hardware fit without claiming a ranking', async () => {
+  const ranking = await say('Ni mfumo gani wa Billing system namb moja unaofanya vzr apa Tanzania');
+  assert.match(ranking.body, /WoteFy.*Omada.*LubFy.*MikroTik, Cudy au UniFi.*modeli/);
+  const owned = await say('Mfumo upi utanifaa?', {
+    facts: { equipment: 'CUDY AP' }, product: { id: 'eap', name: 'EAP 650' },
+  });
+  assert.match(owned.body, /ningependekeza \*LubFy\*/);
+  const continuing = await say('Which system is better for my Omada equipment?', {systemInUse:'lubfy'});
+  assert.match(continuing.body, /recommend \*LubFy\*.*already use/);
+});
+
 test('naming the system does not repeat the same question, and "same email" is not asked again', async () => {
   const one = await say('Tatizo');
   const two = await say('Wotefy', one.memory);
