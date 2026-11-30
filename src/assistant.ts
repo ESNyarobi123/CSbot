@@ -23,6 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
+import { paymentHelp } from './payment-help.js';
 import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1230,13 +1231,6 @@ async function answer(
     const inUse = !photo ? confirmedSystem(newest, history) : undefined;
     if (inUse) {
       memory.systemInUse = inUse;
-      if (!supportQuestion(newest) && !memory.support && !priceWords.test(newest) && !quotationWords.test(newest) &&
-          !deviceQuery(newest) && !modelQuery(newest) && !asksForExplanation(newest) &&
-          !/\b(?:naomba|nahitaji|nataka|msaada|ila|lakini|but|want|need|help|how|show)\b/i.test(newest)) {
-        return { body: say(`Sawa, tayari unatumia ${systemLabel(inUse)}. Unahitaji nisaidie na jambo gani kwenye mfumo huo?`,
-          `Got it, you already use ${systemLabel(inUse)}. What would you like help with on that system?`),
-        memory: { ...memory, language } };
-      }
     } else if (!memory.systemInUse) {
       for (let index = history.length - 1; index >= 0; index--) {
         if (history[index].direction !== 'inbound') continue;
@@ -1246,6 +1240,17 @@ async function answer(
           break;
         }
       }
+    }
+    const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
+    const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(newest, previousReply,
+      systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system || '', say);
+    if (paymentAnswer) return { body: paymentAnswer, memory: { ...memory, language } };
+    if (inUse && !supportQuestion(newest) && !memory.support && !priceWords.test(newest) && !quotationWords.test(newest) &&
+        !deviceQuery(newest) && !modelQuery(newest) && !asksForExplanation(newest) &&
+        !/\b(?:naomba|nahitaji|nataka|msaada|ila|lakini|but|want|need|help|how|show)\b/i.test(newest)) {
+      return { body: say(`Sawa, tayari unatumia ${systemLabel(inUse)}. Unahitaji nisaidie na jambo gani kwenye mfumo huo?`,
+        `Got it, you already use ${systemLabel(inUse)}. What would you like help with on that system?`),
+      memory: { ...memory, language } };
     }
     const systemTopic = /^(?:(?:kuhusu|about)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)[.!? ]*$/i.test(newest.trim());
     if (!photo && systemTopic && !memory.support && !memory.onboarding && !memory.setup && !memory.documentRequest &&
@@ -1271,7 +1276,6 @@ async function answer(
       return { body: say('Ndiyo, tunaweza kuendelea kwa Kiswahili. Nikusaidie nini?',
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
     }
-    const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     const paymentScreenshot = Boolean(pendingPaymentSettings || paymentSettingsInReply(previousReply));
     if (!photo && !supportQuestion(newest) && !quotationWords.test(newest) && asksPaymentGatewayRole(newest, paymentScreenshot)) {
       return { body: paymentGatewayRole(say, paymentScreenshot), memory: { ...memory, language } };

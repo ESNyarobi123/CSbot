@@ -85,6 +85,28 @@ test('a photo follow-up explains payment gateways in context and lets a fresh re
   assert.equal(changed.memory.paymentSettingsPending,undefined);
 });
 
+test('a payment gateway follow-up distinguishes where revenue goes from the withdrawal fee', async () => {
+  const memory = {language:'sw', systemInUse:'wotefy'};
+  const gateway = await say('Duuu kwanin maan ya payment gateway', memory);
+  const destination = await say('Sio kwamb mtu anlipia online  el inaibgia kwenye  mpesa yngu moj kwamoj haip wotefy',
+    gateway.memory, [{direction:'outbound',body:gateway.body}]);
+  assert.match(destination.body, /gateway.*WoteFy.*wallet.*akaunti ya mtoa huduma/);
+  assert.equal(destination.memory.support, undefined);
+  const withdrawal = await say('Makato wakt wa kuto el wankt wankt  3000', destination.memory,
+    [{direction:'outbound',body:destination.body}]);
+  assert.match(withdrawal.body, /Withdrawals.*Fee.*Total from wallet/);
+  assert.doesNotMatch(withdrawal.body, /3000|3,000/);
+  assert.equal(withdrawal.handoff, undefined);
+  const english = await say('How much is the fee for withdrawing from the wallet?', {language:'en',systemInUse:'lubfy'});
+  assert.match(english.body, /LubFy.*Wallet.*transaction fee/);
+  const unknown = await say('Nikiamua kutoa salio, ada ni kiasi gani?');
+  assert.match(unknown.body, /WoteFy au LubFy/);
+  const named = await say('Natumia LubFy mkuu', unknown.memory, [{direction:'outbound',body:unknown.body}]);
+  assert.match(named.body, /LubFy.*Wallet.*Ada ya Muamala/);
+  const fault = await say('WoteFy nimetoa pesa lakini bado sijapokea M-Pesa, muamala umekwama', memory);
+  assert.doesNotMatch(fault.body, /Total from wallet|gateway na mipangilio/);
+});
+
 test('a vague IP request clarifies which address and follows the platform answer', async () => {
   const first = await say('habari naomba i.p inayutumikasasa');
   assert.match(first.body,/IP ya router.*WAN.*Inform URL/);
