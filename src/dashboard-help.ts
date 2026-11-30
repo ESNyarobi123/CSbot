@@ -8,10 +8,13 @@ type Say = (sw: string, en: string) => string;
 
 const portalQr = /\b(?:portal|ssid|jiunga|connect to|join|hotspot)\b/i;
 const accessQr = /\b(?:login|log in|sign in|voucher|vocha|malipo|payment|kuingia|kulipa|kuponi)\b/i;
+const completedCheckout = /\b(?:payment|purchase|transaction|checkout)\s+(?:(?:has|was|went|is)\s+)?(?:gone through|went through|complete[ds]?|successful(?:ly)?|succeeded)\b|\b(?:muamala|malipo)\s+(?:umefanikiwa|yamefanikiwa|umekamilika|yamekamilika)\b/i;
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
   if (pending === 'sales_step' || pending === 'sales_checkout') {
+    if (pending === 'sales_checkout' && !/[?]|\b(?:if|whether|unless|kama|ikiwa|iwapo|never|not)\b/i.test(text) &&
+        completedCheckout.test(text)) return 'sales_demand';
     if (/\b(?:malipo (?:yanapita|yanafanya kazi|yanakamilika)|wateja (?:hawaji|hawaunganishi|hawafiki)|nimejaribu (?:kulipa )?imekubali|checkout works|payments? (?:go through|work|succeed)|(?:no one|customers don.t) (?:connect|join))\b/i.test(text)) return 'sales_demand';
     if (/\b(?:portal (?:inafunguka|inapakia|opens|loads)|vifurushi (?:vinaonekana|vipo)|wanaona vifurushi|(?:see|can see) (?:the )?packages?|packages? (?:appear|are visible))\b/i.test(text)) return 'sales_payment';
   }

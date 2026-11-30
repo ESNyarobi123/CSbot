@@ -180,6 +180,9 @@ test('slow hotspot sales start with checkout and continue based on what the oper
   const demand = await say('Malipo yanapita',portal.memory);
   assert.match(demand.body,/idadi ya wanaounganisha na malipo yaliyokamilika/);
   assert.equal(demand.memory.support,undefined);
+  const completed = await say('I used my own phone and the full transaction was successful',{...portal.memory,language:'en'});
+  assert.match(completed.body,/Compare connections with completed payments/);
+  assert.equal(completed.memory.dashboardQuestion,undefined);
   const english = await say("Customers aren't buying Wi-Fi packages at my site. Why?");
   assert.match(english.body,/payment screen.*customers reaching the portal/);
 });

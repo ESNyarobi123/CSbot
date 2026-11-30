@@ -202,7 +202,7 @@ test('an operator can describe the sales step in their own words', async (t) => 
   expectedQuestion = 'sales_checkout';
   const completed = await customerTurn({query:async()=>({rows:[]})},
     {id:'playground',stage:'inquiry',memory:turn.memory},
-    'I used my own phone and the full transaction was successful',[]);
+    'I bought the day pass on my own phone and got connected straight away',[]);
   assert.match(completed.body,/Compare connections with completed payments/);
   assert.equal(completed.memory.dashboardQuestion,undefined);
 });
