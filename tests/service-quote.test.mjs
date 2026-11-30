@@ -112,6 +112,22 @@ test('a cable-only question quotes cable instead of installation', async () => {
   assert.doesNotMatch(cable, /AP INSTALLATION/);
 });
 
+test('a customer who corrects the assistant can restate the cable question directly', async () => {
+  const conversation = {id:'playground',stage:'inquiry',memory:{}};
+  const reply = await customerTurn(client,conversation,
+    'Hunielewi, nilichouliza ni bei ya waya mita 20',[]);
+  assert.match(reply.body,/CAT 6 CABLE.*2,500 kwa mita/);
+  assert.match(reply.body,/Mita 20 = TZS 50,000/);
+  assert.doesNotMatch(reply.body,/Nimechanganya|AP INSTALLATION/);
+  const english = await customerTurn(client,{...conversation,memory:{language:'en'}},
+    'That’s not what I asked. What is the price for 20 meters of cable?',[]);
+  assert.match(english.body,/20 m.*TZS 50,000/);
+  const correctionOnly = await customerTurn(client,{...conversation,memory:{product:{id:'eap650',name:'EAP 650'}}},
+    'Hunielewi 🤣',[{direction:'inbound',body:'EAP 650 inaenda umbali gani'}]);
+  assert.match(correctionOnly.body,/umbali wa Wi‑Fi wa EAP 650/);
+  assert.doesNotMatch(correctionOnly.body,/jumla ya oda/);
+});
+
 test('the bot answers the follow-up instead of dumping service names as models', async () => {
   const outcome = await respond(client, {
     id: '1', account_id: 'a', customer_jid: 'x@s.whatsapp.net', customer_phone: null, customer_name: null,

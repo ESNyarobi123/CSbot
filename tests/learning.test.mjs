@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
 process.env.DEEPSEEK_API_KEY = 'learning-fixture';
-const { learningSignal, learningExcerpt, reusableKnowledgeQuestion, writeKnowledgeReply, queueTurnFeedback } = await import('../dist/learning.js');
+const { learningSignal, learningExcerpt, reusableKnowledgeQuestion, writeKnowledgeReply, queueTurnFeedback, restatedCustomerRequest } = await import('../dist/learning.js');
 const { changesCustomerSite, withoutSiteFacts } = await import('../dist/brain.js');
 const { relevantKnowledge } = await import('../dist/assistant.js');
 
@@ -49,6 +49,9 @@ test('feedback is recognized with contact details removed and a new site starts 
   assert.equal(learningSignal('Ingekuwa vizuri kama ungeeleza bei ya kifaa'), undefined);
   assert.equal(learningSignal('Je nikipata SMS ya malipo nitume?'), undefined);
   assert.equal(learningSignal('Bei ya AP ni ngapi?'), undefined);
+  assert.equal(restatedCustomerRequest('Mbona huelewi nataka unielekeze namna ya kubadili kifurushi'), 'nataka unielekeze namna ya kubadili kifurushi');
+  assert.equal(restatedCustomerRequest('You misunderstood; don’t submit the invoice or ask for the price'), undefined);
+  assert.equal(restatedCustomerRequest('Sijakuuliza bei ya waya'), undefined);
   assert.equal(learningExcerpt('email mtu@example.test namba +255 626 632 015 OTP: 123456'), 'email [email] namba [number] [credential]');
   assert.equal(changesCustomerSite('Kwenye site yangu mpya'), true);
   assert.deepEqual(withoutSiteFacts({ coverage_m: '1000', town: 'Kigoma', place: 'outdoor', last_model: 'EAP225' }),

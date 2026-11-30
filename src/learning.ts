@@ -40,12 +40,23 @@ export async function writeKnowledgeReply(
 }
 
 export function learningSignal(text: string): 'correction' | 'suggestion' | undefined {
-  if (/\b(?:hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|sijakuuliza|hicho sijauliza|nilichouliza|that(?:'s| is) not what i asked|you misunderstood|you(?:'re| are) not (?:answering|understanding))\b/i.test(text)) return 'correction';
+  if (/\b(?:hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|sijakuuliza|hicho sijauliza|nilichouliza|that(?:['’]s| is) not what i asked|you misunderstood|you(?:['’]re| are) not (?:answering|understanding))\b/i.test(text)) return 'correction';
   if (/\b(?:pendekezo langu|naomba muongeze|ningependekeza muongeze|mkiweka feature|feature request|i suggest adding|you should add)\b/i.test(text)) return 'suggestion';
   const proposed = /\b(?:ingekuwa (?:vizuri|nzuri)|it would be (?:good|great|helpful|useful)|i wish)\b/i.test(text);
   const capability = /\b(?:sms|text messages?|notifications?|taarifa|arifa|feature|option|chaguo|dashboard|ripoti|reports?|(?:ku|mu)ongez\w*|add(?:ing)?)\b/i.test(text);
   const change = /\b(?:angeweza|tungeweza|mkiweka|mfumo uweze|if (?:we|you|it|the system|customers?|visitors?) could|could (?:get|receive|send|add|show)|ability to)\b/i.test(text);
   if (proposed && capability && change) return 'suggestion';
+}
+
+export function restatedCustomerRequest(text: string) {
+  if (learningSignal(text) !== 'correction') return;
+  const remainder = text.trim().replace(
+    /^(?:(?:mbona|mkuu|kaka|ndugu|swahiba|samahani|no|sorry)[, ]+)*(?:hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|that(?:['’]s| is) not what i asked|you misunderstood|you(?:['’]re| are) not (?:understanding|answering))\b[\p{S}\s,.;:!?–—-]*/iu,
+    '');
+  const restatement = /(?:^|[,.;!?]\s*|\b(?:lakini|but)\s+)(?:nilichouliza(?:\s+ni(?: kuhusu)?)?|nilimaanisha|what i (?:asked|meant) (?:was|is)|i (?:asked|meant)(?: about)?)\s*[:,–—]?\s+([\s\S]+)$/i.exec(remainder)?.[1];
+  const request = (restatement ?? (remainder !== text.trim() ? remainder : '')).trim();
+  if (!/^(?:sijakuuliza|hicho sijauliza|don['’]t|do not|not|sitaki)\b/i.test(request) &&
+      /\b(?:nauliz\w*|nilikuwa nauliz\w*|nataka|nahitaji|naomba|bei|gharama|mita ngapi|umbali|nifanyeje|namna|jinsi|[uw]api|ngapi|how|what|which|where|can|could|price|cost|distance)\b/i.test(request)) return request;
 }
 
 function requestsIdeaReview(text: string) {

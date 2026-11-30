@@ -14,7 +14,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
 import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
-import { learningExcerpt, learningSignal, referencedSuggestion, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
+import { learningExcerpt, learningSignal, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
@@ -1022,7 +1022,8 @@ export async function respond(
   client: PoolClient, conversation: Conversation, newest: string, history: ChatLine[], onlyDetect = false,
   photo?: IncomingPhoto, voice = false, requestKey?: string,
 ): Promise<Outcome> {
-  const outcome = await answer(client, conversation, newest, history, onlyDetect, photo, voice, requestKey);
+  const request = restatedCustomerRequest(newest) ?? newest;
+  const outcome = await answer(client, conversation, request, history, onlyDetect, photo, voice, requestKey);
   // Site facts are kept per WhatsApp number, so the next chat starts where this
   // one left off. Failure to store must never cost the customer a reply.
   if (!onlyDetect && conversation.id !== 'playground' && outcome.memory?.facts) {
@@ -1030,7 +1031,7 @@ export async function respond(
     // so it is stored with the site facts rather than only on this conversation.
     const model = outcome.memory.product?.name;
     if (model) outcome.memory.facts = { ...outcome.memory.facts, last_model: model };
-    await saveCustomerMemory(client, conversation.account_id, conversation.customer_jid, outcome.memory.facts, changesCustomerSite(newest));
+    await saveCustomerMemory(client, conversation.account_id, conversation.customer_jid, outcome.memory.facts, changesCustomerSite(request));
   }
   return outcome;
 }
@@ -1371,10 +1372,16 @@ async function answer(
       return { body: say('Ombi lako la PDF lipo kwa timu ya mauzo. Tutaendelea kwenye chat hii.',
         'Your PDF request is with sales. We’ll continue in this chat.'), memory: { ...memory, language } };
     }
-    if (/\b(?:hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|you(?:’re| are) not understanding|you misunderstood)\b/i.test(newest)) {
+    if (learningSignal(newest) === 'correction') {
       const product = memory.product?.name;
-      return { body: product ? say(`Nimechanganya maelezo ya ${product}. Unataka tuangalie jumla ya oda, au umbali ambao Wi-Fi ya kifaa inafika?`,
-        `I mixed up the details for ${product}. Are you asking for the order total or how far its Wi-Fi reaches?`)
+      const recentQuestion = [...history].reverse().find(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
+        learningSignal(line.body) !== 'correction')?.body;
+      const coverage = recentQuestion && coverageQuestion(recentQuestion);
+      return { body: product ? (coverage
+        ? say(`Nimechanganya swali lako la umbali wa Wi‑Fi wa ${product}. Unahitaji Wi‑Fi ifike umbali gani kwenye eneo lako?`,
+          `I misunderstood your question about the Wi-Fi range of ${product}. How far do you need the signal to reach at your site?`)
+        : say(`Nimechanganya maelezo ya ${product}. Ni taarifa gani kuhusu kifaa hiki unataka niangalie tena?`,
+          `I misunderstood your question about ${product}. Which detail about the device should I check again?`))
         : say('Nimechanganya ulichouliza hapo nyuma. Ni sehemu gani ungependa nirekebishe?', 'I mixed up your earlier question. Which part should I revisit?'),
       memory: { ...memory, language } };
     }
