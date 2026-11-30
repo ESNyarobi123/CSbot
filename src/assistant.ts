@@ -20,7 +20,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
-import { asksHowToCheck, firstSupportStep, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
@@ -1112,6 +1112,37 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (requestsOmadaRecovery(newest)) {
+      const system = systemFrom(newest.replace(/\b(?:https?:\/\/)?(?:[\w-]+\.)*(?:ssdomada|lubfy)\.(?:site|online)(?:\/\S*)?/gi, ' ')) || undefined;
+      const recentSupport = memory.support ?? (memory.handoffPending && !newSite &&
+        memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined);
+      const current = recentSupport && (!system || !recentSupport.system || system === recentSupport.system)
+        ? recentSupport : undefined;
+      const previousProblem = current?.problem && /\b(?:eap|omada)\b/i.test(current.problem) ? current.problem : undefined;
+      const details = learningExcerpt(newest);
+      const alreadyQueued = memory.handoffPending && memory.lastSupport?.checkResult === details &&
+        memory.supportUpdate?.status !== 'resolved';
+      memory.lastSupport = {
+        system: system || current?.system || memory.systemInUse,
+        problem: (previousProblem && learningExcerpt(previousProblem)) ||
+          'Mteja ameomba kifaa cha Omada kiunganishwe tena kwenye Controller.',
+        checkResult: details,
+        email: emailOf(newest) || current?.email,
+        sameEmail: current?.sameEmail,
+        evidenceMediaId: previousProblem ? current?.evidenceMediaId : undefined,
+      };
+      delete memory.support;
+      if (alreadyQueued) return { body: say('Timu tayari ina ombi la kuunganisha EAP tena kwenye Controller.',
+        'The technical team already has your request to reconnect the EAP to the controller.'), memory: { ...memory, language } };
+      if (memory.supportUpdate?.status === 'resolved') delete memory.supportUpdate;
+      const portal = /\bportal\b/i.test(newest + ' ' + (previousProblem ?? ''));
+      return { body: say(
+        'Nimepeleka ombi la kuunganisha EAP tena kwenye Omada Controller kwa timu ya kiufundi. ' +
+          (portal ? 'Wataangalia pia portal ya wageni na kukujibu hapa.' : 'Watakujibu hapa wakishakagua.'),
+        'I’ve sent your request to reconnect the EAP to Omada Controller to our technical team. ' +
+          (portal ? 'They’ll also check the guest portal and follow up here.' : 'They’ll follow up here once they’ve reviewed it.')),
+      memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
+    }
     const feedbackLines = newest.split('\n').filter(line => line.trim());
     const latestFeedback = feedbackLines.pop();
     const suggestion = latestFeedback && referencedSuggestion(latestFeedback, [

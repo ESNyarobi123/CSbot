@@ -43,6 +43,27 @@ test('router explanations, shared Wi-Fi names and portal bypass keep distinct in
   assert.match(where.body,/Portal.*SSID & Network/);
 });
 
+test('an explicit request to readopt an Omada device carries recovery details to support', async () => {
+  const before = await say('EAP yangu iko Online kwenye Omada Controller lakini Google inafunguka bila Portal.');
+  const message = 'Fundi, EAP ilifanya Reset bahati mbaya. Nimerudisha SSID kuwa Guest WiFi. Tafadhali i-adopt tena kwenye Controller LubFy-site-test, Inform host server.ssdomada.site, MAC AA-BB-CC-DD-EE-FF, halafu uwasha Portal.';
+  const handed = await say(message,before.memory);
+  assert.match(handed.body,/Nimepeleka ombi.*Controller.*timu ya kiufundi.*portal/);
+  assert.equal(handed.supportAlert,'handoff');
+  assert.equal(handed.memory.lastSupport.system,'lubfy');
+  assert.match(handed.memory.lastSupport.problem,/Google inafunguka bila Portal/);
+  assert.match(handed.memory.lastSupport.checkResult,/Guest WiFi.*AA-BB-CC-DD-EE-FF/);
+  assert.equal(handed.memory.support,undefined);
+  const direct = await say(message);
+  assert.equal(direct.memory.lastSupport.system,'lubfy');
+  assert.equal(direct.handoff,true);
+  const repeat = await say(message,{...handed.memory,handoffPending:true});
+  assert.match(repeat.body,/Timu tayari ina ombi/);
+  assert.equal(repeat.handoff,undefined);
+  const how = await say('How do I adopt my EAP after a reset in Omada?');
+  assert.match(how.body,/Devices.*Pending.*Adopt/);
+  assert.equal(how.handoff,undefined);
+});
+
 test('a new multi-model invoice request invalidates the old preview and its PDF follow-up', async () => {
   const product = { id:'old', name:'EAP 650' };
   const order = { currency:'TZS', lines:[{ productId:'old', name:'EAP 650', quantity:2, unitPrice:450000, role:'device' }] };

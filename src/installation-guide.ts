@@ -75,6 +75,10 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   const explicit = setupRequest.test(text) || addingDevice.test(text);
   const system = systemFrom(text);
   const named = familyOf(text);
+  const asksAdoptionSteps = /\b(?:jinsi ya|namna ya|hatua za|how (?:to|do i|can i|should i))\s+(?:ku[ -]?)?(?:re[ -]?)?adopt\b/i.test(text);
+  if (named === 'omada' && asksAdoptionSteps && !pricing.test(text) && !supportQuestion(text)) return say(
+    'Fungua site husika kwenye Omada Controller na uangalie *Devices*. Linganisha kifaa na MAC iliyo kwenye lebo. Kikionekana kama *Pending*, chagua *Adopt* kwenye kifaa hicho. Kama hakionekani, niambie kama Controller ipo kwenye mtandao uleule au iko mbali.',
+    'Open the correct site in Omada Controller and check *Devices*. Match the device to the MAC on its label. If it appears as *Pending*, select *Adopt* for that device. If it doesn’t appear, tell me whether the controller is on the same network or remote.');
   const writtenModel = modelOf(text);
   const writtenFirmware = firmwareOf(text);
   const followUp = memory.setup && text.trim().split(/\s+/).length <= 5 && (system || named || writtenModel || writtenFirmware);

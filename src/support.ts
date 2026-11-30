@@ -9,6 +9,13 @@ const multipleDevices = /^(?:(?:nina|niko na|na|natumia|I have|I use)\s*)?(?:vif
 const sameAccountEmail = /^(?:email|imeli|barua pepe)(?:\s+(?:yangu|yang))?\s+(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)\b|\b(?:same email|usual email)\b|^(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)(?:\s+(?:mkuu|kaka))?$/i;
 const noSystemName = /\b(?:sijui (?:ni )?(?:mfumo|upi|gani)|sikumbuki (?:mfumo|jina)|not sure which|don.t know (?:which|the system))\b/i;
 
+export function requestsOmadaRecovery(text: string) {
+  if (!/\b(?:eap(?:[ -]?\d+)?|omada)\b/i.test(text) ||
+      !/\b(?:reset|re[ -]?adopt|adopt tena|kurudisha kifaa kwenye controller|readopt)\b/i.test(text)) return false;
+  if (/\b(?:jinsi ya|namna ya|how (?:do|can|should) i|nifanyeje|nawezaje)\b/i.test(text)) return false;
+  return /\b(?:tafadhali|naomba|please|can (?:you|your team)|could (?:you|your team))\s+(?:(?:timu|team|fundi)\s+)?(?:i[ -]?)?(?:re[ -]?adopt|adopt|mu[ -]?adopt|rudisha|re[ -]?enroll)\b/i.test(text);
+}
+
 /** Start with what went wrong. An email helps account-specific checks and remains optional. */
 export function supportIntake(text: string, support: Intake, say: Say): { support: Intake; reply?: string; ready: boolean } {
   const next = { ...support };
