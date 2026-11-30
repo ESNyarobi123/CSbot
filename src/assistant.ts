@@ -405,6 +405,10 @@ function soldAsDevice(item: { name?: string; type?: string; unit?: string; categ
     !/^(?:cat[ -]?[5-8]\b|cable\b|waya\b|(?:[\w-]+\s+)?installation\b)/i.test(item.name ?? '');
 }
 
+function soldAsAccessPoint(item: { name: string; type?: string; unit?: string; category?: string | null }) {
+  return soldAsDevice(item) && /\b(?:access points?|ap|eap|cpe|(?:rg[ -]?)?rap)\b/i.test(`${item.name} ${item.category ?? ''}`);
+}
+
 /** The customer asks how far a device reaches, not what it costs. */
 const rangeWords = /\b(umbali|mbali gani|coverage|range|inafikia|inaenda (?:mita|meters?|metres?)|kufikia|reach|distance|how far|radius|eneo gani|eneo kubwa)\b/i;
 
@@ -1137,7 +1141,9 @@ async function answer(
       memory: { ...memory, language } };
     }
     const shown = memory.lastOptionIds ?? memory.productOptions?.map(item => item.id) ?? [];
-    const allPhotos = asksForProductPhoto(newest) && /\b(?:all|zote|vyote)\b/i.test(newest) &&
+    const lastReplyWasList = (previousReply.match(/^\d+\.\s+\S+/gm)?.length ?? 0) > 1;
+    const refersToListedPhotos = lastReplyWasList && /\b(?:picha zake|their photos|their pictures|photos of (?:them|these))\b/i.test(newest);
+    const allPhotos = asksForProductPhoto(newest) && (refersToListedPhotos || /\b(?:all|zote|vyote)\b/i.test(newest)) &&
       !requestedBrand(newest) && !modelQuery(newest);
     const photoRequested = allPhotos || (memory.optionPhotosRequested ?? photoRequestedInHistory(history));
     const positions = !photo && shown.length ? allPhotos
@@ -1269,10 +1275,13 @@ async function answer(
     !quotationWords.test(newest) && !cableWords.test(newest);
   const position = !onlyDetect && !photo && memory.productOptions?.length ? listedPosition(newest) : undefined;
   const selectedOption = position ? listedChoice(newest, memory) : undefined;
-  const statedBrand = requestedBrand(newest);
-  const brandName = statedBrand?.exec(newest)?.[0];
+  const brandText = memory.productOptions?.length && /^(?:(?:za|ya|by|from)\s+)?to[ -]?link[.!? ]*$/i.test(newest.trim())
+    ? 'TP Link' : newest;
+  const statedBrand = requestedBrand(brandText);
+  const brandName = statedBrand?.exec(brandText)?.[0];
   const brandFilter = !onlyDetect && !photo && memory.productOptions?.length && brandName &&
-    newest.trim().replace(/[.!?]+$/, '').trim().toLowerCase() === brandName.toLowerCase() ? brandName : undefined;
+    brandText.trim().replace(/[.!?]+$/, '').trim().replace(/^(?:za|ya|by|from)\s+/i, '').toLowerCase() === brandName.toLowerCase()
+    ? brandName : undefined;
   const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
   const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
     (namesEquipment || /^(?:(?:na )?aina (?:nyingine|zingine)(?: je)?|nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
@@ -1917,7 +1926,9 @@ async function answer(
     return result(say('Kwa mesh utahitaji chanzo cha intaneti na router, AP zinazokubali mesh ya mfumo mmoja, pamoja na umeme kwa kila AP. Unganisha AP ya kwanza kwenye router kwa waya. Kwa AP nyingine, waya au kiungo cha wireless kinategemea umbali na vizuizi.',
       'For mesh, you need an internet connection and router, APs that support the same mesh system, and power for each AP. Wire the first AP to the router. Distance and obstacles determine whether the remaining APs should use wired or wireless links.') + '\n\n' + next);
   }
-  const coverageFollowup = planning && !memory.awaitingService && !!siteDistance(newest) && (memory.optionQuery === 'access point' || memory.planning === 'mesh');
+  const brandedRange = Boolean(statedBrand && !modelQuery(newest) && !installationWords.test(newest) && siteDistance(newest));
+  const coverageFollowup = planning && !memory.awaitingService && !!siteDistance(newest) &&
+    (memory.optionQuery === 'access point' || memory.planning === 'mesh' || brandedRange);
   if (coverageFollowup) {
     decision.intent = 'product';
     decision.query = 'access point';
@@ -2102,7 +2113,7 @@ async function answer(
       if (category) decision.query = category;
     }
     // Fees only make sense with a device price; when no model is named, list them alone.
-    if (!memory.product && !modelQuery(newest) && !imageWords.test(newest)) {
+    if (!coverageFollowup && !memory.product && !modelQuery(newest) && !imageWords.test(newest)) {
       const fees = await installationOnlyAside(newest, say);
       if (fees) return result(fees);
     }
@@ -2121,6 +2132,7 @@ async function answer(
       // The model often keeps the shared model number and drops the brand, so
       // "Comfast AP 3000" was searched as "AP 3000" and answered with Cudy.
       const lookup = decision.query && customerBrand && !customerBrand.test(decision.query) ? newest : decision.query;
+      const isApList = (brandFilter && memory.optionQuery === 'access point') || (brandedRange && coverageFollowup);
       const items = choice && (!customerBrand || customerBrand.test(`${choice.name} ${choice.sku ?? ''}`))
         ? [choice] : lookup ? (await searchProducts(lookup)).items : [memory.product!];
       // A category request ("access point") is answered with devices; the loose
@@ -2130,9 +2142,8 @@ async function answer(
         const devices = items.filter(soldAsDevice);
         items.splice(0, items.length, ...devices);
       }
-      if (brandFilter && memory.optionQuery === 'access point') {
-        const accessPoints = items.filter(item => soldAsDevice(item) &&
-          /\b(?:access points?|ap|eap|cpe)\b/i.test(`${item.name} ${'category' in item ? item.category ?? '' : ''}`));
+      if (isApList) {
+        const accessPoints = items.filter(soldAsAccessPoint);
         items.splice(0, items.length, ...accessPoints);
       }
       if (!items.length) {
@@ -2175,8 +2186,8 @@ async function answer(
       // Every candidate contradicted the model number, so nothing here is the
       // item the customer means.
       if (!scored.length) return result(await missingProduct(decision.query ?? '', newest, memory, say, voice));
-      const best = !brandFilter && scored[0]?.score > 0 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].item : undefined;
-      if (items.length > 1 && exact.length !== 1 && !best) {
+      const best = !brandFilter && !coverageFollowup && scored[0]?.score > 0 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].item : undefined;
+      if ((items.length > 1 && exact.length !== 1 && !best) || (isApList && coverageFollowup)) {
         const meters = coverageMeters(newest);
         // A stated distance is a requirement, so the datasheet decides the order:
         // "mita 300" must lead with the device that reaches 300 m even when the
@@ -2184,10 +2195,22 @@ async function answer(
         const stated = new Map<string, number>();
         let shortlist = items;
         if (meters) {
-          const wide = (await searchProducts(decision.query ?? '', 60).catch(() => undefined))?.items ?? items;
-          const devices = wide.filter(soldAsDevice);
-          shortlist = categoryOnly ? devices : devices.length >= 2 ? devices : wide;
+          const wide = (await searchProducts(lookup ?? '', 60).catch(() => undefined))?.items ?? items;
+          const eligible = wide.filter(item => !customerBrand ||
+            customerBrand.test(`${item.name} ${'brand' in item ? item.brand ?? '' : ''}`));
+          const devices = eligible.filter(isApList ? soldAsAccessPoint : soldAsDevice);
+          shortlist = categoryOnly || isApList ? devices : devices.length >= 2 ? devices : eligible;
           const sheets = await specsForMany(shortlist, client).catch(() => new Map());
+          if (isApList && memory.requirements?.environment === 'outdoor') {
+            shortlist = shortlist.filter(item => {
+              const sheet = sheetFor(sheets, item);
+              if (sheet?.verified && sheet.deployment) return sheet.deployment === 'outdoor' || sheet.deployment === 'both';
+              return /\boutdoor\b/i.test(`${item.name} ${'category' in item ? item.category ?? '' : ''}`);
+            });
+            if (!shortlist.length) return result(say(
+              'Sijathibitisha modeli ya nje inayolingana kwenye katalogi. Unataka tuangalie chapa nyingine au uchague modeli tuhakiki vipimo vyake?',
+              'I couldn’t verify an outdoor match in the catalog. Would you like another brand, or a specification check on a particular model?'));
+          }
           for (const item of shortlist) {
             const value = sheetFor(sheets, item)?.coverage_m ?? optionOf(item).coverage;
             if (value) stated.set(item.id, value);
@@ -2202,7 +2225,7 @@ async function answer(
           if (value) option.coverage = value;
           return option;
         });
-        memory.optionQuery = decision.query;
+        memory.optionQuery = isApList ? 'access point' : decision.query;
         memory.optionPhotosRequested = decision.sendImage || Boolean(
           (customerBrand || categoryOnly) && photoRequestedInHistory(history));
         const listed = memory.productOptions;
@@ -2261,7 +2284,7 @@ async function answer(
             'Those figures assume open space. Walls, trees and AP placement affect the signal — tell me whether the site is open or obstructed.'));
           // Coverage metres are not cable metres: the run is router to AP. Asking
           // for it gets a real cable-and-fitting total instead of a made-up one.
-          parts.push(say('Kifaa kitawekwa umbali gani kutoka kwenye router? Nikakupa bei ya waya kwa mita na installation pamoja na kifaa.',
+          if (!coverageFollowup) parts.push(say('Kifaa kitawekwa umbali gani kutoka kwenye router? Nikakupa bei ya waya kwa mita na installation pamoja na kifaa.',
             'How far from the router will the device sit? I can then price the cable per metre plus installation with the device.'));
           parts.push(say('Ni model ipi unayochagua? Au niambie "model zingine" nikakuonyesha zaidi.',
             'Which model do you want? Or say "more models" and I will show you the rest.'));

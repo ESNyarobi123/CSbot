@@ -118,6 +118,29 @@ test('a bare brand after asking for AP photos shows the models within that categ
   assert.equal(filtered.memory.optionPhotosRequested, true);
 });
 
+test('plural photos after a numbered list use the listed models rather than the previous product', async () => {
+  const memory = { product: { id: 'ap1', name: 'COMFLAST CF-WA 933' },
+    lastOptionIds: ['ap5', 'ap6'],
+    productOptions: [{ id: 'ap5', name: 'TP LINK EAP 610' }, { id: 'ap6', name: 'TP LINK EAP 650' }] };
+  const history = [{ direction: 'outbound', body: '1. TP LINK EAP 610\n2. TP LINK EAP 650' }];
+  const selected = await respond(client, conversation(memory), 'Naomba picha zake', history);
+  assert.match(selected.body, /EAP 610.*\n.*EAP 650/);
+  assert.doesNotMatch(selected.body, /COMFLAST/);
+  assert.equal(selected.additionalImages.length, 2);
+});
+
+test('a short brand reference keeps the access-point category and subsequent distance filter', async () => {
+  const initial = await respond(client, conversation({}), 'Access point', []);
+  const branded = await respond(client, conversation(initial.memory), 'Za to Link', []);
+  assert.match(branded.body, /EAP 110.*\n.*EAP 225/);
+  assert.doesNotMatch(branded.body, /COMFLAST|RUIJIE|CAT 6/);
+  assert.equal(branded.memory.optionQuery, 'access point');
+  const distance = await respond(client, conversation(branded.memory), 'Tp link Mita 100', []);
+  assert.match(distance.body, /Kwa mita 100.*\n.*EAP/s);
+  assert.doesNotMatch(distance.body, /COMFLAST|COMFAST|RG RAP|CAT 6/);
+  assert.ok(distance.memory.productOptions.every(item => /TP LINK|TPLINK/.test(item.name)));
+});
+
 test('an equipment-only price clarifies what the amount includes', async () => {
   const initial = await respond(client, conversation({}), 'Access points EAP 650 bei gani', []);
   const exact = 'Io ni bei pamoja na mfumo sasa mim tayari mliniunganisha kwenye mfumo je natakiwa kulipia bei gani kwa kifaa pekee';
