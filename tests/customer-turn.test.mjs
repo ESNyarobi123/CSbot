@@ -23,6 +23,17 @@ test('router explanations, shared Wi-Fi names and portal bypass keep distinct in
   assert.doesNotMatch(router.body,/POS/);
   const bands = await say('Nina omada natk 5g na 4g zote ziwe znasoma jn moja');
   assert.match(bands.body,/2.4 GHz na 5 GHz.*jina moja.*laini ya simu/);
+  assert.equal(bands.memory.omadaBandChoicePending,true);
+  const confirmed = await say('Ndiyo mkuu',bands.memory);
+  assert.match(confirmed.body,/WLAN.*Band.*portal profile/);
+  assert.equal(confirmed.memory.omadaBandChoicePending,undefined);
+  assert.match((await say('Namaanisha 2.4 na 5',bands.memory)).body,/WLAN.*Band/);
+  const mobile = await say('Namaanisha laini ya simu',bands.memory);
+  assert.match(mobile.body,/modeli gani ya router/);
+  assert.doesNotMatch(mobile.body,/WLAN/);
+  const changedSubject = await say('Kazi ya router ni nini?',bands.memory);
+  assert.match(changedSubject.body,/Router inaunganisha/);
+  assert.equal(changedSubject.memory.omadaBandChoicePending,undefined);
   const exact = await say('Omada 2.4 GHz na 5 GHz nitumie jina moja vipi?');
   assert.match(exact.body,/WLAN.*Band.*portal profile/);
   const direct = await say('Habari, EAP yangu iko Online kwenye Omada Controller lakini Portal haiwaki. Google inafunguka bila Portal.');

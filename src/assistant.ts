@@ -972,7 +972,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const commissionPending = quote.commissionCheck || offeredCommissionCheck([...history].reverse()
       .find(line => line.direction === 'outbound')?.body ?? '');
     if (!onlyDetect && quote.lastQuote && !quote.awaitingService && !quote.installationQuote?.awaiting &&
-        !quote.documentRequest && !quote.support && !quote.survey && !quote.setup && !quote.dashboardQuestion && !commissionPending &&
+        !quote.documentRequest && !quote.support && !quote.survey && !quote.setup && !quote.dashboardQuestion && !quote.omadaBandChoicePending && !commissionPending &&
         /^(?:ok(?:ay)?|sawa|poa|got it)(?:\s+(?:mkuu|kaka|dada|boss))?[.! ]*$/i.test(newest.trim())) {
       return { body: say('Sawa. Ukiwa tayari kuendelea na oda, niambie.', 'Got it. Let me know when you’re ready to continue with the order.'),
         memory: { ...quote, language, replyStatus: 'answered' } };
@@ -980,7 +980,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const acknowledgement = isFarewell(newest) || smallTalkOnly(newest) &&
       (/^(?:a[h]?sante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
         !conversation.memory.awaitingService && !conversation.memory.support && !conversation.memory.survey &&
-        !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting && !commissionPending);
+        !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting && !quote.omadaBandChoicePending && !commissionPending);
     const offTopic = unrelatedChat(newest);
     const preferredName = !onlyDetect && !offTopic ? introducedName(newest) : undefined;
     if (preferredName) return { body: say(`Karibu, ${preferredName}! Nikusaidie nini?`, `Welcome, ${preferredName}! How can I help?`),
@@ -1094,6 +1094,7 @@ async function answer(
     delete memory.system;
     delete memory.systemInUse;
     delete memory.billingChoicePending;
+    delete memory.omadaBandChoicePending;
     delete memory.dashboardQuestion;
     delete memory.dashboardPackageSystem;
     delete memory.deviceIdentification;
@@ -1103,7 +1104,9 @@ async function answer(
   }
   const pendingDashboard = memory.dashboardQuestion;
   const pendingBillingChoice = memory.billingChoicePending;
+  const pendingOmadaBandChoice = memory.omadaBandChoicePending;
   delete memory.billingChoicePending;
+  delete memory.omadaBandChoicePending;
   const packageSystem = pendingDashboard === 'package_kind' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   if (!onlyDetect) {
@@ -1119,8 +1122,8 @@ async function answer(
       'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
     memory: { ...memory, language } };
     if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
-      const wireless = sharedOmadaNetwork(newest, say);
-      if (wireless) return { body: wireless, memory: { ...memory, language } };
+      const wireless = sharedOmadaNetwork(newest, say, pendingOmadaBandChoice);
+      if (wireless) return { body: wireless.body, memory: { ...memory, language, omadaBandChoicePending: wireless.pending } };
       if (!supportQuestion(newest) && /^(?:(?:kwani?|hivi|so)\s+)?(?:kazi? ya router (?:ni\s+|n\s+)?(?:nini|nn)|router (?:inafanya kazi gani|ni ya nini)|what (?:does (?:a |the )?router do|is (?:a |the )?router for))[.!? ]*$/i.test(newest.trim())) {
         return { body: say(
           'Router inaunganisha mtandao wa eneo lako na intaneti. Kwenye hotspot, router hushughulikia muunganisho wa intaneti, halafu access point kama Omada EAP husambaza Wi-Fi kwa wateja. Baadhi ya router zina Wi-Fi ndani pia.',

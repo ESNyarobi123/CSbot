@@ -27,6 +27,7 @@ export interface Conversation {
     diagnosticRequest?: { id: string; system: 'wotefy' | 'lubfy'; email: string; problem: string; expiresAt: string };
     onboarding?: boolean;
     setup?: import('./installation-guide.js').SetupContext;
+    omadaBandChoicePending?: true;
     preferredName?: string;
     nameAddressedAt?: number;
     profile?: import('./customer-text.js').CustomerProfile;
