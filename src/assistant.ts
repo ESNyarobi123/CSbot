@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, reportsUnauthorizedPayment } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
@@ -2196,6 +2196,24 @@ async function answer(
         memory.support = { ...details, waitingFor: 'check', checkInstruction: instruction };
         return result(instruction);
       }
+      if (!photo && previousSymptom === 'redirect' && /\b(?:browser|manually|kwa mkono)\b/i.test(intakeState.checkInstruction ?? '')) {
+        if (somePhonesAffected(newest) && !somePhonesAffected(intakeState.problem ?? '') &&
+            !/\b(?:browser|manually|kwa mkono)\b/i.test(newest)) {
+          const instruction = say(
+            'Kwa kuwa baadhi ya simu zinaunganishwa vizuri, linganisha simu yenye tatizo na inayofanya kazi kwenye Wi-Fi ileile. Je, portal inafunguka haraka kwenye browser ya simu yenye tatizo?',
+            'Since some phones connect normally, compare an affected phone with a working one on the same Wi-Fi. Does the portal open promptly in a browser on the affected phone?');
+          const problem = [intakeState.problem?.slice(0, 230), newest.slice(0, 265)].filter(Boolean).join(' · ');
+          memory.support = { ...intakeState, problem, checkInstruction: instruction };
+          return result(instruction);
+        }
+        if (portalOpenedManually(newest)) {
+          const { waitingFor: _waiting, checkInstruction: _instruction, ...issue } = details;
+          memory.lastSupport = { ...issue, checkResult: say('Portal inafunguka kwa mkono kwenye browser.', 'The portal opens manually in a browser.') };
+          delete memory.support;
+          return result(say('Asante. Portal inafunguka kwenye browser. Mteja anaweza kutumia njia hiyo kwa sasa wakati timu inakagua kwa nini ukurasa haufunguki wenyewe.',
+            'Thanks. The portal opens in a browser. Guests can use that for now while the team checks why it doesn’t open automatically.'), { handoff: true, supportAlert: 'handoff' });
+        }
+      }
       if (!photo && await supportConfirmation(newest, intakeState.problem) === 'confirmed') {
         const { checkInstruction: _instruction, ...issue } = details;
         memory.lastSupport = { ...issue, checkResult: newest.slice(0, 280) };
@@ -2208,7 +2226,7 @@ async function answer(
         checkResult: lateEmail && newest.trim().toLowerCase() === lateEmail
         ? undefined : newest === '[WhatsApp image]' ? say('Mteja ametuma picha.', 'Customer sent a screenshot.') : newest.slice(0, 280) };
       delete memory.support;
-      return result(supportReceipt(memory.lastSupport, say, !photo), { handoff: true, supportAlert: 'handoff' });
+      return result(supportReceipt(memory.lastSupport, say, !photo && !memory.lastSupport.evidenceMediaId), { handoff: true, supportAlert: 'handoff' });
     }
     if (/\b(?:ile ile|ileile|same email|usual email)\b/i.test(newest)) {
       const previous = [...history].reverse().find(line => line.direction === 'inbound' && emailOf(line.body) === line.body.trim().toLowerCase());

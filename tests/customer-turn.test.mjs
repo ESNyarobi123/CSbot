@@ -562,6 +562,27 @@ test('short support reactions preserve an open case while a substantive message 
   assert.equal((await say('Mmh')).body, 'Nipo hapa ukitaka tuendelee.');
 });
 
+test('intermittent portal reports get a phone comparison and a manual success keeps the case open', async () => {
+  const first = await say('Portal haifunguki kwenye WoteFy');
+  assert.equal(first.memory.support.waitingFor, 'check');
+  const issue = 'Yaani tatizo Hilo halitokei mda wote ila mala nyingi hutokea Kuna simu unaziunga vizuri tu ila Kuna simu Kila zikija ndo tatizo Hilo mpaka ije kukubali ata nusu saa imefika asa mteja kumuweka nusu saa kwell';
+  const memory = { ...first.memory, support: { ...first.memory.support, evidenceMediaId: '44' } };
+  const comparison = await say(issue, memory);
+  assert.match(comparison.body, /linganisha simu.*Wi-Fi ileile.*browser ya simu yenye tatizo/);
+  assert.equal(comparison.handoff, undefined);
+  assert.match(comparison.memory.support.problem, /nusu saa/);
+  const manual = await say('Imefunguka', comparison.memory);
+  assert.match(manual.body, /browser.*timu inakagua/);
+  assert.equal(manual.handoff, true);
+  assert.equal(manual.confirmedSupportCheck, undefined);
+  assert.equal(manual.memory.lastSupport.evidenceMediaId, '44');
+  assert.match(manual.memory.lastSupport.problem, /nusu saa/);
+  const failure = await say('Hapana, hata kwenye browser inachelewa', comparison.memory);
+  assert.equal(failure.handoff, true);
+  assert.match(failure.memory.lastSupport.checkResult, /browser inachelewa/);
+  assert.doesNotMatch(failure.body, /tuma picha/);
+});
+
 test('a returning WoteFy user reports early voucher disconnection without repeating the platform', async () => {
   const topic = [{ direction: 'inbound', body: 'Kuhusu WoteFy' }];
   const introduction = await say(topic[0].body);

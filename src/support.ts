@@ -203,6 +203,15 @@ export function supportCheckPending(text: string) {
   return /^(?:sawa|ok|okay)$|^(?:(?:ngo\s?ja|ngojea)(?: nijaribu| niangalie)?|nitajaribu|nitaangalia|i(?:'ll| will) (?:check|try)|let me (?:check|try))(?:\s+(?:sasa|tena|baadaye|kesho|nikifika(?: site)?|nikirudi(?: site)?|later|tomorrow|when i get there))?(?:[, ]+(?:halafu )?(?:nitakwambia|nitakujulisha|i'll let you know))?$/i.test(reply);
 }
 
+export function somePhonesAffected(text: string) {
+  return /\b(?:baadhi ya simu|simu (?:chache|zingine tu|nyingine tu)|(?:simu|devices?|phones?)\b.{0,65}\b(?:ila|lakini|but|while)\b.{0,35}\b(?:simu|others?)|some (?:phones?|devices?))\b/i.test(text);
+}
+
+export function portalOpenedManually(text: string) {
+  return /^(?:(?:ndio|ndiyo|yes)[,. ]+)?(?:imefunguka|inafunguka|(?:it )?(?:opened|opens))(?:\s+(?:kwa mkono|kwenye browser|manually|in (?:the )?browser))?(?:[,. ]+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim()) ||
+    /^(?:ndio|ndiyo|yes)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
+}
+
 export function supportCheckHelp(support: Intake, say: Say) {
   switch (symptomOf(support.problem ?? '')) {
     case 'device_enrollment': return say(
