@@ -63,7 +63,7 @@ export function symptomOf(text: string) {
       /\b(?:(?:google|intaneti|internet|tovuti)\b.{0,45}\b(?:bila|without) (?:the )?(?:guest )?portal|(?:skip\w*|bypass\w*) (?:the )?(?:guest )?portal|portal haiwaki)\b/i.test(line)) return 'omada_portal_bypass';
   if (/\b(?:vifurushi|kifurushi|packages?)\b/i.test(line) &&
       /\b(?:haihifadhi|havihifadhi|haijasave|nashindwa ku(?:hifadhi|hariri)|siwezi ku(?:hifadhi|hariri)|(?:won.t|doesn.t|can.t|cannot|unable to) (?:save|edit|update)|(?:save|update|edit) (?:fails?|shows an error))\b/i.test(line)) return 'package_edit';
-  if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:my\s+|a\s+)?(?:device|router|access point|AP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';
+  if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:(?:my|a|the|another|new|omada)\s+){0,3}(?:device|router|access?\s*point|AP|EAP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';
   if (/\b(?:nimelipa|wamelipa|amelipa|malipo|paid|payment)\b/i.test(line) &&
       /\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&
       /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haijaunganishwa|haipati|bado|pending|still|not activated|did not connect)\b/i.test(line)) return 'access_payment';

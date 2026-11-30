@@ -688,6 +688,23 @@ test('adding a device starts setup in the customer language, while a failed add 
   assert.equal(thanks.memory.support.waitingFor,'system');
 });
 
+test('an additional Omada AP reuses an existing site’s billing with a separate path for another site', async () => {
+  const exact = 'Vip nikitaka kuongeza acces point nyingine ikiwa mwanzoni niliwekewa billing system kwenye omada je hiyo accespoint nilazima iwekewe billing system tens';
+  const current = {language:'sw',systemInUse:'wotefy'};
+  const extra = await say(exact,current);
+  assert.match(extra.body,/site ileile.*billing iliyopo.*WLAN Group.*SSID.*portal.*mpango/);
+  assert.doesNotMatch(extra.body,/POST |server\.ssdomada|SSID mpya wazi/);
+  assert.equal(extra.handoff,undefined);
+  const newSite = await say('Does a second Omada AP for a new site need a separate LubFy subscription?',{language:'en'});
+  assert.match(newSite.body,/new site.*linked to billing.*site and device limits/);
+  const context = await say('What about adding another access point to the billing system?',{language:'en'},[
+    {direction:'inbound',body:'I already have an Omada AP on this site'},
+  ]);
+  assert.match(context.body,/same site.*existing billing setup/);
+  const failed = await say("I can't add another Omada access point to the billing system on WoteFy",current);
+  assert.match(failed.body,/selected the site.*already listed/);
+});
+
 test('a short power cycling report starts a useful check before handing off', async () => {
   const add = await say('Natak kuadd device', {language:'en'});
   const report = await say('Inawaka inazima',add.memory);

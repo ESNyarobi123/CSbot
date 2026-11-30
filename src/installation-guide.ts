@@ -101,6 +101,26 @@ const firmwareOf = (text: string) =>
 const modelOf = (text: string) =>
   /\b(?:h[ae]p[ -]+(?:ax\s*(?:lite|\d+)|ac\s*(?:lite|\d+)?|lite)|(?:eap|wr|rb|er|rap|c|ax)[- ]?\d{1,5}[a-z0-9-]*|[a-z]{2,9}-?\d{2,5}[a-z0-9-]*|rg-[a-z]{2,4}\d{3,5}[a-z0-9-]*)\b/i.exec(text)?.[0];
 
+export function extraOmadaAccessPoint(text: string, memory: Conversation['memory'], say: Say, previous?: string) {
+  if (supportQuestion(text) || pricing.test(text)) return;
+  const ap = /\b(?:aps?|eap(?:[ -]?\d+)?|access?\s*points?)\b/i;
+  const additional = /\b(?:kuongeza|ongeza|nikiongeza|nikitaka kuongeza|nyingine|nyengine|mpya|add(?:ing)?|another|extra|additional|second|new)\b/i;
+  const billing = /\b(?:billing|subscription|mfumo|portal)\b/i;
+  if (!ap.test(text) || !additional.test(text) || !billing.test(text)) return;
+  const namedFamilies = families.filter(([, pattern]) => pattern.test(text));
+  if (namedFamilies.some(([family]) => family !== 'omada')) return;
+  const siteSystem = systemFrom(text) || systemFrom(previous ?? '') || memory.systemInUse || memory.system;
+  const family = namedFamilies[0]?.[0] ?? familyOf(previous ?? '') ?? memory.setup?.family;
+  if (family ? family !== 'omada' : siteSystem !== 'wotefy') return;
+  const differentSite = /\b(?:site (?:mpya|tofauti|nyingine)|eneo (?:jipya|tofauti|jingine)|(?:new|another|different|separate) site)\b/i.test(text);
+  if (differentSite) return say(
+    'Kwa site mpya, sajili AP kwenye site hiyo ya Omada Controller, kisha hakiki site imeunganishwa na mfumo wa billing na portal yake imewekwa. Angalia kama mpango wako wa sasa una nafasi ya site na AP nyingine kabla ya kubadili mpango.',
+    'For a new site, adopt the AP in that Omada Controller site, then check that the site is linked to billing and has its portal configured. Check your current plan’s site and device limits before changing plans.');
+  return say(
+    'Kwenye site ileile, AP mpya ya Omada inaweza kutumia billing iliyopo. I-adopt kwenye site hiyo katika Omada Controller, hakikisha *WLAN Group* yake inatangaza SSID ya wageni iliyopo, kisha jaribu kwa simu kama portal inafunguka. Angalia pia kama mpango wako una nafasi ya AP nyingine.',
+    'On the same site, another Omada AP can use the existing billing setup. Adopt it in that Omada Controller site, check its *WLAN Group* broadcasts the existing guest SSID, and test that the portal opens on a phone. Check that your current plan has room for another AP.');
+}
+
 export function installationGuide(text: string, memory: Conversation['memory'], say: Say) {
   const explicit = setupRequest.test(text) || addingDevice.test(text);
   const system = systemFrom(text);

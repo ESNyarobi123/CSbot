@@ -1,4 +1,4 @@
-import { installationGuide, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
+import { extraOmadaAccessPoint, installationGuide, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, updateInstallationQuote,
@@ -1226,6 +1226,8 @@ async function answer(
       return { body: await omadaSubscriptionAnswer(planCapacity, say), memory: { ...memory, language },
         trace: ['Checked live subscription pricing and Omada capacity'] };
     }
+    const expandedHotspot = !photo && !quotationWords.test(newest) && extraOmadaAccessPoint(newest, memory, say, previousCustomerText);
+    if (expandedHotspot) return { body: expandedHotspot, memory: { ...memory, language } };
     const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);
