@@ -43,8 +43,8 @@ function discoveryLocation(text: string) {
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
   const ip = /\bi\.?p\.?(?:v[46])?\b|\binform (?:url|host)\b/i.test(text);
-  const asksAddress = /\b(?:naomba|nahitaji|nipe|gani|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
-    /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:address|ya (?:router|kifaa|controller|wan)))?[.!? ]*$/i.test(text);
+  const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
+    /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:add?ress|ya (?:router|kifaa|controller|wan)))?[.!? ]*$/i.test(text);
   const addressAnswer = pending === 'network_address' &&
     /^(?:(?:ni|ya|kwa|the|my|my own)\s+)*(?:omada controller|controller|inform url|router(?: yangu)?|kifaa|ap|device|wan|public ip)[.! ]*$/i.test(text.trim());
   if (pending === 'controller_platform' && systemFrom(text) &&
@@ -121,6 +121,7 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'sales_payment') return 'sales_checkout';
   if (topic === 'package_change') return 'package_kind';
   if (topic === 'network_address') return 'network_address';
+  if (topic === 'device_address') return 'network_address';
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
 }

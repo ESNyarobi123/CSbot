@@ -1175,6 +1175,18 @@ async function answer(
       }
     }
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
+    const addressModel = !photo && pendingDashboard === 'network_address' && !purchaseWords.test(newest) &&
+      !quotationWords.test(newest) && !supportQuestion(newest) && isModelReference(newest) && labelModel(newest);
+    if (addressModel) {
+      const omadaAp = /^eap[ -]?\d/i.test(addressModel);
+      const body = omadaAp ? say(
+        `Kwa ${addressModel}, fungua *Devices* kwenye site husika ya Omada Controller, chagua AP hiyo na uangalie *IP Address*. Kama bado haipo kwenye Controller, linganisha MAC iliyo kwenye lebo na orodha ya vifaa vilivyounganishwa kwenye router yako.`,
+        `For ${addressModel}, open *Devices* on the correct Omada site, select the AP, and check *IP Address*. If it isn’t in the controller yet, match the MAC on its label to the router’s connected-device list.`)
+        : dashboardHelp('device_address', '', say);
+      delete memory.dashboardQuestion;
+      delete memory.deviceIdentification;
+      return { body, memory: { ...memory, language } };
+    }
     const planCapacity = !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
       omadaSubscriptionInquiry(newest, previousCustomerText, memory.systemInUse);
     if (planCapacity) {

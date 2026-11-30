@@ -63,6 +63,15 @@ test('a vague IP request clarifies which address and follows the platform answer
   assert.equal(lubfy.memory.dashboardQuestion,undefined);
   const router = await say('ya router yangu',first.memory);
   assert.match(router.body,/Gateway.*Router.*taarifa za mtandao/);
+  const actual = await say('Nataka I.p adress');
+  assert.match(actual.body,/IP ya router.*WAN.*Inform URL/);
+  const model = await say('TP LINK EAP 225',actual.memory);
+  assert.match(model.body,/EAP 225.*Devices.*IP Address.*MAC/);
+  assert.doesNotMatch(model.body,/TZS|stock/);
+  assert.equal(model.memory.dashboardQuestion,undefined);
+  const price = await say('Bei ya EAP 225',actual.memory);
+  assert.doesNotMatch(price.body,/IP Address/);
+  assert.equal(price.memory.dashboardQuestion,undefined);
   const wotefy = await say('Nipate wapi Inform URL ya WoteFy?');
   assert.match(wotefy.body,/Devices.*Add device.*Inform URL/);
   const wan = await say('Where can I check my public IP address?');
