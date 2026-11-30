@@ -327,7 +327,7 @@ export async function alertAdmins(
   const admins = await client.query<{ phone: string }>('SELECT phone FROM admin_numbers WHERE account_id=$1', [accountId]);
   if (!admins.rows.length) {
     log.warn({ conversation: id, account: accountId }, 'No admin number configured for this account');
-    return;
+    return false;
   }
   const customer = [conversation.customer_name, conversation.customer_phone, `chat #${id}`].filter(Boolean).join(' · ');
   const support = memory.documentSummary ? undefined : memory.support ?? memory.lastSupport;
@@ -353,6 +353,7 @@ export async function alertAdmins(
         : body,
       origin: 'alert', imageUrl, supportReply: Boolean(supportStatus && support) });
   }
+  return true;
 }
 
 /* ------------------------------------------------------------------------- *

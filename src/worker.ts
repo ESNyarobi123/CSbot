@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { supportProgress } from './support.js';
+import { handoffPrompt, handoffPromptResponse, supportProgress } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -131,9 +131,7 @@ async function planFollowUps(
     await cancelFollowUps(client, conversationId, ['quote_nudge', 'payment_reminder']);
     await scheduleFollowUp(client, {
       accountId, conversationId, jid, kind: 'handoff_ping', at: inHours(config.FOLLOWUP_HANDOFF_HOURS),
-      body: en
-        ? "Hi, did you receive help with your question? If you still need assistance, let us know here."
-        : 'Habari, ulipata msaada kwa swali lako? Kama bado unahitaji msaada, tuambie hapa.',
+      body: handoffPrompt[en ? 'en' : 'sw'],
     });
   } else if (outcome.memory.survey && config.FOLLOWUP_QUOTE_HOURS) {
     await cancelFollowUps(client, conversationId, ['payment_reminder', 'handoff_ping']);
@@ -267,6 +265,29 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         return;
       }
       const update = conversation.memory.supportUpdate;
+      const previousTurn = history.at(-1);
+      // A short yes or no is meaningful here only when it directly follows our check-in.
+      const handoffFeedback = awaitingAgent && !resume && (!update || update.status === 'reopened') &&
+        previousTurn?.direction === 'outbound' && handoffPromptResponse(newest, previousTurn.body);
+      if (handoffFeedback) {
+        const waiting = handoffFeedback === 'waiting';
+        const english = (conversation.memory.language ?? (previousTurn?.body === handoffPrompt.en ? 'en' : 'sw')) === 'en';
+        const say = (sw: string, en: string) => english ? en : sw;
+        await cancelFollowUps(client, conversationId, ['handoff_ping']);
+        const notified = waiting && await alertAdmins(client, conversation, 'Mteja bado anasubiri msaada', undefined, 'awaiting_help');
+        const body = waiting
+          ? notified
+            ? say('Asante kwa kunijulisha. Nimeikumbusha timu kuwa bado unasubiri msaada.',
+              'Thanks for letting me know. I’ve reminded the team that you’re still waiting for help.')
+            : say('Asante kwa kunijulisha. Ombi lako bado liko wazi kwa timu.',
+              'Thanks for letting me know. Your request is still open for the team to review.')
+          : say('Asante kwa kuthibitisha kuwa umepata msaada. Ukiwa na swali jingine, tutaendelea hapa.',
+            'Thanks for letting me know you received help. We can continue here if you have another question.');
+        await enqueue(client, { accountId: conversation.account_id, conversationId, jid: recipient(conversation),
+          origin: 'handoff', body });
+        await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
+        return;
+      }
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
       if (update?.status === 'resolution_queued' && update.outboundId &&
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',

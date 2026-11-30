@@ -78,7 +78,19 @@ export function supportSummary(support: NonNullable<Conversation['memory']['supp
 }
 
 type SupportDetails = NonNullable<Conversation['memory']['lastSupport']>;
-export type SupportAlertStatus = 'handoff' | 'guidance' | 'reopened';
+export type SupportAlertStatus = 'handoff' | 'guidance' | 'reopened' | 'awaiting_help';
+
+export const handoffPrompt = {
+  sw: 'Habari, ulipata msaada kwa swali lako? Kama bado unahitaji msaada, tuambie hapa.',
+  en: 'Hi, did you receive help with your question? If you still need assistance, let us know here.',
+};
+
+export function handoffPromptResponse(text: string, previousReply: string) {
+  if (previousReply !== handoffPrompt.sw && previousReply !== handoffPrompt.en) return;
+  const reply = text.trim().replace(/[,.! ]+(?:mkuu|kaka|boss|ndugu|asante|thanks)[.! ]*$/i, '');
+  if (/^(?:hapana|bado|(?:bado )?sijapata msaada|no|not yet|i haven['’]t received help|still waiting)[.! ]*$/i.test(reply)) return 'waiting';
+  if (/^(?:ndio|ndiyo|yes|nimepata msaada|i got help)[.! ]*$/i.test(reply)) return 'received';
+}
 
 function singleLine(value?: string | null) {
   return value?.replace(/\s+/g, ' ').trim();
@@ -222,7 +234,8 @@ export function supportAdminMessage(
     '*CSbot | Msaada wa kiufundi*',
     [
       `*Hali* ${status === 'guidance' ? 'Mteja amepewa hatua za ukaguzi' :
-        status === 'reopened' ? 'Mteja amesema tatizo bado lipo' : 'Inasubiri mhudumu'}`,
+        status === 'reopened' ? 'Mteja amesema tatizo bado lipo' :
+        status === 'awaiting_help' ? 'Mteja amesema bado hajapata msaada' : 'Inasubiri mhudumu'}`,
       `*Mazungumzo* #${conversation.id}`,
       `*Mteja* ${customer}`,
       conversation.customer_phone && `*WhatsApp* +${conversation.customer_phone.replace(/^\+/, '')}`,

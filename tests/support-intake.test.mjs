@@ -8,10 +8,18 @@ delete process.env.CSOLUTION_POS_DB_URL;
 // Built output, the same module the worker loads.
 const { supportIntake, supportQuestion, supportSummary, emailOf } = await import('../dist/assistant.js');
 const { relevantKnowledge } = await import('../dist/assistant.js');
-const { supportProgress } = await import('../dist/support.js');
+const { supportProgress, handoffPrompt, handoffPromptResponse } = await import('../dist/support.js');
 
 const sw = (text) => text;
 const say = (swText, _en) => swText;
+
+test('a short handoff response only applies immediately after the help check-in', () => {
+  assert.equal(handoffPromptResponse('Hapana mkuu',handoffPrompt.sw),'waiting');
+  assert.equal(handoffPromptResponse('Not yet, thanks',handoffPrompt.en),'waiting');
+  assert.equal(handoffPromptResponse('Ndiyo asante',handoffPrompt.sw),'received');
+  assert.equal(handoffPromptResponse('Hapana, bei ya EAP 650 ni ngapi?',handoffPrompt.sw),undefined);
+  assert.equal(handoffPromptResponse('Hapana','Umejaribu kuwasha kifaa?'),undefined);
+});
 
 test('a support progress question reports the current case without reopening intake', () => {
   const text = 'Mmefikia wapi na tatizo langu?';
