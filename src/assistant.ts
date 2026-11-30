@@ -23,7 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, reportsUnauthorizedPayment } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, reportsUnauthorizedPayment } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1203,6 +1203,26 @@ async function answer(
         'Nimepokea taarifa kwamba hukuidhinisha muamala huo. Unahitaji ukaguzi wa haraka wa timu ya malipo. Kama muamala unaonekana pia kwa mtoa huduma wako wa malipo, uripoti kupitia njia yake rasmi. Ficha PIN, nenosiri na OTP kwenye taarifa utakazotuma hapa.',
         'I’ve received your report that you did not authorize the transaction. Our payments team needs to review it promptly. If it also appears with your payment provider, report it through their official channel. Keep your PIN, password and verification codes private.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_dispute' };
+    }
+    const pendingScreen = !newSite && pendingStatusScreen(newest, memory);
+    if (pendingScreen && memory.support) {
+      const evidenceMediaId = screenshotMediaId(photo);
+      if (evidenceMediaId) memory.support = { ...memory.support, evidenceMediaId };
+      if (pendingScreen === 'clarify') {
+        memory.dashboardQuestion = 'pending_status_screen';
+        return { body: say('Unaona *Pending* kwenye muamala wa malipo, au kwenye portal kabla mteja hajalipa?',
+          'Do you see *Pending* on a payment transaction, or on the portal before the customer pays?'), memory: { ...memory, language } };
+      }
+      if (pendingScreen === 'payment') {
+        const system = memory.support.system || memory.systemInUse || memory.system || '';
+        if (system) memory.system = system;
+        memory.dashboardQuestion = 'pending_payment_details';
+        return { body: pendingFundsHelp('Malipo yanaonyesha Pending', system, say).body, memory: { ...memory, language } };
+      }
+      delete memory.dashboardQuestion;
+      const instruction = supportCheckHelp(memory.support, say);
+      memory.support.checkInstruction = instruction;
+      return { body: instruction, memory: { ...memory, language } };
     }
     const paymentDetails = paymentDetailsForReview(newest, pendingDashboard);
     if (paymentDetails) {

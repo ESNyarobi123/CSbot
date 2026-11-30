@@ -1,5 +1,6 @@
 import { supportQuestion, symptomOf, systemLabel, type systemFrom } from './customer-text.js';
 import { supportSystemAnswer } from './support.js';
+import type { Conversation } from './store.js';
 
 type Say = (sw: string, en: string) => string;
 
@@ -19,6 +20,20 @@ export function reportsUnauthorizedPayment(text: string) {
 
 const pendingFunds = /\b(?:pending|inachakatwa|yanasubiri|inasubiri uthibitisho|still processing)\b/i;
 const paymentTypeAnswer = /^(?:(?:ni|ya|ni ya|kuhusu|it.s|it is|a|the)\s+)*(?:kutoa(?: (?:pesa|fedha))?|withdrawal|payout|malipo(?: (?:ya mteja|niliyofanya|niliyopokea))?|payment|transfer)[.! ]*$/i;
+
+export function pendingStatusScreen(text: string, memory: Conversation['memory']) {
+  const checkingPortal = memory.support?.waitingFor === 'check' && symptomOf(memory.support.problem ?? '') === 'redirect';
+  if (!checkingPortal) return;
+  const reply = text.trim().replace(/[.!?]+$/, '').trim();
+  if (/^(?:(?:naona|inaonyesha|inaandika|inaonekana|i (?:see|have)|it (?:says|shows)(?: as)?)\s+)?pending(?:[,. ]+(?:naona|mkuu|kaka|boss))?$/i.test(reply)) {
+    if (memory.dashboardQuestion === 'pending_payment_details') return 'payment';
+    if (memory.dashboardQuestion === 'pending_withdrawal_details' || memory.dashboardQuestion === 'pending_payment_type') return;
+    return 'clarify';
+  }
+  if (memory.dashboardQuestion !== 'pending_status_screen') return;
+  if (/^(?:(?:ni|kwenye|kwa|ya|in|on|the)\s+)*(?:muamala(?: wa malipo)?|malipo(?: ya mteja)?|payment(?: transaction| history)?|transaction|checkout)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'payment';
+  if (/^(?:(?:ni|kwenye|kwa|in|on|the)\s+)*(?:portal|ukurasa wa (?:vocha|kuingia)|kabla ya (?:kulipa|malipo)|before (?:paying|payment)|(?:wi-?fi )?(?:sign[ -]?in|voucher) (?:page|screen))(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'portal';
+}
 
 export function asksAboutPendingFunds(text: string, choosingType = false) {
   if (choosingType && paymentTypeAnswer.test(text.trim())) return true;

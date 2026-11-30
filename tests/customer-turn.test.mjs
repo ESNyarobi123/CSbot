@@ -314,6 +314,29 @@ test('an unauthorized wallet transaction interrupts routine withdrawal and suppo
   }
 });
 
+test('a short Pending reply during a portal check clarifies the screen and follows either answer', async () => {
+  const support = { problem: 'Inachelewa kufunguka portal kwa mteja tatizo nini', system: 'wotefy', waitingFor: 'check', evidenceMediaId: '44' };
+  const first = await say('Pending naona', { language: 'sw', support });
+  assert.match(first.body, /Pending.*muamala wa malipo.*portal kabla mteja hajalipa/);
+  assert.equal(first.memory.dashboardQuestion, 'pending_status_screen');
+  assert.equal(first.handoff, undefined);
+  assert.deepEqual(first.memory.support, support);
+  const screen = await say('Kwenye portal', first.memory);
+  assert.match(screen.body, /Settings.*browser/);
+  assert.equal(screen.memory.dashboardQuestion, undefined);
+  assert.equal(screen.memory.support.evidenceMediaId, '44');
+  const payment = await say('Muamala wa malipo', first.memory);
+  assert.match(payment.body, /historia ya malipo.*Tarehe.*Kiasi/);
+  assert.equal(payment.memory.dashboardQuestion, 'pending_payment_details');
+  const repeated = await say('Pending', payment.memory);
+  assert.equal(repeated.memory.dashboardQuestion, 'pending_payment_details');
+  const details = await say('Tarehe 22 Nov 2026, Kiasi TZS 20,000', repeated.memory);
+  assert.equal(details.supportAlert, 'payment_review');
+  assert.equal(details.memory.lastSupport.system, 'wotefy');
+  const english = await say('It says pending', { language: 'en', support });
+  assert.match(english.body, /transaction.*portal before the customer pays/);
+});
+
 test('a pending funds caption keeps its payment meaning when an image is attached', async () => {
   const lastSupport = {system:'wotefy',problem:'Swali la gateway'};
   const memory = {language:'sw',lastSupport,handoffPending:true};
