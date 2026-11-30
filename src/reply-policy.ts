@@ -1,4 +1,4 @@
-import { smallTalkOnly } from './customer-text.js';
+import { normalizedSmallTalk, smallTalkOnly } from './customer-text.js';
 import { pendingVoice } from './voice.js';
 
 const unrelated = /\b(?:game|gme|mpira|football|birthday|familia|family|chakula|dinner|lunch)\b/i;
@@ -18,8 +18,7 @@ export interface ReplyHistoryLine {
 const opening = /^(?:kaka|dada|mkuu|boss|bro|brother|chief|mzee|mambo+|habari|vipi|vpp|niaje|hujambo|sijambo|sasa|hello+|hi+|hey+|yo|sup|shikamoo|salama|asubuhi|mchana|jioni|(?:good )?(?:morning|afternoon|evening))\b/i;
 
 export function openingGreeting(text: string) {
-  if (/^hbar[.!? ]*$/i.test(text.trim())) return 'habari';
-  const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
+  const lines = text.split('\n').map(line => normalizedSmallTalk(line.trim())).filter(Boolean);
   if (!lines.every(line => salutation.test(line) || smallTalkOnly(line) ||
     /^habari za (?:muda|mda|wakati|saa) hu[ou][.!? ]*$/i.test(line))) return;
   return lines.find(line => opening.test(line));

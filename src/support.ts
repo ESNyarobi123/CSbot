@@ -183,6 +183,9 @@ export function supportCheckHelp(support: Intake, say: Say) {
     case 'access_payment': return say(
       'Rudi kwenye ukurasa uleule wa Wi‑Fi uliotumia kulipia, halafu angalia kama unaonyesha hali ya malipo. Je, unaona ujumbe gani hapo?',
       'Go back to the Wi-Fi page where you made the payment and look for its status. What message does it show?');
+    case 'checkout_failure': return say(
+      'Fungua portal ya Wi‑Fi kisha chagua kifurushi. Angalia kama ujumbe unaonekana kabla ya kuthibitisha malipo. Unaona ujumbe gani?',
+      'Open the Wi‑Fi portal and choose a package. Look for a message before confirming payment. What message appears?');
     default: return say(
       'Ni sehemu gani ya hatua niliyopendekeza huioni? Eleza ukurasa uliofungua au tuma picha yenye taarifa nyeti zimefichwa.',
       'Which part of the check is hard to find? Tell me what page you’re on or send a screenshot with private information hidden.');
@@ -232,6 +235,9 @@ export function firstSupportStep(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
   if (!support.system) return;
+  if (symptom === 'checkout_failure') return say(
+    `Kwenye ${systemLabel(support.system)}, angalia ujumbe unaotokea baada ya kuchagua kifurushi na kujaribu kulipa. Kama pesa imekatwa, subiri uthibitisho kabla ya kulipa tena. Ni ujumbe gani unaoonekana?`,
+    `On ${systemLabel(support.system)}, check the message after choosing a package and trying to pay. If money was deducted, wait for confirmation before paying again. What message do you see?`);
   if (symptom === 'device_enrollment') return say(
     `Kwenye ${systemLabel(support.system)}, hakikisha umechagua site unayotaka kuongeza kifaa. Kifaa kinaonekana kwenye orodha ya site hiyo, au unapata ujumbe unapojaribu kukiongeza?`,
     `In ${systemLabel(support.system)}, check that you selected the site where you want to add the device. Is it already listed there, or do you get an error when you try to add it?`);

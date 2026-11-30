@@ -32,7 +32,7 @@ export interface Conversation {
     profile?: import('./customer-text.js').CustomerProfile;
     system?: 'wotefy' | 'lubfy';
     systemInUse?: 'wotefy' | 'lubfy';
-    dashboardQuestion?: 'qr_purpose' | 'usage_measure';
+    dashboardQuestion?: import('./dashboard-help.js').DashboardQuestion;
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     product?: { id: string; name: string };
     lastQuote?: string;

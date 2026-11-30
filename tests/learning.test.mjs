@@ -184,6 +184,22 @@ test('an unseen wording for business reports keeps its semantic intent', async (
   assert.equal(reply.memory.support.waitingFor,'system');
 });
 
+test('an operator can describe the sales step in their own words', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  t.mock.method(globalThis,'fetch',async (_url, options)=>{
+    const payload = JSON.parse(options.body);
+    assert.equal(JSON.parse(payload.messages[1].content).memory.dashboardQuestion,'sales_step');
+    return Response.json({choices:[{finish_reason:'stop',message:{
+      content:JSON.stringify({intent:'dashboard_help',dashboardTopic:'sales_payment',language:'en',query:''}),
+    }}]});
+  });
+  const turn = await customerTurn({query:async()=>({rows:[]})},
+    {id:'playground',stage:'inquiry',memory:{language:'en',dashboardQuestion:'sales_step'}},
+    'They get through to choosing their day pass',[]);
+  assert.match(turn.body,/does payment complete or do they see an error/);
+  assert.equal(turn.memory.dashboardQuestion,'sales_step');
+});
+
 test('a model supplied for personal-device help is read literally in text and photos', async (t) => {
   const { customerTurn } = await import('../dist/assistant.js');
   let model = 'R7000';

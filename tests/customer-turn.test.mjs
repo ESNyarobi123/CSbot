@@ -87,6 +87,14 @@ test('greeting shorthand and well-being questions get a reply in Kiswahili', asy
     assert.equal(reply.memory.language, 'sw');
   }
   assert.equal((await say('.')).body, '');
+  for (const text of ['Habali yako', 'Habar ndugu']) {
+    assert.match((await say(text, {language:'en'})).body, /^Habari/);
+  }
+  const memory = { support: { waitingFor:'check', system:'wotefy' } };
+  const farewell = await say('Pow usku mwema', memory);
+  assert.equal(farewell.body, 'Asante, usiku mwema pia!');
+  assert.deepEqual(farewell.memory.support, memory.support);
+  assert.match((await say('Wwe unajishuhulisha na nn')).body,/WoteFy na LubFy/);
   assert.match((await say('Hbar, vifaa vina waka na kuzima')).body, /tatizo|WoteFy|umeme/i);
 });
 
@@ -156,6 +164,24 @@ test('operator requests for analytics bypass an old support intake and clarify b
   assert.doesNotMatch(live.body, /Which system|frustrating|are you after/i);
   const fault = await say('My WoteFy dashboard is not working');
   assert.equal(fault.memory.support?.system ?? fault.memory.lastSupport?.system, 'wotefy');
+});
+
+test('slow hotspot sales start with checkout and continue based on what the operator sees', async () => {
+  const start = await say('Mbn kwny saite yang wateja wahanunui kwnn mzee', {systemInUse:'wotefy'});
+  assert.match(start.body,/simu moja.*portal.*vifurushi/);
+  assert.equal(start.memory.dashboardQuestion,'sales_step');
+  const portal = await say('Portal inafunguka na vifurushi vinaonekana',start.memory);
+  assert.match(portal.body,/malipo yanakamilika/);
+  assert.equal(portal.memory.dashboardQuestion,'sales_step');
+  const payment = await say('Malipo yanakwama',portal.memory);
+  assert.match(payment.body,/Kwenye WoteFy.*ujumbe gani/);
+  assert.equal(payment.memory.support.waitingFor,'check');
+  assert.equal(payment.memory.dashboardQuestion,undefined);
+  const demand = await say('Malipo yanapita',portal.memory);
+  assert.match(demand.body,/idadi ya wanaounganisha na malipo yaliyokamilika/);
+  assert.equal(demand.memory.support,undefined);
+  const english = await say("Customers aren't buying Wi-Fi packages at my site. Why?");
+  assert.match(english.body,/payment screen.*customers reaching the portal/);
 });
 
 test('FAQ and QR instructions address the customer’s task without opening a support case', async () => {

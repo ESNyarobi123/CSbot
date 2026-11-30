@@ -5,7 +5,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { dashboardHelp, dashboardTopic, dashboardTopics } from './dashboard-help.js';
+import { dashboardHelp, dashboardTopic, dashboardTopics, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
@@ -17,7 +17,7 @@ import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, lo
 import { learningExcerpt, learningSignal, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
@@ -301,6 +301,7 @@ Use business_viability when the person is asking whether their proposed Wi-Fi or
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
+Use dashboard_help with dashboardTopic site_sales when people are not buying packages at an existing hotspot or the operator wants to know where sales are dropping. When answering a pending sales-step question, use sales_payment if the portal opens or packages are visible, or sales_demand if checkout works or nobody connects. A concrete portal or payment error is support.
 Use site_selection if the newest message asks where to start selling Wi-Fi or describes candidate types of physical venues in a discussion about starting a Wi-Fi business. If they are asking what could earn or cover costs, use business_viability instead. A short answer about the kind of venue already chosen is part of any open survey.
 Use support when the customer says their system or device has a problem, even if the first report is vague. While supportStep is active, an observation or error message usually answers the pending support question. Clearly stated new sales questions and requests for a person can change the topic.
 Return the device identity as query only when the customer supplied it. For a reference to the remembered product, leave the query empty.
@@ -954,7 +955,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       return { body: say('Sawa. Ukiwa tayari kuendelea na oda, niambie.', 'Got it. Let me know when you’re ready to continue with the order.'),
         memory: { ...quote, language, replyStatus: 'answered' } };
     }
-    const acknowledgement = smallTalkOnly(newest) &&
+    const acknowledgement = isFarewell(newest) || smallTalkOnly(newest) &&
       (/^(?:a[h]?sante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
         !conversation.memory.awaitingService && !conversation.memory.support && !conversation.memory.survey &&
         !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting && !commissionPending);
@@ -1075,14 +1076,18 @@ async function answer(
     delete memory.optionPhotosRequested;
     history = [];
   }
+  const pendingDashboard = memory.dashboardQuestion;
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
     const topic = !photo ? dashboardTopic(newest, memory.dashboardQuestion) : undefined;
     if (topic) {
       const system = systemFrom(newest) || memory.systemInUse || memory.system || '';
-      memory.dashboardQuestion = topic === 'qr' ? 'qr_purpose' : topic === 'bandwidth' ? 'usage_measure' : undefined;
+      memory.dashboardQuestion = pendingDashboardQuestion(topic);
       return { body: dashboardHelp(topic, system, say), memory: { ...memory, language } };
+    }
+    if (memory.dashboardQuestion === 'sales_step' && supportQuestion(newest)) {
+      memory.support ??= { system: systemFrom(newest) || memory.systemInUse || memory.system };
     }
     delete memory.dashboardQuestion;
     if (!photo && !supportQuestion(newest) && !quotationWords.test(newest)) {
@@ -1433,7 +1438,7 @@ async function answer(
     : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
     : browsingAlternatives ? { ...detected, intent: 'product' as const, query: '' }
     : knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
-    ? detected : await decide(newest, memory, history, knowledge);
+    ? detected : await decide(newest, { ...memory, dashboardQuestion: pendingDashboard }, history, knowledge);
   if (decision.intent === 'document_preview') {
     const language = messageLanguage(newest) ?? memory.language ?? decision.language;
     if (!onlyDetect && memory.installationQuote?.order && !supportQuestion(newest) && !namesNewDevice(newest)) {
@@ -1476,9 +1481,10 @@ async function answer(
     const model = stated && newest.toLowerCase().includes(stated.toLowerCase()) ? stated : undefined;
     return identifiedDeviceReply({ model }, memory, say);
   }
-  if (!onlyDetect && !photo && decision.intent === 'dashboard_help' && decision.dashboardTopic && !supportQuestion(newest)) {
+  if (!onlyDetect && !photo && decision.intent === 'dashboard_help' && decision.dashboardTopic && !supportQuestion(newest) &&
+      (!['sales_payment', 'sales_demand'].includes(decision.dashboardTopic) || pendingDashboard === 'sales_step')) {
     const system = systemFrom(newest) || memory.systemInUse || memory.system || '';
-    memory.dashboardQuestion = decision.dashboardTopic === 'qr' ? 'qr_purpose' : decision.dashboardTopic === 'bandwidth' ? 'usage_measure' : undefined;
+    memory.dashboardQuestion = pendingDashboardQuestion(decision.dashboardTopic);
     return result(dashboardHelp(decision.dashboardTopic, system, say));
   }
   const selectingVenue = (decision.intent === 'site_selection' || (venueChoice.test(newest) && venueExamples.test(newest))) &&

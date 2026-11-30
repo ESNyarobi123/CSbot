@@ -53,6 +53,7 @@ export function symptomOf(text: string) {
   if (/\b(?:nimelipa|wamelipa|amelipa|malipo|paid|payment)\b/i.test(line) &&
       /\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&
       /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haijaunganishwa|haipati|bado|pending|still|not activated|did not connect)\b/i.test(line)) return 'access_payment';
+  if (/\b(?:malipo|payments?|checkout)\b.{0,24}\b(?:yanakwama|yanagoma|yamekwama|hayakamiliki|yanakataliwa|fail(?:s|ed|ing)?|(?:gets?|is) stuck|won.t go through|declined)\b/i.test(line)) return 'checkout_failure';
   if (trialFailure.test(line) && failure.test(line)) return 'trial';
   if (/\b(?:vouchers?|vocha)\b/i.test(line) &&
       /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:dai|omba).{0,18}tena|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
@@ -167,14 +168,22 @@ const smallTalkWords = new Set([
   'shikamoo', 'marahaba', 'salama', 'poa', 'safi', 'fresh', 'nzuri', 'sana', 'asante', 'ahsante', 'shukran', 'uko', 'mko',
   'thank', 'you', 'thanks', 'thx',
   'karibu', 'ok', 'okay', 'sawa', 'ndio', 'yes', 'hello', 'hi', 'hey', 'yo', 'sup', 'good',
-  'morning', 'afternoon', 'evening', 'asubuhi', 'mchana', 'jioni', 'chief', 'mzee', 'bro',
-  'brother', 'dada', 'kaka', 'yako', 'za', 'tu', 'je', 'basi', 'haya', 'aisee', 'dah', 'vizuri',
+  'morning', 'afternoon', 'evening', 'night', 'asubuhi', 'mchana', 'jioni', 'usiku', 'mwema', 'chief', 'mzee', 'bro',
+  'brother', 'dada', 'kaka', 'mkuu', 'ndugu', 'yako', 'za', 'tu', 'je', 'basi', 'haya', 'aisee', 'dah', 'vizuri',
 ]);
-const greetingWord = /^(mambo+|vipi|vpp|niaje|habari|hujambo|sijambo|shikamoo|salama|poa|safi|nzuri|hello+|hi+|hey+|yo|sup|sasa|morning|afternoon|evening|asubuhi|mchana|jioni|a[h]?sante|shukran|thanks|thank|thx|kaka|dada|mkuu|boss|bro|brother|chief|mzee)$/;
+const greetingWord = /^(mambo+|vipi|vpp|niaje|habari|hujambo|sijambo|shikamoo|salama|poa|safi|nzuri|hello+|hi+|hey+|yo|sup|sasa|morning|afternoon|evening|asubuhi|mchana|jioni|usiku|night|a[h]?sante|shukran|thanks|thank|thx|kaka|dada|mkuu|boss|bro|brother|chief|mzee)$/;
+export function normalizedSmallTalk(text: string) {
+  return text.toLowerCase().replace(/\b(?:hbar|habar|habali)\b/g, 'habari')
+    .replace(/\b(?:pow|powa)\b/g, 'poa').replace(/\b(?:usku|usik)\b/g, 'usiku');
+}
+
+export function isFarewell(text: string) {
+  return /^(?:(?:poa|sawa|okay|ok)[, ]+)?(?:usiku mwema|good night)(?:[, ]+(?:mkuu|kaka|dada|boss|ndugu))?[.! ]*$/i.test(normalizedSmallTalk(text).trim());
+}
 
 /** A message that is only a greeting, an acknowledgement or a thank-you. */
 export function smallTalkOnly(text: string) {
-  const words = text.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  const words = normalizedSmallTalk(text).replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim().split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 4) return false;
   if (!words.every(word => smallTalkWords.has(word))) return false;
   return words.some(word => greetingWord.test(word));
@@ -182,7 +191,8 @@ export function smallTalkOnly(text: string) {
 
 /** Answer in the same register the person used, then leave the door open. */
 export function smallTalkReply(text: string, say: (sw: string, en: string) => string, last?: string) {
-  const lower = text.toLowerCase();
+  if (isFarewell(text)) return say('Asante, usiku mwema pia!', 'Good night to you too!');
+  const lower = normalizedSmallTalk(text);
   const base = (() => {
     if (/^(?:uko|mko)\s+(?:poa|safi|salama|vizuri)(?:\s+(?:je|mkuu|kaka))?[.!? ]*$/i.test(lower.trim())) {
       return say('Niko poa, asante! Nikusaidie nini leo?', 'I’m well, thanks! How can I help today?');
@@ -265,13 +275,17 @@ export function customerProfile(text: string, previous: CustomerProfile | undefi
 const swMarkers = /\b(naomba|nahitaji|ninahitaji|natak(?:a)?|kuadd|bei|gani|ngapi|tafadhali|a[h]?sante|sawa|ndio|habari|mambo|vipi|je|kwa|ya|za|nini|wapi|lini|kwanini|niletee|nipe|niambie|nijibu|tafuta|ipo|zipo|haipo|hauna|mna|una|nina|sina|kama|lakini|bado|hii|hiyo|hizo|zile|wanangu|mimi|wewe|zote|yote|kifaa|bidhaa|pamoja|maelezo|sifa|hadi)\b/i;
 // "details" and "specs" are typed by Kiswahili speakers too ("niambie details zote"),
 // so they say nothing about the language. Only unambiguously English words do.
-const enMarkers = /\b(the|please|how|what|which|where|when|price|cost|stock|available|need|want|does|can|could|would|thanks|thank|hello|hi|hey|are|your|more|other|my name is|call me)\b/i;
+const enMarkers = /\b(the|please|how|what|which|where|when|why|price|cost|stock|available|need|want|does|can|could|would|thanks|thank|hello|hi|hey|are|your|more|other|my name is|call me)\b/i;
 
 /** The language the customer just wrote, when the message makes it obvious. */
 export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   const explicit = languagePreference(text);
   if (explicit) return explicit;
-  if (/^(?:hbar|(?:uko|mko)\s+(?:poa|safi|salama|vizuri))[.!? ]*$/i.test(text.trim())) return 'sw';
+  if (smallTalkOnly(text)) {
+    const greeting = normalizedSmallTalk(text);
+    if (/\b(?:habari|usiku mwema|(?:uko|mko)\s+(?:poa|safi|salama|vizuri))\b/.test(greeting)) return 'sw';
+    if (/\bgood night\b/.test(greeting)) return 'en';
+  }
   const sw = swMarkers.test(text);
   const en = enMarkers.test(text) ||
     /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?use\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());

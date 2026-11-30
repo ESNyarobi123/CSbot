@@ -1,15 +1,20 @@
 import { supportQuestion } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
 const portalQr = /\b(?:portal|ssid|jiunga|connect to|join|hotspot)\b/i;
 const accessQr = /\b(?:login|log in|sign in|voucher|vocha|malipo|payment|kuingia|kulipa|kuponi)\b/i;
 
-export function dashboardTopic(text: string, pending?: 'qr_purpose' | 'usage_measure'): DashboardTopic | undefined {
+export function dashboardTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
+  if (pending === 'sales_step') {
+    if (/\b(?:malipo (?:yanapita|yanafanya kazi|yanakamilika)|wateja (?:hawaji|hawaunganishi|hawafiki)|nimejaribu (?:kulipa )?imekubali|checkout works|payments? (?:go through|work|succeed)|(?:no one|customers don.t) (?:connect|join))\b/i.test(text)) return 'sales_demand';
+    if (/\b(?:portal (?:inafunguka|inapakia|opens|loads)|vifurushi (?:vinaonekana|vipo)|wanaona vifurushi|(?:see|can see) (?:the )?packages?|packages? (?:appear|are visible))\b/i.test(text)) return 'sales_payment';
+  }
   if (pending === 'usage_measure') {
     if (/^(?:jumla(?: ya data)?|matumizi ya data|total(?: data)?|mb|gb|data used)[.!? ]*$/i.test(text.trim())) return 'data_usage';
     if (/^(?:sasa(?: hivi)?|kasi(?: ya sasa)?|mbps|live(?: speed)?|(?:right )?now|current (?:rate|speed))[.!? ]*$/i.test(text.trim())) return 'live_rate';
@@ -20,16 +25,23 @@ export function dashboardTopic(text: string, pending?: 'qr_purpose' | 'usage_mea
     if (accessQr.test(text) && !portalQr.test(text)) return 'access_qr';
     return 'qr';
   }
-  if (/\b(?:faq|maswali yanayoulizwa mara kwa mara)\b/i.test(text) ||
+  if (/\b(?:faq|maswali yanayoulizwa mara kwa mara|unajish(?:uh|ugh)ulisha na (?:nn|nini))\b/i.test(text) ||
       /^(?:(?:so|and|sasa)\s+)?(?:what (?:exactly )?can you (?:do|help(?: (?:me )?with)?)|unaweza (?:kufanya nini|kunisaidia nini)|unasaidia nini)[.!? ]*$/i.test(text.trim())) return 'capabilities';
-  const site = /\b(?:sites?|hotspots?|maeneo|eneo|dashboard|akaunti|account|site zangu)\b/i.test(text);
+  const site = /\b(?:sites?|saites?|hotspots?|maeneo|eneo|dashboard|akaunti|account|site zangu)\b/i.test(text);
   if (!site) return;
+  if (/\b(?:wahanunui|hawanunui|hakuna mauzo|hamna mauzo|mauzo (?:yamepungua|yameshuka)|(?:not|aren.t|stopped) buying|(?:no|few) (?:sales|purchases)|no one buys|(?:don.t|won.t) buy)\b/i.test(text)) return 'site_sales';
   if (/\b(?:data usage|mb zilizotumika|gb zilizotumika|matumizi ya data|how much data|downloaded|uploaded|jumla ya data)\b/i.test(text)) return 'data_usage';
   if (/\b(?:bandwidth|throughput|mbps|kasi (?:ya|inayotumika))\b/i.test(text) &&
       /\b(?:used|usage|using|utilization|currently|live|current|right now|matumizi|natumi\w*|inatum\w*|zinatum\w*|sasa)\b/i.test(text)) {
     return /\b(?:mbps|current(?:ly)?|live|right now|sasa)\b/i.test(text) ? 'live_rate' : 'bandwidth';
   }
   if (/\b(?:doing well|performing|performance|best performing|compare|rank|top sites|which of my sites|utendaji|inayoongoza|zinaongoza|linaloongoza|linganisha)\b/i.test(text)) return 'site_performance';
+}
+
+export function pendingDashboardQuestion(topic: DashboardTopic): DashboardQuestion | undefined {
+  if (topic === 'qr') return 'qr_purpose';
+  if (topic === 'bandwidth') return 'usage_measure';
+  if (topic === 'site_sales' || topic === 'sales_payment') return 'sales_step';
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say) {
@@ -45,6 +57,15 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say) {
   if (topic === 'access_qr') return say(
     'Kwa matumizi ya vocha, mteja anaweza kuingiza code yake kwenye portal ya Wi-Fi. QR inayofungua portal inaweza kubandikwa eneo la huduma. Kwa kuingia au malipo, tumia QR pale tu hatua husika kwenye mfumo inapotoa chaguo hilo.',
     'Customers can enter a voucher code in the Wi-Fi portal. You can display a QR code that opens the portal at the site. For sign-in or payment, use a QR code only if the platform offers it at that step.');
+  if (topic === 'site_sales') return say(
+    'Tuanze kwa kuona wateja wanaishia wapi. Kwa simu moja, unganisha Wi‑Fi ya site, fungua portal na chagua kifurushi hadi hatua ya malipo. Kwenye site yako, wateja wanafika kwenye portal na kuona vifurushi, au wanakwama kabla ya hapo?',
+    'First, see how far customers get. Join the site’s Wi‑Fi on one phone, open the portal and choose a package up to the payment screen. Are customers reaching the portal and seeing the packages, or do they get stuck before that?');
+  if (topic === 'sales_payment') return say(
+    'Sawa. Mteja akichagua kifurushi kwenye portal, malipo yanakamilika au anaona ujumbe wa hitilafu?',
+    'Got it. When a customer chooses a package in the portal, does payment complete or do they see an error?');
+  if (topic === 'sales_demand') return say(
+    'Kama ununuzi unakamilika ukijaribu, angalia kama watu wanafika kwenye Wi‑Fi na wanaelewa bei kabla ya kuamua. Linganisha idadi ya wanaounganisha na malipo yaliyokamilika kwa kipindi kilekile. Kwa saa ambazo kuna watu wengi, huwa wanaona jina la Wi‑Fi na maelekezo ya kujiunga?',
+    'If a test purchase goes through, check whether visitors reach the Wi‑Fi and can see the prices before deciding. Compare connections with completed payments over the same period. At busy times, can visitors see the Wi‑Fi name and how to join?');
   const unavailable = say('Sina ufikiaji wa moja kwa moja wa takwimu za akaunti yako kupitia WhatsApp.',
     'I don’t have direct access to your account metrics through WhatsApp.');
   if (topic === 'live_rate') return unavailable + ' ' + say(
