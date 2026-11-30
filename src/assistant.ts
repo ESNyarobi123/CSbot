@@ -1084,12 +1084,20 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
-    const topic = !photo ? dashboardTopic(newest, memory.dashboardQuestion) : undefined;
+    const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
+    const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
+    const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
+    const topic = !photo ? dashboardTopic(newest, memory.dashboardQuestion, followsPackageEdit) : undefined;
     if (topic) {
-      const system = systemFrom(newest) || packageSystem || memory.systemInUse || memory.system || '';
+      const editingPackage = topic === 'package_change' || topic === 'portal_packages' || topic === 'subscription_change';
+      const systemStatement = editingPackage && confirmedSystem(newest.split(/\b(?:je|can i|how (?:do|can) i)\b/i, 1)[0], history);
+      if (systemStatement) memory.systemInUse = systemStatement;
+      const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousCustomerText ? systemFrom(previousCustomerText) : '';
+      const system = systemFrom(newest) || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+        (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       memory.dashboardQuestion = pendingDashboardQuestion(topic);
       if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
-      return { body: dashboardHelp(topic, system, say), memory: { ...memory, language } };
+      return { body: dashboardHelp(topic, system, say, newest), memory: { ...memory, language } };
     }
     if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {
       memory.support ??= { system: systemFrom(newest) || memory.systemInUse || memory.system };
@@ -1491,10 +1499,11 @@ async function answer(
         pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout')) {
     const topic = pendingDashboard === 'sales_step' && decision.dashboardTopic === 'sales_demand'
       ? 'sales_payment' : decision.dashboardTopic;
-    const system = systemFrom(newest) || packageSystem || memory.systemInUse || memory.system || '';
+    const system = systemFrom(newest) ||
+      (['package_change', 'portal_packages', 'subscription_change'].includes(topic) && packageSystem) || memory.systemInUse || memory.system || '';
     memory.dashboardQuestion = pendingDashboardQuestion(topic);
     if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
-    return result(dashboardHelp(topic, system, say));
+    return result(dashboardHelp(topic, system, say, newest));
   }
   const selectingVenue = (decision.intent === 'site_selection' || (venueChoice.test(newest) && venueExamples.test(newest))) &&
     (memory.survey || wifiBusiness.test(newest) || history.some(line => line.direction === 'inbound' && wifiBusiness.test(line.body)));

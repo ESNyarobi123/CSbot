@@ -232,6 +232,19 @@ test('editing hotspot packages and changing a reseller subscription stay distinc
   assert.doesNotMatch(broken.body,/Edit the price/);
 });
 
+test('package edits use the requested duration and preserve a stated unchanged price', async () => {
+  const first = await say('Natumia wotefy je naweza kubadir vifurushi');
+  const direct = await say('Nataka unielekeze namna ya kubadili kifurushi mfano nilikuwa natumia masaa12 bila kikomo sasa nataka niweke masaa 24 bila kikomo',first.memory);
+  assert.match(direct.body,/Edit package.*1 day.*saa 24.*Data limit type.*Unlimited.*Hifadhi/);
+  const history = [{direction:'inbound',body:'Mbona huelewi nataka unielekeze namna ya kubadili kifurushi'}];
+  const recovered = await say('Kutoka masaa 12 bila kikomo kwa sh 1000 kwenda masaa 24 bila kikomo kwa sh 1000',
+    {lastSupport:{system:'wotefy',problem:'kubadili kifurushi'},handoffPending:true}, history);
+  assert.match(recovered.body,/1 day.*Unlimited.*Acha bei iwe TZS 1,000/);
+  assert.equal(recovered.handoff,undefined);
+  const different = await say('How do I edit my LubFy hotspot package from 6 hours to 8 hours?');
+  assert.match(different.body,/Adjust.*480 minutes.*Custom/);
+});
+
 test('a venue comparison extends a Wi-Fi business discussion without repeating startup advice', async () => {
   const history = [{ direction: 'inbound', body: 'Nataka kuanza biashara ya Wi-Fi' }];
   const response = await say('Nataka kutafuta kijiwe kizuri cha boda au cha kahawa', {}, history);

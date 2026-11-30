@@ -13,14 +13,29 @@ const packageChange = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|change|ed
 const packageObject = /\b(?:vifurushi|kifurushi|packages?|passes|plans?|mpango|subscription)\b/i;
 const customerPackages = /\b(?:wateja|wageni|portal|hotspot|day pass|vocha|voucher|customers?|guests?)\b/i;
 const accountPlan = /\b(?:subscription|mpango wa (?:mfumo|akaunti)|plan (?:yangu|yetu|ya (?:mfumo|akaunti|mwezi|wote[ -]?fy|lub[ -]?fy))|(?:my|our) plan|(?:monthly|account|platform|reseller) plan)\b/i;
+const duration = /\b(?:(saa|masaa|dakika|siku)\s*(\d{1,5})|(\d{1,5})\s*(hours?|hrs?|h|minutes?|mins?|days?))\b/gi;
 
-export function dashboardTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
+function requestedDuration(text: string) {
+  const target = [...text.matchAll(/\b(?:kwenda|mpaka|hadi|to|niweke|weka|set(?: it to)?)\s+(?=saa|masaa|dakika|siku|\d)/gi)].at(-1);
+  const targetClause = target ? text.slice(target.index + target[0].length) : text;
+  const matches = [...targetClause.matchAll(duration)];
+  if (matches.length !== 1) return;
+  const [, firstUnit, firstValue, secondValue, secondUnit] = matches[0];
+  const unit = (firstUnit ?? secondUnit).toLowerCase();
+  const value = Number(firstValue ?? secondValue);
+  if (value > 0) return value * (/^(?:siku|days?)$/.test(unit) ? 1440 : /^(?:masaa|saa|h(?:rs?|ours?)?)$/.test(unit) ? 60 : 1);
+}
+
+export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
   if (packageChange.test(text) && packageObject.test(text)) {
     if (customerPackages.test(text)) return 'portal_packages';
     if (accountPlan.test(text)) return 'subscription_change';
+    if (requestedDuration(text)) return 'portal_packages';
     return 'package_change';
   }
+  if ((pending === 'package_kind' || (followsPackageEdit && /^(?:kutoka|from|niweke|weka|set it to)\b/i.test(text.trim()))) &&
+      requestedDuration(text)) return 'portal_packages';
   if (pending === 'package_kind') {
     if (accountPlan.test(text) || /^(?:yangu|yetu|ya (?:mfumo|akaunti|mwezi)|the plan)[.! ]*$/i.test(text.trim())) return 'subscription_change';
     if (/^(?:(?:ni|ni vya|ni ya|vya|ya|kwa|for|the)\s+)*(?:wateja(?: wangu)?|wageni|portal|customers?|guests?)[.! ]*$/i.test(text.trim())) return 'portal_packages';
@@ -62,13 +77,29 @@ export function pendingDashboardQuestion(topic: DashboardTopic): DashboardQuesti
   if (topic === 'package_change') return 'package_kind';
 }
 
-export function dashboardHelp(topic: DashboardTopic, system: System, say: Say) {
+export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
   if (topic === 'package_change') return say(
     'Ndiyo. Kama ni vifurushi vya Wi-Fi unavyouzia wateja, fungua *Packages* kwenye dashboard na uchague kifurushi unachotaka kuhariri. Unamaanisha vifurushi vya wateja au plan unayolipia kutumia mfumo?',
     'Yes. To edit Wi-Fi packages you sell to customers, open *Packages* in your dashboard and select the package. Do you mean customer packages or the plan you pay for to use the platform?');
   if (topic === 'portal_packages') {
     const pencil = say('alama ya penseli', 'the pencil icon');
     const edit = system === 'lubfy' ? '*Adjust*' : system === 'wotefy' ? `${pencil} (*Edit package*)` : pencil;
+    const minutes = requestedDuration(text);
+    if (minutes) {
+      const value = minutes === 1440 ? say('*1 day* (saa 24)', '*1 day* (24 hours)') : say(
+        `muda unaotaka au weka dakika ${minutes} kwenye *Custom*`,
+        `your duration preset or enter ${minutes} minutes under *Custom*`);
+      const prices = [...text.matchAll(/\b(?:tsh|tzs|sh)\.?\s*(\d+(?:,\d{3})*)\b/gi)].map(match => Number(match[1].replaceAll(',', '')));
+      const price = prices.at(-1);
+      const unchangedPrice = prices.length > 1 && prices.every(amount => amount === price) && Number.isSafeInteger(price)
+        ? say(` Acha bei iwe TZS ${price?.toLocaleString('en-US')}.`, ` Keep the price at TZS ${price?.toLocaleString('en-US')}.`) : '';
+      const unlimited = /\b(?:bila kikomo|unlimited(?: data)?)\b/i.test(text) && system === 'wotefy'
+        ? say(' Kwa data bila kikomo, weka *Data limit type* kuwa *Unlimited*.',
+          ' For unlimited data, set *Data limit type* to *Unlimited*.') : '';
+      return say(
+        `Fungua *Packages*, chagua kifurushi hicho na bonyeza ${edit}. Kwenye muda wa kifurushi, chagua ${value}.${unlimited}${unchangedPrice} Hifadhi kisha hakiki kwenye portal ya site.`,
+        `Open *Packages*, select that package and click ${edit}. For the package duration, choose ${value}.${unlimited}${unchangedPrice} Save and check the result on the site’s portal.`);
+    }
     return say(
       `Kwenye dashboard, fungua *Packages*, chagua kifurushi husika, kisha bonyeza ${edit}. Badilisha bei, muda au kiwango cha data unachotaka, kisha hifadhi. Hakiki mabadiliko kwenye portal ya site husika.`,
       `In your dashboard, open *Packages*, select the package, then click ${edit}. Edit the price, duration or data allowance and save. Check the change on that site’s portal.`);
