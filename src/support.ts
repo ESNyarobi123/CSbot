@@ -219,6 +219,9 @@ export function supportCheckHelp(support: Intake, say: Say) {
     case 'access_payment': return say(
       'Rudi kwenye ukurasa uleule wa Wi‑Fi uliotumia kulipia, halafu angalia kama unaonyesha hali ya malipo. Je, unaona ujumbe gani hapo?',
       'Go back to the Wi-Fi page where you made the payment and look for its status. What message does it show?');
+    case 'voucher_purchase': return say(
+      'Fungua portal kwenye simu yenye tatizo na chagua kifurushi hicho. Je, ombi la malipo halifiki kwenye simu, au pesa inakatwa halafu intaneti haifunguki? Kama pesa imekatwa, usilipe tena kabla muamala haujakaguliwa.',
+      'Open the portal on the affected phone and select that package. Does the payment prompt fail to arrive, or are you charged and still unable to get online? If you were charged, wait for the transaction to be checked before paying again.');
     case 'checkout_failure': return say(
       'Fungua portal ya Wi‑Fi kisha chagua kifurushi. Angalia kama ujumbe unaonekana kabla ya kuthibitisha malipo. Unaona ujumbe gani?',
       'Open the Wi‑Fi portal and choose a package. Look for a message before confirming payment. What message appears?');
@@ -283,6 +286,7 @@ export function firstSupportStep(
   if (symptom === 'checkout_page') return say(
     'Tujaribu simu moja yenye tatizo kwenye Wi-Fi hiyo. Fungua portal kwenye browser na chagua kifurushi. Je, simu hiyo inaona vifurushi halafu ukurasa wa malipo unashindwa kufunguka, au portal yenyewe haionekani?',
     'Let’s check one affected phone on that Wi-Fi. Open the portal in a browser and select a package. Can the phone see the packages but fail to open the payment page, or does the portal itself fail to appear?');
+  if (symptom === 'voucher_purchase') return supportCheckHelp(support, say);
   if (symptom === 'power') return say(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');

@@ -72,6 +72,23 @@ test('slow sign-in stays on the captive portal step through informal follow-ups'
   }
 });
 
+test('priced guest vouchers are not confused with hardware or the reseller subscription', async () => {
+  const memory = {language:'sw',systemInUse:'wotefy',product:{id:'old',name:'Cudy AP 3000'}};
+  for (const text of [
+    'Kifurushi cha 200 na 300 kwa sasa kinapatikana',
+    'Yaani namaanisha kifurushi cha shingi200 na 300 kwenye mfumo malipo ya vocha au mitandao mingine kinapatikana??',
+  ]) {
+    const offer = await say(text,memory);
+    assert.match(offer.body,/vocha.*site.*Packages.*portal/);
+    assert.doesNotMatch(offer.body,/Cudy|SSD Growth|TZS 15,000/);
+  }
+  const issue = await say('Kwanini mteja akijaribu kununua kifurushi cha shilingi200 na 300 kinakataa kuunganishwa tatizo linakuwa nini??',memory);
+  assert.match(issue.body,/ombi la malipo halifiki.*pesa inakatwa.*usilipe tena/);
+  assert.equal(issue.memory.support.waitingFor,'check');
+  const english = await say('Is a 300 TZS guest pass available?',{language:'en'});
+  assert.match(english.body,/availability depends on the site/);
+});
+
 test('an app-generated trip share preserves the active case and any customer-written question', async () => {
   const share = "I'm on my way — follow my Bolt ride: https://ride.bolt.eu/?s=example\n\nEstimated arrival: 14:52\nDropoff: Example location\nVehicle: Test vehicle";
   const memory = {language:'sw',support:{problem:'Portal haifunguki',waitingFor:'system'}};

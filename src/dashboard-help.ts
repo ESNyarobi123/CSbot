@@ -1,6 +1,6 @@
 import { supportQuestion, systemFrom } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'subscription_change', 'subscription_renewal', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
 export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform';
 type System = 'wotefy' | 'lubfy' | '';
@@ -53,6 +53,10 @@ function discoveryLocation(text: string) {
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
+  const asksAvailability = /\b(?:kinapatikana|vinapatikana|kilipo|kipo|vipo|available|availability|do you (?:have|offer))\b/i.test(text);
+  const pricedVoucher = /\b(?:kifurushi|vifurushi|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
+    /\b\d[\d,.]*\s*(?:tzs|shillings?|shilingi)?\s+(?:kifurushi|vocha|vouchers?|guest (?:pass|package))\b/i.test(text);
+  if (asksAvailability && pricedVoucher && !accountPlan.test(text)) return 'voucher_availability';
   if ((pending === 'renewal_platform' && platformAnswer.test(text.trim())) || subscriptionRenewal(text)) return 'subscription_renewal';
   const ip = /\bi\.?p\.?(?:v[46])?\b|\binform (?:url|host)\b/i.test(text);
   const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
@@ -177,6 +181,9 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
   if (topic === 'package_change') return say(
     'Ndiyo. Kama ni vifurushi vya Wi-Fi unavyouzia wateja, fungua *Packages* kwenye dashboard na uchague kifurushi unachotaka kuhariri. Unamaanisha vifurushi vya wateja au plan unayolipia kutumia mfumo?',
     'Yes. To edit Wi-Fi packages you sell to customers, open *Packages* in your dashboard and select the package. Do you mean customer packages or the plan you pay for to use the platform?');
+  if (topic === 'voucher_availability') return say(
+    'Upatikanaji wa kifurushi cha vocha unategemea site husika. Ukiwa msimamizi, fungua *Packages* kwenye dashboard na hakiki kama kifurushi cha bei hiyo kimewashwa. Kisha angalia portal ya site kwa simu ya mteja. Kikionekana lakini malipo yakagoma, nitumie ujumbe unaoonekana kwenye hatua ya malipo.',
+    'Voucher package availability depends on the site. If you manage it, open *Packages* in the dashboard and check whether the package at that price is enabled. Then check that site’s guest portal on a phone. If it appears but payment fails, tell me the message shown at checkout.');
   if (topic === 'portal_packages') {
     const pencil = say('alama ya penseli', 'the pencil icon');
     const edit = system === 'lubfy' ? '*Adjust*' : system === 'wotefy' ? `${pencil} (*Edit package*)` : pencil;
