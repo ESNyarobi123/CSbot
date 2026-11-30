@@ -2,7 +2,7 @@ import { supportQuestion } from './customer-text.js';
 
 export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
@@ -11,7 +11,7 @@ const accessQr = /\b(?:login|log in|sign in|voucher|vocha|malipo|payment|kuingia
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
-  if (pending === 'sales_step') {
+  if (pending === 'sales_step' || pending === 'sales_checkout') {
     if (/\b(?:malipo (?:yanapita|yanafanya kazi|yanakamilika)|wateja (?:hawaji|hawaunganishi|hawafiki)|nimejaribu (?:kulipa )?imekubali|checkout works|payments? (?:go through|work|succeed)|(?:no one|customers don.t) (?:connect|join))\b/i.test(text)) return 'sales_demand';
     if (/\b(?:portal (?:inafunguka|inapakia|opens|loads)|vifurushi (?:vinaonekana|vipo)|wanaona vifurushi|(?:see|can see) (?:the )?packages?|packages? (?:appear|are visible))\b/i.test(text)) return 'sales_payment';
   }
@@ -41,7 +41,8 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion): Dashb
 export function pendingDashboardQuestion(topic: DashboardTopic): DashboardQuestion | undefined {
   if (topic === 'qr') return 'qr_purpose';
   if (topic === 'bandwidth') return 'usage_measure';
-  if (topic === 'site_sales' || topic === 'sales_payment') return 'sales_step';
+  if (topic === 'site_sales') return 'sales_step';
+  if (topic === 'sales_payment') return 'sales_checkout';
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say) {

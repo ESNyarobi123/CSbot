@@ -301,7 +301,7 @@ Use business_viability when the person is asking whether their proposed Wi-Fi or
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
-Use dashboard_help with dashboardTopic site_sales when people are not buying packages at an existing hotspot or the operator wants to know where sales are dropping. When answering a pending sales-step question, use sales_payment if the portal opens or packages are visible, or sales_demand if checkout works or nobody connects. A concrete portal or payment error is support.
+Use dashboard_help with dashboardTopic site_sales when people are not buying packages at an existing hotspot or the operator wants to know where sales are dropping. With memory.dashboardQuestion sales_step, use sales_payment when customers reach the portal, see packages or can select one. Selecting a package does not establish that payment works. With sales_checkout, use sales_demand only when the operator reports a completed purchase or says nobody connects. A concrete portal or payment error is support.
 Use site_selection if the newest message asks where to start selling Wi-Fi or describes candidate types of physical venues in a discussion about starting a Wi-Fi business. If they are asking what could earn or cover costs, use business_viability instead. A short answer about the kind of venue already chosen is part of any open survey.
 Use support when the customer says their system or device has a problem, even if the first report is vague. While supportStep is active, an observation or error message usually answers the pending support question. Clearly stated new sales questions and requests for a person can change the topic.
 Return the device identity as query only when the customer supplied it. For a reference to the remembered product, leave the query empty.
@@ -1086,7 +1086,7 @@ async function answer(
       memory.dashboardQuestion = pendingDashboardQuestion(topic);
       return { body: dashboardHelp(topic, system, say), memory: { ...memory, language } };
     }
-    if (memory.dashboardQuestion === 'sales_step' && supportQuestion(newest)) {
+    if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {
       memory.support ??= { system: systemFrom(newest) || memory.systemInUse || memory.system };
     }
     delete memory.dashboardQuestion;
@@ -1482,10 +1482,13 @@ async function answer(
     return identifiedDeviceReply({ model }, memory, say);
   }
   if (!onlyDetect && !photo && decision.intent === 'dashboard_help' && decision.dashboardTopic && !supportQuestion(newest) &&
-      (!['sales_payment', 'sales_demand'].includes(decision.dashboardTopic) || pendingDashboard === 'sales_step')) {
+      (!['sales_payment', 'sales_demand'].includes(decision.dashboardTopic) ||
+        pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout')) {
+    const topic = pendingDashboard === 'sales_step' && decision.dashboardTopic === 'sales_demand'
+      ? 'sales_payment' : decision.dashboardTopic;
     const system = systemFrom(newest) || memory.systemInUse || memory.system || '';
-    memory.dashboardQuestion = pendingDashboardQuestion(decision.dashboardTopic);
-    return result(dashboardHelp(decision.dashboardTopic, system, say));
+    memory.dashboardQuestion = pendingDashboardQuestion(topic);
+    return result(dashboardHelp(topic, system, say));
   }
   const selectingVenue = (decision.intent === 'site_selection' || (venueChoice.test(newest) && venueExamples.test(newest))) &&
     (memory.survey || wifiBusiness.test(newest) || history.some(line => line.direction === 'inbound' && wifiBusiness.test(line.body)));

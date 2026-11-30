@@ -186,18 +186,25 @@ test('an unseen wording for business reports keeps its semantic intent', async (
 
 test('an operator can describe the sales step in their own words', async (t) => {
   const { customerTurn } = await import('../dist/assistant.js');
+  let expectedQuestion = 'sales_step';
   t.mock.method(globalThis,'fetch',async (_url, options)=>{
     const payload = JSON.parse(options.body);
-    assert.equal(JSON.parse(payload.messages[1].content).memory.dashboardQuestion,'sales_step');
+    assert.equal(JSON.parse(payload.messages[1].content).memory.dashboardQuestion,expectedQuestion);
     return Response.json({choices:[{finish_reason:'stop',message:{
-      content:JSON.stringify({intent:'dashboard_help',dashboardTopic:'sales_payment',language:'en',query:''}),
+      content:JSON.stringify({intent:'dashboard_help',dashboardTopic:'sales_demand',language:'en',query:''}),
     }}]});
   });
   const turn = await customerTurn({query:async()=>({rows:[]})},
     {id:'playground',stage:'inquiry',memory:{language:'en',dashboardQuestion:'sales_step'}},
     'They get through to choosing their day pass',[]);
   assert.match(turn.body,/does payment complete or do they see an error/);
-  assert.equal(turn.memory.dashboardQuestion,'sales_step');
+  assert.equal(turn.memory.dashboardQuestion,'sales_checkout');
+  expectedQuestion = 'sales_checkout';
+  const completed = await customerTurn({query:async()=>({rows:[]})},
+    {id:'playground',stage:'inquiry',memory:turn.memory},
+    'I used my own phone and the full transaction was successful',[]);
+  assert.match(completed.body,/Compare connections with completed payments/);
+  assert.equal(completed.memory.dashboardQuestion,undefined);
 });
 
 test('a model supplied for personal-device help is read literally in text and photos', async (t) => {

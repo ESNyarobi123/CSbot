@@ -172,7 +172,7 @@ test('slow hotspot sales start with checkout and continue based on what the oper
   assert.equal(start.memory.dashboardQuestion,'sales_step');
   const portal = await say('Portal inafunguka na vifurushi vinaonekana',start.memory);
   assert.match(portal.body,/malipo yanakamilika/);
-  assert.equal(portal.memory.dashboardQuestion,'sales_step');
+  assert.equal(portal.memory.dashboardQuestion,'sales_checkout');
   const payment = await say('Malipo yanakwama',portal.memory);
   assert.match(payment.body,/Kwenye WoteFy.*ujumbe gani/);
   assert.equal(payment.memory.support.waitingFor,'check');
