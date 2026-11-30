@@ -14,7 +14,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
 import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
-import { learningExcerpt, learningSignal, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
+import { learningExcerpt, learningSignal, referencedSuggestion, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
@@ -1108,6 +1108,15 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const feedbackLines = newest.split('\n').filter(line => line.trim());
+    const latestFeedback = feedbackLines.pop();
+    const suggestion = latestFeedback && referencedSuggestion(latestFeedback, [
+      ...history.filter(line => line.direction === 'inbound'), ...feedbackLines.map(body => ({ body })),
+    ]);
+    if (!photo && suggestion && !supportQuestion(newest) && !quotationWords.test(newest)) return { body: say(
+      'Pendekezo hilo limewekwa kwenye foleni ya ukaguzi wa timu. Asante kwa kueleza jinsi litakavyowasaidia.',
+      'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
+    memory: { ...memory, language } };
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
     const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';

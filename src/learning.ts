@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { compose, type ComposeInput } from './brain.js';
 import { row } from './db.js';
-import { systemFrom } from './customer-text.js';
+import { smallTalkOnly, systemFrom } from './customer-text.js';
 import type { Conversation } from './store.js';
 
 const volatile = /\b(?:bei|gharama|how much|price|cost|stock|ipo|available|availability|invoice|ankara|proforma|malipo|payment|paid|kulipa|kulipia|punguzo|discount|sale|order|oda|plan|package|kifurushi|subscription|subscription fee|warranty|dhamana|tzs|tsh|usd)\b/i;
@@ -48,6 +48,20 @@ export function learningSignal(text: string): 'correction' | 'suggestion' | unde
   if (proposed && capability && change) return 'suggestion';
 }
 
+function requestsIdeaReview(text: string) {
+  return /\b(?:wazo|pendekezo|idea|suggestion|feature request)\b/i.test(text) &&
+    /\b(?:m\w{0,5}fanyie kazi|lifanyiwe kazi|fikisha|peleka|waambie|wasilisha|pass|forward|share|submit|look into|work on|consider)\b/i.test(text);
+}
+
+export function referencedSuggestion<T extends { body: string }>(text: string, earlier: readonly T[]) {
+  if (!requestsIdeaReview(text)) return;
+  for (let index = earlier.length - 1; index >= 0; index--) {
+    const message = earlier[index];
+    if (learningSignal(message.body) === 'suggestion') return message;
+    if (!smallTalkOnly(message.body) && !requestsIdeaReview(message.body)) return;
+  }
+}
+
 export function learningExcerpt(text: string) {
   return text
     .replace(/(?:https?:\/\/|www\.)\S+/gi, '[link]')
@@ -70,10 +84,16 @@ export async function queueKnowledgeReview(client: PoolClient, conversation: Con
 }
 
 export async function queueTurnFeedback(client: PoolClient, conversation: Conversation,
-  messages: { id: string; body: string; kind: string }[]) {
+  messages: { id: string; body: string; kind: string }[], earlier: readonly { id: string; body: string }[] = []) {
+  const prior = [...earlier];
   for (const message of messages) {
     if (message.kind !== 'text' && message.kind !== 'audio') continue;
     const kind = learningSignal(message.body);
     if (kind) await queueKnowledgeReview(client, conversation, message.id, kind, message.body);
+    else {
+      const suggestion = referencedSuggestion(message.body, prior);
+      if (suggestion) await queueKnowledgeReview(client, conversation, suggestion.id, 'suggestion', suggestion.body);
+    }
+    prior.push(message);
   }
 }

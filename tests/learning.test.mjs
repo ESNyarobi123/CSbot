@@ -70,6 +70,28 @@ test('a bundled chat stores each piece of feedback against its own message and s
   ]);
 });
 
+test('a request to follow up on a feature idea keeps the original suggestion and skips unrelated threads', async () => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const idea = { id:'41',body:'Angeweza kupata sms ya kumjulisha kuna huduma ingekuwa nzuri sana kupata watu wengi zaidi' };
+  const followUp = { id:'43',kind:'text',body:'Basi niwaombe mulifanyie kazi hilo wazo litatusaidia sanaaa' };
+  const conversation = {id:'playground',stage:'inquiry',memory:{dashboardQuestion:'site_discovery'}};
+  const writes=[];
+  const client={query:async(_sql, values)=>{writes.push(values);}};
+  await queueTurnFeedback(client,conversation,[followUp],[idea]);
+  assert.equal(writes[0][1],idea.id);
+  assert.equal(writes[0][2],'suggestion');
+  assert.equal(writes[0][4],idea.body);
+  const reply = await customerTurn(client,conversation,followUp.body,[{direction:'inbound',body:idea.body}]);
+  assert.match(reply.body,/foleni ya ukaguzi wa timu/);
+  assert.equal(reply.memory.dashboardQuestion,'site_discovery');
+  await queueTurnFeedback(client,conversation,[followUp],[idea,{id:'42',body:'Bei ya router ni ngapi?'}]);
+  assert.equal(writes.length,1);
+  const english = await customerTurn(client,{...conversation,memory:{language:'en'}},'Please forward that idea to your team',[
+    {direction:'inbound',body:'Feature request: add a way to show nearby Wi-Fi'},
+  ]);
+  assert.match(english.body,/team’s review queue/);
+});
+
 test('semantic answers handle unseen wording and unrelated topics using the supplied evidence', async (t) => {
   const { customerTurn } = await import('../dist/assistant.js');
   const wifi = { id: 'wifi-billing-overview', system: 'general', title: 'Biashara ya Wi-Fi',

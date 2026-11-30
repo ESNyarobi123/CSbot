@@ -198,7 +198,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         } else voiceUnread = true;
       }
       const spoken = pending.some(message => !pendingVoice(message.body) && message.kind === 'audio');
-      const history = (await client.query<{ direction: 'inbound' | 'outbound'; body: string }>(`SELECT direction,body
+      const history = (await client.query<{ id: string; direction: 'inbound' | 'outbound'; body: string }>(`SELECT id,direction,body
         FROM messages WHERE conversation_id=$1 AND processing='done'
         AND occurred_at <= $2 ORDER BY occurred_at DESC,id DESC LIMIT 16`,
       [conversationId, new Date(Math.max(...pending.map(message => message.occurred_at.getTime())))])).rows
@@ -244,7 +244,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       const canReply = awaitingAgent || (mode === 'bot' && pending.some(message => message.auto_reply));
-      if (!resume) await queueTurnFeedback(client, conversation, pending);
+      if (!resume) await queueTurnFeedback(client, conversation, pending, history.filter(line => line.direction === 'inbound'));
       if (canReply && mode === 'bot' && pending.every(message => message.kind === 'text' && acknowledgesCatalogWait(message.body)) &&
         await row(client, `UPDATE commercial_retries SET last_inbound_id=$2
           WHERE conversation_id=$1 RETURNING conversation_id`, [conversationId, ids[ids.length - 1]])) {
