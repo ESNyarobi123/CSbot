@@ -2101,9 +2101,12 @@ async function answer(
         memory.supportUpdate?.status !== 'resolved'
       ? { system: memory.lastSupport.system, email: memory.lastSupport.email } : undefined);
     const explicitSystem = systemFrom(newest);
-    const intakeState: NonNullable<Conversation['memory']['support']> = explicitSystem && carried?.system && explicitSystem !== carried.system
+    let intakeState: NonNullable<Conversation['memory']['support']> = explicitSystem && carried?.system && explicitSystem !== carried.system
       ? { problem: carried.problem, waitingFor: carried.waitingFor === 'system' ? 'system' as const : undefined }
       : { ...carried, system: carried?.system ?? memory.systemInUse };
+    if (symptomOf(newest) === 'access_payment' && symptomOf(intakeState.problem ?? '') !== 'access_payment') {
+      intakeState = { system: intakeState.system, email: intakeState.email };
+    }
     const sameCheck = intakeState.waitingFor === 'check' &&
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system) &&
       (!symptomOf(newest) || symptomOf(newest) === symptomOf(intakeState.problem ?? ''));

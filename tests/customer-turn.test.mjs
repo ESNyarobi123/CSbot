@@ -12,6 +12,23 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('paid but still disconnected starts a transaction check, even during an earlier portal case', async () => {
+  const problem = 'Mteja kalipia lakini hajaunganishwa';
+  const first = await say(problem);
+  assert.match(first.body, /intaneti.*muamala.*kabla ya kulipa tena.*yanasubiri au yamekamilika/);
+  assert.equal(first.memory.support.problem, problem);
+  assert.equal(first.memory.support.waitingFor, 'check');
+  const earlier = await say(problem, { support: { problem: 'Portal haifunguki', system: 'wotefy', waitingFor: 'check' } });
+  assert.equal(earlier.memory.support.problem, problem);
+  assert.equal(earlier.memory.support.system, 'wotefy');
+  const status = await say('Yamekamilika', earlier.memory);
+  assert.equal(status.handoff, true);
+  assert.equal(status.memory.lastSupport.checkResult, 'Yamekamilika');
+  const english = await say('My guest paid but could not get online', { language: 'en' });
+  assert.match(english.body, /payment status.*pending payment or a completed one/);
+  assert.equal(english.memory.support.waitingFor, 'check');
+});
+
 test('an unreadable provider template cannot trigger a previously open support case', async () => {
   const memory = { support: { problem:'Portal haifunguki', waitingFor:'system' } };
   const reply = await say('[WhatsApp template]', memory);

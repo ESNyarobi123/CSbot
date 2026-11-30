@@ -291,6 +291,9 @@ export function firstSupportStep(
   if (symptom === 'power') return say(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
+  if (symptom === 'access_payment') return say(
+    'Kwa kuwa intaneti bado haipatikani baada ya malipo, angalia status ya muamala kwenye portal au dashboard. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Malipo yanaonyesha yanasubiri au yamekamilika?',
+    'Since internet access is still unavailable after paying, check the payment status in the portal or dashboard. If you were charged, wait for the transaction to be checked before paying again. Does it show a pending payment or a completed one?');
   if (!support.system) return;
   if (symptom === 'checkout_failure') return say(
     `Kwenye ${systemLabel(support.system)}, angalia ujumbe unaotokea baada ya kuchagua kifurushi na kujaribu kulipa. Kama pesa imekatwa, subiri uthibitisho kabla ya kulipa tena. Ni ujumbe gani unaoonekana?`,
@@ -304,9 +307,6 @@ export function firstSupportStep(
   if (symptom === 'voucher_session') return say(
     `Kwa ${systemLabel(support.system)}, angalia muda uliowekwa kwenye kifurushi cha vocha, kisha linganisha na muda ambao mteja aliendelea kutumia Wi-Fi. Tatizo linatokea kwa vocha moja au kwa vocha nyingine za kifurushi hicho pia?`,
     `On ${systemLabel(support.system)}, compare the voucher package duration with how long the customer stayed connected. Does it happen with one voucher or also with others from that package?`);
-  if (symptom === 'access_payment') return say(
-    `Kwa ${systemLabel(support.system)}, angalia status inayoonekana kwenye portal au dashboard baada ya malipo. Kama pesa tayari imekatwa, subiri timu ihakiki muamala kabla ya kujaribu kulipa tena. Inaonyesha malipo yanasubiri, au yamekamilika huku intaneti bado haifunguki?`,
-    `On ${systemLabel(support.system)}, check the payment status in the portal or dashboard. If you were charged already, wait for us to check before trying to pay again. Does it show a pending payment, or a completed payment with no internet access?`);
   if (symptom === 'redirect') return say(
     `Kwa ${systemLabel(support.system)}, tuangalie kama shida ni portal yenyewe au simu kutofungua portal kiotomatiki. Unganisha simu moja kwenye Wi-Fi husika, kisha jaribu kufungua portal kwenye browser. Je, portal inafunguka kwa mkono?`,
     `On ${systemLabel(support.system)}, let’s check whether the portal works and the phone is failing to open it automatically. Connect one phone to the affected Wi-Fi and try opening the portal in a browser. Does it open manually?`);
