@@ -1411,12 +1411,14 @@ async function answer(
     }
     if (photo && (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) && supportPhotoInquiry(newest, memory)) {
       const images = 'count' in photo ? photo.images ?? [] : [photo];
-      const screens = await Promise.all(images.map(async image => ({
-        read: supportScreenFromText(await readPhotoText(image.base64)), mediaId: image.mediaId,
-      })));
-      const identified = screens.find(screen => screen.read?.kind === 'error') ?? screens.find(screen => screen.read);
-      const read = identified?.read ?? ('count' in photo ? undefined : await understandImage(photo, language));
-      const mediaId = identified?.mediaId ?? ('count' in photo ? undefined : photo.mediaId);
+      // OCR processes compete for CPU under the worker's container limit.
+      // Stop when we can read a screen, starting with the newest attachment.
+      for (const image of images) {
+        const screen = supportScreenFromText(await readPhotoText(image.base64));
+        if (screen) return understoodReply(screen, { ...memory, language }, say, newest, image.mediaId);
+      }
+      const read = 'count' in photo ? undefined : await understandImage(photo, language);
+      const mediaId = 'count' in photo ? images[0]?.mediaId : photo.mediaId;
       if (read?.kind === 'error' && read.confidence >= 0.75)
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       if (read && read.confidence >= 0.75 && isPaymentSettingsImage(read))
