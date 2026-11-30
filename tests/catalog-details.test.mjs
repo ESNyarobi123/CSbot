@@ -173,7 +173,7 @@ test('an already quoted EAP 650 is excluded throughout the WhatsApp alternative-
   assert.equal(quoted.memory.product.id, 'ap6');
   const shown = new Set(['ap6']);
   let memory = quoted.memory;
-  for (const text of ['Hanna device nyingine?', 'Hamna device nyingine?', 'Model nyingine?']) {
+  for (const text of ['Na aina nyingine je', 'Hanna device nyingine?', 'Hamna device nyingine?', 'Model nyingine?']) {
     const next = await respond(client, conversation(memory), text, []);
     assert.doesNotMatch(next.body, /EAP 650|AP INSTALLATION|CAT 6/);
     for (const id of next.memory.lastOptionIds ?? []) {

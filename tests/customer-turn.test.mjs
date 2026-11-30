@@ -127,6 +127,42 @@ test('a short English platform introduction carries its language into troublesho
   assert.match(report.body, /On LubFy.*voucher package duration/);
 });
 
+test('operator requests for analytics bypass an old support intake and clarify bandwidth units', async () => {
+  const memory = { systemInUse: 'wotefy', support: { waitingFor: 'system', problem: 'Portal haifunguki' } };
+  const results = await say('Can you analyse and temm me which of my sites are doing well', memory);
+  assert.match(results.body, /Analytics in WoteFy.*same date range.*revenue/);
+  assert.deepEqual(results.memory.support, memory.support);
+  const usage = await say('tell me how much bandwidth is beeing used on my site 1', results.memory);
+  assert.match(usage.body, /current rate or the total MB\/GB/);
+  const volume = await say('GB', usage.memory);
+  assert.match(volume.body, /Peak hours.*Data used/);
+  assert.equal(volume.memory.dashboardQuestion, undefined);
+  const live = await say('How much bandwidth is my site using right now?', usage.memory);
+  assert.match(live.body, /download and upload rates in Mbps/);
+  assert.doesNotMatch(live.body, /Which system|frustrating|are you after/i);
+  const fault = await say('My WoteFy dashboard is not working');
+  assert.equal(fault.memory.support?.system ?? fault.memory.lastSupport?.system, 'wotefy');
+});
+
+test('FAQ and QR instructions address the customer’s task without opening a support case', async () => {
+  const faq = await say('whats does your FAQ cover?', { language: 'en', support: { waitingFor: 'system' } });
+  assert.match(faq.body, /setup and troubleshooting/);
+  const question = await say("Can you share a guide on how to get users' QR code", faq.memory);
+  assert.match(question.body, /QR code that opens the Wi-Fi portal.*sign-in, payment or a voucher/);
+  assert.equal(question.memory.dashboardQuestion, 'qr_purpose');
+  const next = await say('Portal', question.memory);
+  assert.match(next.body, /public Wi-Fi portal URL.*test it on another phone/);
+  assert.equal(next.memory.dashboardQuestion, undefined);
+  assert.deepEqual(next.memory.support, faq.memory.support);
+});
+
+test('a venue comparison extends a Wi-Fi business discussion without repeating startup advice', async () => {
+  const history = [{ direction: 'inbound', body: 'Nataka kuanza biashara ya Wi-Fi' }];
+  const response = await say('Nataka kutafuta kijiwe kizuri cha boda au cha kahawa', {}, history);
+  assert.match(response.body, /boda.*husubiri.*kahawa.*ameridhia/);
+  assert.doesNotMatch(response.body, /mapato na gharama|Unalenga mtaa gani/);
+});
+
 test('a safe WhatsApp name or handle gives a personal greeting once in a day', async () => {
   const named = { ...chat(), customer_name: 'Asha Juma 🌿' };
   const first = await customerTurn(client, named, 'Habari', []);

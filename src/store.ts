@@ -32,6 +32,7 @@ export interface Conversation {
     profile?: import('./customer-text.js').CustomerProfile;
     system?: 'wotefy' | 'lubfy';
     systemInUse?: 'wotefy' | 'lubfy';
+    dashboardQuestion?: 'qr_purpose' | 'usage_measure';
     product?: { id: string; name: string };
     lastQuote?: string;
     installationQuote?: import('./installation-quote.js').InstallationQuoteContext;

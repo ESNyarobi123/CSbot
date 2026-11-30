@@ -5,6 +5,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
+import { dashboardHelp, dashboardTopic, dashboardTopics } from './dashboard-help.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { errorFromScreenText, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply } from './product-photo.js';
@@ -35,7 +36,7 @@ type IncomingPhoto = { base64: string; mimetype: string; mediaId?: string } | { 
 export type ChatLine = ReplyHistoryLine;
 
 const decisionSchema = z.object({
-  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity']),
+  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity', 'dashboard_help', 'site_selection']),
   language: z.enum(['sw', 'en']),
   query: z.string().max(100),
   system: z.enum([...systemName.options, '']).default(''),
@@ -44,6 +45,7 @@ const decisionSchema = z.object({
   reply: z.string().max(900).default(''),
   statedLocation: z.string().trim().max(80).optional(),
   hardwarePriceOnly: z.boolean().optional(),
+  dashboardTopic: z.enum(dashboardTopics).optional(),
   evidence: z.array(z.object({ id: z.string().max(100), quote: z.string().min(10).max(400) })).max(3).optional(),
   sendImage: z.boolean().default(false),
 });
@@ -261,6 +263,7 @@ async function decide(text: string, memory: Conversation['memory'], history: Cha
     plan: memory.plan, planning: memory.planning, lastQuote: memory.lastQuote,
     options: memory.productOptions?.slice(-12).map(item => item.name), awaitingService: memory.awaitingService,
     supportStep: memory.support?.waitingFor, siteFacts: memory.facts, requirements: memory.requirements, survey: memory.survey,
+    dashboardQuestion: memory.dashboardQuestion,
     hasCompleteOrder: Boolean(memory.installationQuote?.order), proformaNumber: memory.issuedProforma?.number },
     history, approvedKnowledge: knowledge.map(entry => ({ ...entry, content: entry.content.slice(0, 3000) })) });
   const value = await deepseekJson({
@@ -281,6 +284,8 @@ Classify based on the newest customer messages. product covers purchase, price, 
 Use business_viability when the person is asking whether their proposed Wi-Fi or voucher business could earn money or cover its running costs. A question about paying their bill, buying a plan, or requesting a price is another intent. For business_viability, copy the location literally into statedLocation if they named one in the newest message. Leave it empty otherwise.
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
+Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
+Use site_selection if the newest message asks where to start selling Wi-Fi or describes candidate types of physical venues in a discussion about starting a Wi-Fi business. If they are asking what could earn or cover costs, use business_viability instead. A short answer about the kind of venue already chosen is part of any open survey.
 Use support when the customer says their system or device has a problem, even if the first report is vague. While supportStep is active, an observation or error message usually answers the pending support question. Clearly stated new sales questions and requests for a person can change the topic.
 Return the device identity as query only when the customer supplied it. For a reference to the remembered product, leave the query empty.
 plan requires the customer to specify the kind: subscription for operator software, wifi for end-user internet, bundle for equipment + services.
@@ -293,7 +298,7 @@ Only write reply for general intent. A question about a concept, its purpose, ho
 When approvedKnowledge supports an answer, reply directly in two to four short sentences. Include evidence as a list of {id, quote} pairs, with each id from approvedKnowledge and each quote copied verbatim from that entry. The excerpts must support all factual claims. Use conversation history to resolve meaning, never as a replacement for evidence. Do not quote the passages mechanically to the customer. If key details are missing, leave evidence empty and ask a single specific question that would resolve the ambiguity. No generic opening menu.
 Never give prices, stock levels, payment details, links absent from approved knowledge, or confirmation of payment. Only claim compatibility where approved knowledge explicitly confirms the exact model.`,
   });
-  if (explanation) return value?.intent === 'general' || value?.intent === 'assistant_identity' ? value
+  if (explanation) return value && ['general', 'assistant_identity', 'dashboard_help', 'site_selection'].includes(value.intent) ? value
     : { ...fallback(text, memory), intent: 'general' as const };
   if (value && !priceWords.test(text) && !purchaseWords.test(text) && !quotationWords.test(text) &&
     !supportQuestion(text) && approvedGeneralReply(value, knowledge)) return value;
@@ -988,6 +993,23 @@ function confirmedSystem(text: string, history: ChatLine[]) {
   return (topic && systemFrom(topic.body)) || undefined;
 }
 
+const wifiBusiness = /\b(?:biashara ya (?:wi-?fi|vocha|hotspot)|(?:kuuza|sell(?:ing)?) (?:wi-?fi|intaneti|internet|vocha|passes)|kuwa wakala|hotspot business|wi-?fi business)\b/i;
+const venueChoice = /\b(?:kutafuta|kuchagua|kijiwe|eneo gani|where|choose|find a(?: good)?|best place|which (?:place|location))\b/i;
+const venueExamples = /\b(?:kijiwe|boda|kahawa|hostel|hosteli|soko|stendi|cafe|market|bus station|busy spot)\b/i;
+
+function venueAdvice(text: string, say: (sw: string, en: string) => string) {
+  const stand = /\b(?:boda|motorcycle taxi)\b/i.test(text) ? say(
+    'Kwenye kijiwe cha boda, angalia kama watu husubiri hapo au hupita tu.',
+    'At a motorcycle taxi stand, check whether people wait there or pass through.') : '';
+  const cafe = /\b(?:kahawa|caf[eé])\b/i.test(text) ? say(
+    'Kwenye sehemu ya kahawa, angalia watu wangapi hukaa na kama mwenye eneo ameridhia.',
+    'At a café, check how many people stay and whether you have the owner’s permission.') : '';
+  return [say('Anza na eneo ambalo watu hukaa kwa muda na wana uhitaji wa Wi-Fi.', 'Start where people stay long enough to use Wi-Fi.'),
+    stand, cafe, say(
+      'Hakikisha intaneti na umeme vinapatikana, kisha jaribu kuuza vocha eneo moja kabla ya kuongeza vifaa. Una maeneo gani mawili unayofikiria?',
+      'Check internet and power, then pilot voucher sales at one location before adding equipment. Which two locations are you considering?')].filter(Boolean).join(' ');
+}
+
 export function retryCommercialTurn(client: PoolClient, conversation: Conversation, text: string, history: ChatLine[]) {
   return answer(client, conversation, text, history);
 }
@@ -1018,12 +1040,20 @@ async function answer(
     delete memory.planning;
     delete memory.system;
     delete memory.systemInUse;
+    delete memory.dashboardQuestion;
     delete memory.optionPhotosRequested;
     history = [];
   }
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const topic = !photo ? dashboardTopic(newest, memory.dashboardQuestion) : undefined;
+    if (topic) {
+      const system = systemFrom(newest) || memory.systemInUse || memory.system || '';
+      memory.dashboardQuestion = topic === 'qr' ? 'qr_purpose' : topic === 'bandwidth' ? 'usage_measure' : undefined;
+      return { body: dashboardHelp(topic, system, say), memory: { ...memory, language } };
+    }
+    delete memory.dashboardQuestion;
     const inUse = !photo ? confirmedSystem(newest, history) : undefined;
     if (inUse) {
       memory.systemInUse = inUse;
@@ -1245,7 +1275,7 @@ async function answer(
     newest.trim().replace(/[.!?]+$/, '').trim().toLowerCase() === brandName.toLowerCase() ? brandName : undefined;
   const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
   const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
-    (namesEquipment || /^(?:nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
+    (namesEquipment || /^(?:(?:na )?aina (?:nyingine|zingine)(?: je)?|nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
   const browsingAlternatives = !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
     !serviceQuestion(newest) && !modelQuery(newest) &&
     (otherDevices || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
@@ -1318,6 +1348,7 @@ async function answer(
   const decision = selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
     : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
     : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
+    : browsingAlternatives ? { ...detected, intent: 'product' as const, query: '' }
     : knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
     ? detected : await decide(newest, memory, history, knowledge);
   if (decision.intent === 'document_preview') {
@@ -1355,6 +1386,16 @@ async function answer(
   if (!onlyDetect && !photo && decision.intent === 'assistant_identity') {
     return result(say('Mimi ni CSbot, msaidizi wa kidijitali wa Connect Solution. Ukihitaji msaada wa mhudumu, naweza kukuunganisha na timu yetu.',
       'I’m CSbot, Connect Solution’s digital assistant. I can connect you to our team when you need a person.'));
+  }
+  if (!onlyDetect && !photo && decision.intent === 'dashboard_help' && decision.dashboardTopic && !supportQuestion(newest)) {
+    const system = systemFrom(newest) || memory.systemInUse || memory.system || '';
+    memory.dashboardQuestion = decision.dashboardTopic === 'qr' ? 'qr_purpose' : decision.dashboardTopic === 'bandwidth' ? 'usage_measure' : undefined;
+    return result(dashboardHelp(decision.dashboardTopic, system, say));
+  }
+  const selectingVenue = (decision.intent === 'site_selection' || (venueChoice.test(newest) && venueExamples.test(newest))) &&
+    (memory.survey || wifiBusiness.test(newest) || history.some(line => line.direction === 'inbound' && wifiBusiness.test(line.body)));
+  if (!onlyDetect && !photo && selectingVenue && !supportQuestion(newest) && !priceWords.test(newest) && !profitQuestion(newest)) {
+    return result(venueAdvice(newest, say));
   }
   const draftReply = !priceWords.test(newest) && !purchaseWords.test(newest) && !quotationWords.test(newest) &&
     approvedGeneralReply(decision, knowledge);

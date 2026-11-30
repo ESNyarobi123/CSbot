@@ -1,0 +1,74 @@
+import { supportQuestion } from './customer-text.js';
+
+export const dashboardTopics = ['site_performance', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
+type DashboardTopic = typeof dashboardTopics[number];
+type System = 'wotefy' | 'lubfy' | '';
+type Say = (sw: string, en: string) => string;
+
+const portalQr = /\b(?:portal|ssid|jiunga|connect to|join|hotspot)\b/i;
+const accessQr = /\b(?:login|log in|sign in|voucher|vocha|malipo|payment|kuingia|kulipa|kuponi)\b/i;
+
+export function dashboardTopic(text: string, pending?: 'qr_purpose' | 'usage_measure'): DashboardTopic | undefined {
+  if (supportQuestion(text)) return;
+  if (pending === 'usage_measure') {
+    if (/^(?:jumla(?: ya data)?|matumizi ya data|total(?: data)?|mb|gb|data used)[.!? ]*$/i.test(text.trim())) return 'data_usage';
+    if (/^(?:sasa(?: hivi)?|kasi(?: ya sasa)?|mbps|live(?: speed)?|(?:right )?now|current (?:rate|speed))[.!? ]*$/i.test(text.trim())) return 'live_rate';
+  }
+  if (/\bqr(?:\s*code)?\b/i.test(text) || (pending === 'qr_purpose' &&
+      /^(?:(?:ya|for|the)\s+)?(?:portal|hotspot|ssid|login|voucher|vocha|malipo|payment|kuingia|kulipa)[.!? ]*$/i.test(text.trim()))) {
+    if (portalQr.test(text) && !accessQr.test(text)) return 'portal_qr';
+    if (accessQr.test(text) && !portalQr.test(text)) return 'access_qr';
+    return 'qr';
+  }
+  if (/\b(?:faq|maswali yanayoulizwa mara kwa mara)\b/i.test(text) ||
+      /^(?:(?:so|and|sasa)\s+)?(?:what (?:exactly )?can you (?:do|help(?: (?:me )?with)?)|unaweza (?:kufanya nini|kunisaidia nini)|unasaidia nini)[.!? ]*$/i.test(text.trim())) return 'capabilities';
+  const site = /\b(?:sites?|hotspots?|maeneo|eneo|dashboard|akaunti|account|site zangu)\b/i.test(text);
+  if (!site) return;
+  if (/\b(?:data usage|mb zilizotumika|gb zilizotumika|matumizi ya data|how much data|downloaded|uploaded|jumla ya data)\b/i.test(text)) return 'data_usage';
+  if (/\b(?:bandwidth|throughput|mbps|kasi (?:ya|inayotumika))\b/i.test(text) &&
+      /\b(?:used|usage|using|utilization|currently|live|current|right now|matumizi|natumi\w*|inatum\w*|zinatum\w*|sasa)\b/i.test(text)) {
+    return /\b(?:mbps|current(?:ly)?|live|right now|sasa)\b/i.test(text) ? 'live_rate' : 'bandwidth';
+  }
+  if (/\b(?:doing well|performing|performance|best performing|compare|rank|top sites|which of my sites|utendaji|inayoongoza|zinaongoza|linaloongoza|linganisha)\b/i.test(text)) return 'site_performance';
+}
+
+export function dashboardHelp(topic: DashboardTopic, system: System, say: Say) {
+  if (topic === 'capabilities') return say(
+    'Naweza kueleza jinsi WoteFy na LubFy zinavyofanya kazi, kukuongoza kwenye usanidi na utatuzi wa matatizo, na kuangalia bei na stock ya vifaa. Naweza pia kukuonyesha sehemu ya kuangalia ripoti kwenye dashboard yako. Takwimu za akaunti yako unaangalia baada ya kuingia kwenye mfumo.',
+    'I can explain WoteFy and LubFy, guide you through setup and troubleshooting, and check equipment prices and availability. I can also show you where to find reports after you sign into your dashboard.');
+  if (topic === 'qr') return say(
+    'Unamaanisha QR ya kufungua portal ya Wi-Fi kwa wateja, au QR ya kuingia, kulipa au kutumia vocha? Hatua zinategemea QR unayohitaji.',
+    'Do you mean a QR code that opens the Wi-Fi portal for customers, or one for sign-in, payment or a voucher? The steps depend on what you need it for.');
+  if (topic === 'portal_qr') return say(
+    'Nakili kiungo cha umma cha portal ya Wi-Fi ya site husika. Tumia kiungo hicho kutengeneza QR ya URL, kisha ijaribu kwa simu nyingine ukiwa umeunganishwa kwenye Wi-Fi ya eneo hilo. QR itafungua portal ambapo mteja anaweza kutumia vocha au kulipia.',
+    'Copy the public Wi-Fi portal URL for the correct site. Make a URL QR code from that link, then test it on another phone connected to that site’s Wi-Fi. The code opens the portal where customers can enter a voucher or pay.');
+  if (topic === 'access_qr') return say(
+    'Kwa matumizi ya vocha, mteja anaweza kuingiza code yake kwenye portal ya Wi-Fi. QR inayofungua portal inaweza kubandikwa eneo la huduma. Kwa kuingia au malipo, tumia QR pale tu hatua husika kwenye mfumo inapotoa chaguo hilo.',
+    'Customers can enter a voucher code in the Wi-Fi portal. You can display a QR code that opens the portal at the site. For sign-in or payment, use a QR code only if the platform offers it at that step.');
+  const unavailable = say('Sina ufikiaji wa moja kwa moja wa takwimu za akaunti yako kupitia WhatsApp.',
+    'I don’t have direct access to your account metrics through WhatsApp.');
+  if (topic === 'live_rate') return unavailable + ' ' + say(
+    'Fungua ufuatiliaji wa traffic kwenye router au controller ya site husika. Angalia kiwango cha download na upload kinachoonyeshwa kwa Mbps.',
+    'Open traffic monitoring on the router or controller for that site and check the download and upload rates in Mbps.');
+  if (topic === 'bandwidth') return unavailable + ' ' + say(
+    'Kwa kasi inayotumika sasa hivi (Mbps), fungua ufuatiliaji wa traffic kwenye router au controller inayohudumia site hiyo. Ukiangalia kiasi cha data kwa muda, tumia ripoti ya data ya kipindi unachotaka. Unahitaji kasi ya sasa au jumla ya MB/GB?',
+    'For current throughput in Mbps, look at traffic monitoring on the router or controller serving that site. For the amount transferred over time, use the data usage report for the relevant period. Are you after the current rate or the total MB/GB?');
+  if (topic === 'data_usage') {
+    const where = system === 'wotefy' ? say('Kwenye Analytics ya WoteFy, fungua Peak hours na angalia Data used kwa kipindi ulichochagua.',
+      'In WoteFy Analytics, open Peak hours and check Data used for the selected period.')
+      : system === 'lubfy' ? say('Kwenye Overview ya reseller ya LubFy, angalia matumizi ya kipindi ulichochagua, pamoja na download na upload.',
+        'In LubFy’s reseller Overview, check the usage card for the selected period, including download and upload.')
+      : say('Kwenye dashboard angalia ripoti ya matumizi ya data, chagua kipindi na site au kifaa inapowezekana, kisha angalia download na upload.',
+        'In your dashboard, look for the data usage report, select the period and site or device if available, then check download and upload.');
+    return unavailable + ' ' + where;
+  }
+  const where = system === 'wotefy' ? say(
+    'Fungua Analytics ya WoteFy na chagua access point inayohudumia kila eneo.',
+    'Open Analytics in WoteFy and select the access point serving each location.')
+    : system === 'lubfy' ? say('Fungua Analytics ya LubFy na uchague kila site.',
+      'Open Analytics in LubFy and select each site.')
+    : say('Fungua Analytics kwenye dashboard yako.', 'Open Analytics in your dashboard.');
+  return unavailable + ' ' + say(
+    `${where} Tumia tarehe zilezile kwa kila site na linganisha mapato na idadi ya malipo. Ukiangalia faida, toa gharama za kila site kwa kipindi hicho.`,
+    `${where} Use the same date range for each site and compare revenue and completed transactions. To compare profit, subtract each site’s costs for that period.`);
+}

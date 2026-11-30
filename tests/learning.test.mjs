@@ -173,3 +173,13 @@ test('an informal question about who is responding gets a transparent answer', a
     'Mimi naongelea na mashine hapa au?', []);
   assert.match(reply.body, /^Mimi ni CSbot, msaidizi wa kidijitali wa Connect Solution/);
 });
+
+test('an unseen wording for business reports keeps its semantic intent', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ finish_reason:'stop',
+    message:{ content:JSON.stringify({intent:'dashboard_help', dashboardTopic:'site_performance', language:'en', query:''}) } }] }));
+  const reply = await customerTurn({ query:async()=>({ rows:[] }) }, {id:'playground',stage:'inquiry',
+    memory:{language:'en',systemInUse:'lubfy',support:{waitingFor:'system'}}}, 'Which of our locations are bringing in the most this month?', []);
+  assert.match(reply.body,/Analytics in LubFy.*revenue/);
+  assert.equal(reply.memory.support.waitingFor,'system');
+});
