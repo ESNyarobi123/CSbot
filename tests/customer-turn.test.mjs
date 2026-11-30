@@ -51,6 +51,26 @@ test('a photo follow-up explains payment gateways in context and lets a fresh re
   assert.equal(changed.memory.paymentSettingsPending,undefined);
 });
 
+test('a vague IP request clarifies which address and follows the platform answer', async () => {
+  const first = await say('habari naomba i.p inayutumikasasa');
+  assert.match(first.body,/IP ya router.*WAN.*Inform URL/);
+  assert.equal(first.memory.dashboardQuestion,'network_address');
+  const controller = await say('Ya controller',first.memory);
+  assert.match(controller.body,/Inform URL.*WoteFy au LubFy/);
+  assert.equal(controller.memory.dashboardQuestion,'controller_platform');
+  const lubfy = await say('LubFy mkuu',controller.memory);
+  assert.match(lubfy.body,/Routers.*Adopt on controller.*Inform host/);
+  assert.equal(lubfy.memory.dashboardQuestion,undefined);
+  const router = await say('ya router yangu',first.memory);
+  assert.match(router.body,/Gateway.*Router.*taarifa za mtandao/);
+  const wotefy = await say('Nipate wapi Inform URL ya WoteFy?');
+  assert.match(wotefy.body,/Devices.*Add device.*Inform URL/);
+  const wan = await say('Where can I check my public IP address?');
+  assert.match(wan.body,/WAN.*Internet Status/);
+  const newIssue = await say('Portal haifunguki',controller.memory);
+  assert.equal(newIssue.memory.support.waitingFor,'system');
+});
+
 test('router explanations, shared Wi-Fi names and portal bypass keep distinct intents', async () => {
   const router = await say('Kwan Kaz ya router n nn',{product:{id:'1',name:'EAP 650'}});
   assert.match(router.body,/Router inaunganisha.*access point/);

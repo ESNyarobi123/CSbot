@@ -309,6 +309,7 @@ Use billing_recommendation when the customer is choosing, comparing or asking fo
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
+Use dashboard_help with network_address for an unclear request for an IP or host address. Use controller_address for questions about which Omada address to enter during adoption, device_address for how to find the local IP of a router or AP, and wan_address for the address of the customer's WAN connection. Infer omitted details only from the current thread. Never invent a current IP.
 Use dashboard_help with dashboardTopic site_sales when people are not buying packages at an existing hotspot or the operator wants to know where sales are dropping. With memory.dashboardQuestion sales_step, use sales_payment when customers reach the portal, see packages or can select one. Selecting a package does not establish that payment works. With sales_checkout, use sales_demand only when the operator reports a completed purchase or says nobody connects. A concrete portal or payment error is support.
 Use dashboard_help with site_discovery when a hotspot operator asks how visitors can find out that Wi-Fi is available before joining it, and arrival_sms when they specifically ask whether nearby arrivals can get a text message or phone alert. With memory.dashboardQuestion site_discovery, read a stated site location or a reference to notifications as a follow-up unless the newest message changes the topic. Use join_wifi_qr for a QR code that joins a guest network before the visitor is connected, and portal_qr for a QR code pointing to the portal page.
 For questions about changing existing packages or plans, distinguish editing the Wi-Fi offers an operator sells (dashboard_help, portal_packages) from switching the operator's own platform subscription (dashboard_help, subscription_change). Use package_change when the operator has not said which they mean. If memory.dashboardQuestion is package_kind, read the newest message as an answer about the type unless it begins a new request. A request for instructions is dashboard_help. Use support if the customer reports that the change fails or a saved change is not taking effect. Use plan for asking which plans are offered or what they cost.
@@ -1194,7 +1195,7 @@ async function answer(
       const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousCustomerText ? systemFrom(previousCustomerText) : '';
       const system = systemFrom(newest) || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
         (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
-      memory.dashboardQuestion = pendingDashboardQuestion(topic);
+      memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
       if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
     }
@@ -1637,7 +1638,7 @@ async function answer(
       ? 'sales_payment' : decision.dashboardTopic;
     const system = systemFrom(newest) ||
       (['package_change', 'portal_packages', 'subscription_change'].includes(topic) && packageSystem) || memory.systemInUse || memory.system || '';
-    memory.dashboardQuestion = pendingDashboardQuestion(topic);
+    memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
     if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
     return result(dashboardHelp(topic, system, say, newest));
   }

@@ -1,8 +1,8 @@
-import { supportQuestion } from './customer-text.js';
+import { supportQuestion, systemFrom } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
@@ -42,6 +42,21 @@ function discoveryLocation(text: string) {
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
+  const ip = /\bi\.?p\.?(?:v[46])?\b|\binform (?:url|host)\b/i.test(text);
+  const asksAddress = /\b(?:naomba|nahitaji|nipe|gani|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
+    /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:address|ya (?:router|kifaa|controller|wan)))?[.!? ]*$/i.test(text);
+  const addressAnswer = pending === 'network_address' &&
+    /^(?:(?:ni|ya|kwa|the|my|my own)\s+)*(?:omada controller|controller|inform url|router(?: yangu)?|kifaa|ap|device|wan|public ip)[.! ]*$/i.test(text.trim());
+  if (pending === 'controller_platform' && systemFrom(text) &&
+      /^(?:(?:ni|kwa|kwenye|natumia|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+mkuu)?[.! ]*$/i.test(text.trim())) return 'controller_address';
+  if (((ip && asksAddress) || addressAnswer) &&
+      !/\b(?:bei|price|buy|nunua|invoice|proforma|kuunganisha|connect|configure|install)\b/i.test(text)) {
+    if (/\b(?:controller|inform (?:url|host))\b/i.test(text)) return 'controller_address';
+    if (/\b(?:wan|public|ya nje|ya intaneti|ya internet)\b/i.test(text)) return systemFrom(text) &&
+      !/\b(?:router|kifaa|device|my|yangu)\b/i.test(text) ? 'network_address' : 'wan_address';
+    if (/\b(?:router|kifaa|device|ap|access point|lan)\b/i.test(text)) return 'device_address';
+    return 'network_address';
+  }
   const isDiscovery = pending === 'site_discovery';
   const qrCode = /\bqr(?:\s*code)?\b/i.test(text);
   if (sms.test(text) && (arrivals.test(text) || beforeJoining.test(text) ||
@@ -99,16 +114,38 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   if (/\b(?:doing well|performing|performance|best performing|compare|rank|top sites|which of my sites|utendaji|inayoongoza|zinaongoza|linaloongoza|linganisha)\b/i.test(text)) return 'site_performance';
 }
 
-export function pendingDashboardQuestion(topic: DashboardTopic): DashboardQuestion | undefined {
+export function pendingDashboardQuestion(topic: DashboardTopic, system: System = ''): DashboardQuestion | undefined {
   if (topic === 'qr') return 'qr_purpose';
   if (topic === 'bandwidth') return 'usage_measure';
   if (topic === 'site_sales') return 'sales_step';
   if (topic === 'sales_payment') return 'sales_checkout';
   if (topic === 'package_change') return 'package_kind';
+  if (topic === 'network_address') return 'network_address';
+  if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'network_address') return say(
+    'Unahitaji anwani ipi? Ni IP ya router au AP kwenye mtandao wako, IP inayoonekana kwenye WAN, au *Inform URL* ya Omada Controller?',
+    'Which address do you need? The local IP of your router or AP, the WAN IP shown on your router, or the Omada Controller’s *Inform URL*?');
+  if (topic === 'controller_address') {
+    if (system === 'wotefy') return say(
+      'Kwenye WoteFy, fungua *Devices*, chagua *Add device*, kisha bonyeza alama ya kuuliza ili kuona mwongozo wa *Inform URL*. Tumia anwani iliyo kwenye mwongozo wa site yako.',
+      'In WoteFy, open *Devices*, choose *Add device*, then tap the question mark for the *Inform URL* guide. Use the address shown for your setup.');
+    if (system === 'lubfy') return say(
+      'Kwenye LubFy, fungua *Routers* na uchague kuongeza kifaa cha Omada. Kwenye hatua ya *Adopt on controller*, nakili thamani iliyoandikwa *Inform host*.',
+      'In LubFy, go to *Routers* and choose to add an Omada device. In the *Adopt on controller* step, copy the value shown under *Inform host*.');
+    return say(
+      'Kwa *Inform URL*, tumia anwani iliyotolewa kwenye mwongozo wa kuongeza kifaa kwenye dashboard yako. Unatumia WoteFy au LubFy?',
+      'For the *Inform URL*, use the address shown in your dashboard’s device setup guide. Are you using WoteFy or LubFy?');
+  }
+  if (topic === 'device_address') return say(
+    'Kwa IP ya router yako, unganisha simu kwenye Wi-Fi yake kisha angalia *Gateway* au *Router* kwenye taarifa za mtandao. Kwa AP, angalia orodha ya vifaa vilivyounganishwa kwenye router au ukurasa wa kifaa kwenye Controller.',
+    'For your router’s local IP, connect to its Wi-Fi and look for *Gateway* or *Router* in the network details. For an AP, check the router’s connected-device list or the device page in its controller.');
+  if (topic === 'wan_address') return say(
+    'Ingia kwenye router yako na uangalie *WAN* au *Internet Status*. Hapo utaona IP iliyopangiwa muunganisho wa intaneti. Kama mtoa huduma anatumia CGNAT, IP hiyo inaweza kutofautiana na public IP inayoonekana kwenye intaneti.',
+    'Sign into your router and check *WAN* or *Internet Status* for the IP assigned to its internet connection. If your provider uses CGNAT, that address can differ from the public IP seen on the internet.');
   if (topic === 'join_wifi_qr') return say(
     'Kwa bango la wageni, tumia QR ya kujiunga na mtandao wa wageni. Weka jina la Wi‑Fi pia ili mtu aweze kujiunga mwenyewe. Ijaribu kwa simu ambayo bado haijaunganishwa, kisha hakikisha portal inaonekana baada ya kujiunga.',
     'For the sign, use a QR code that joins the guest network. Include the Wi-Fi name for people who join manually. Test the QR on a phone that isn’t connected yet, then check whether the portal appears after joining.');
