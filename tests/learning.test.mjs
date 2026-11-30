@@ -159,6 +159,38 @@ test('an explanation question never opens the catalog just because the model cho
   assert.equal(result.stage,undefined);
 });
 
+test('verification resolves references from chat and can use a different approved article', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const portal = {id:'guest-portal',system:'general',title:'Guest portal',content:'Visitors see the guest portal after joining the Wi-Fi.'};
+  const vouchers = {id:'voucher-basics',system:'general',title:'Hotspot vouchers',content:'The voucher expires when its configured duration ends.'};
+  let quote = vouchers.content;
+  t.mock.method(globalThis,'fetch',async (_url, options)=>{
+    const {messages} = JSON.parse(options.body);
+    const prompt = JSON.parse(messages[1].content);
+    const verification = messages[0].content.startsWith('Check a draft answer');
+    if (verification) {
+      assert.match(prompt.context,/voucher/);
+      assert.ok(prompt.approvedKnowledge.some(entry=>entry.id===vouchers.id));
+      assert.equal(prompt.question,'When does that one stop working?');
+    }
+    const data = verification
+      ? {supported:false,revised:vouchers.content,evidence:[{id:vouchers.id,quote}]}
+      : {intent:'general',language:'en',query:'',reply:portal.content,evidence:[{id:portal.id,quote:portal.content}]};
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(data)}}]});
+  });
+  const say = () => customerTurn({query:async(_sql, values)=>{
+    assert.match(values[0],/voucher/);
+    return {rows:[portal,vouchers]};
+  }},
+    {id:'playground',stage:'inquiry',memory:{language:'en'}},'When does that one stop working?',
+    [{direction:'inbound',body:'I want to know what happens to a guest voucher.'}]);
+  const answer = await say();
+  assert.equal(answer.body,vouchers.content);
+  assert.deepEqual(answer.trace,['Answered using approved knowledge: voucher-basics']);
+  quote = 'A voucher is always valid for one week.';
+  assert.doesNotMatch((await say()).body,/configured duration/);
+});
+
 test('semantic routing distinguishes viability, unrelated requests and a pending location', async (t) => {
   const { customerTurn } = await import('../dist/assistant.js');
   const client = { query: async () => ({ rows: [] }) };
