@@ -220,6 +220,22 @@ test('brand and model replies after an existing-device question continue identif
   assert.equal(recovered.memory.deviceIdentification.purpose, 'catalog');
 });
 
+test('adding a device starts setup in the customer language, while a failed add stays in support', async () => {
+  const add = await say('Natak kuadd device', { language:'en', systemInUse:'wotefy' });
+  assert.match(add.body,/modeli kamili.*lebo/);
+  assert.equal(add.memory.language,'sw');
+  assert.equal(add.memory.setup.system,'wotefy');
+  const next = await say('Tp link omada', add.memory);
+  assert.match(next.body,/Omada Controller/);
+  assert.equal(next.memory.setup.family,'omada');
+  const failed = await say("I can't add a device on WoteFy", {});
+  assert.equal(failed.memory.support?.system ?? failed.memory.lastSupport?.system,'wotefy');
+  assert.equal(failed.memory.setup,undefined);
+  const thanks = await say('Ahsante sana', {language:'en',support:{waitingFor:'system'}});
+  assert.equal(thanks.body,'Karibu sana!');
+  assert.equal(thanks.memory.support.waitingFor,'system');
+});
+
 test('the Wi-Fi business messages from WhatsApp start a beginner consultation', async () => {
   const opening = await say('mimi nipo kigoma ila nipo kigoma mjini nawaza nianze biashara ya ya wifi billing system ila sijui nianzie wap sina vifaa ila sina elimu ya biashara hii unanishaulije');
   assert.match(opening.body, /Kigoma mjini.*eneo moja/);

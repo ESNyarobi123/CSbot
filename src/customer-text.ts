@@ -66,7 +66,8 @@ export function symptomOf(text: string) {
 }
 
 export function supportQuestion(text: string) {
-  return supportWords.test(text) || Boolean(symptomOf(text));
+  return supportWords.test(text) || Boolean(symptomOf(text)) ||
+    /\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:my\s+|a\s+)?(?:device|router|access point|AP|kifaa|vifaa)\b/i.test(text);
 }
 
 /**
@@ -163,12 +164,13 @@ export function latestConsent(messages: { body: string }[]) {
 // loses the friendly chats that later turn into customers.
 const smallTalkWords = new Set([
   'mambo', 'mamboo', 'mamboz', 'vipi', 'vpp', 'vip', 'niaje', 'sasa', 'habari', 'hujambo', 'sijambo',
-  'shikamoo', 'marahaba', 'salama', 'poa', 'safi', 'fresh', 'nzuri', 'sana', 'asante', 'shukran', 'uko', 'mko',
+  'shikamoo', 'marahaba', 'salama', 'poa', 'safi', 'fresh', 'nzuri', 'sana', 'asante', 'ahsante', 'shukran', 'uko', 'mko',
+  'thank', 'you', 'thanks', 'thx',
   'karibu', 'ok', 'okay', 'sawa', 'ndio', 'yes', 'hello', 'hi', 'hey', 'yo', 'sup', 'good',
   'morning', 'afternoon', 'evening', 'asubuhi', 'mchana', 'jioni', 'chief', 'mzee', 'bro',
   'brother', 'dada', 'kaka', 'yako', 'za', 'tu', 'je', 'basi', 'haya', 'aisee', 'dah', 'vizuri',
 ]);
-const greetingWord = /^(mambo+|vipi|vpp|niaje|habari|hujambo|sijambo|shikamoo|salama|poa|safi|nzuri|hello+|hi+|hey+|yo|sup|sasa|morning|afternoon|evening|asubuhi|mchana|jioni|asante|shukran|thanks|thank|thx|kaka|dada|mkuu|boss|bro|brother|chief|mzee)$/;
+const greetingWord = /^(mambo+|vipi|vpp|niaje|habari|hujambo|sijambo|shikamoo|salama|poa|safi|nzuri|hello+|hi+|hey+|yo|sup|sasa|morning|afternoon|evening|asubuhi|mchana|jioni|a[h]?sante|shukran|thanks|thank|thx|kaka|dada|mkuu|boss|bro|brother|chief|mzee)$/;
 
 /** A message that is only a greeting, an acknowledgement or a thank-you. */
 export function smallTalkOnly(text: string) {
@@ -185,7 +187,7 @@ export function smallTalkReply(text: string, say: (sw: string, en: string) => st
     if (/^(?:uko|mko)\s+(?:poa|safi|salama|vizuri)(?:\s+(?:je|mkuu|kaka))?[.!? ]*$/i.test(lower.trim())) {
       return say('Niko poa, asante! Nikusaidie nini leo?', 'I’m well, thanks! How can I help today?');
     }
-    if (/^(asante|shukran|thank you|thanks|thx)\b/.test(lower.trim())) {
+    if (/^(a[h]?sante|shukran|thank you|thanks|thx)\b/.test(lower.trim())) {
       return say('Karibu sana!', 'You’re welcome!');
     }
     if (/\bshikamoo\b/.test(lower)) {
@@ -260,7 +262,7 @@ export function customerProfile(text: string, previous: CustomerProfile | undefi
 
 // Kiswahili and English markers. A bare model name carries neither, so the chat
 // keeps the language it started in instead of flipping to English mid-order.
-const swMarkers = /\b(naomba|nahitaji|ninahitaji|nataka|bei|gani|ngapi|tafadhali|asante|sawa|ndio|habari|mambo|vipi|je|kwa|ya|za|nini|wapi|lini|kwanini|niletee|nipe|niambie|nijibu|tafuta|ipo|zipo|haipo|hauna|mna|una|nina|sina|kama|lakini|bado|hii|hiyo|hizo|zile|wanangu|mimi|wewe|zote|yote|kifaa|bidhaa|pamoja|maelezo|sifa|hadi)\b/i;
+const swMarkers = /\b(naomba|nahitaji|ninahitaji|natak(?:a)?|kuadd|bei|gani|ngapi|tafadhali|a[h]?sante|sawa|ndio|habari|mambo|vipi|je|kwa|ya|za|nini|wapi|lini|kwanini|niletee|nipe|niambie|nijibu|tafuta|ipo|zipo|haipo|hauna|mna|una|nina|sina|kama|lakini|bado|hii|hiyo|hizo|zile|wanangu|mimi|wewe|zote|yote|kifaa|bidhaa|pamoja|maelezo|sifa|hadi)\b/i;
 // "details" and "specs" are typed by Kiswahili speakers too ("niambie details zote"),
 // so they say nothing about the language. Only unambiguously English words do.
 const enMarkers = /\b(the|please|how|what|which|where|when|price|cost|stock|available|need|want|does|can|could|would|thanks|thank|hello|hi|hey|are|your|more|other|my name is|call me)\b/i;

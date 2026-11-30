@@ -938,7 +938,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
         memory: { ...quote, language, replyStatus: 'answered' } };
     }
     const acknowledgement = smallTalkOnly(newest) &&
-      (/^(?:asante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
+      (/^(?:a[h]?sante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
         !conversation.memory.awaitingService && !conversation.memory.support && !conversation.memory.survey &&
         !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting);
     const offTopic = unrelatedChat(newest);
