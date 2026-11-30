@@ -36,8 +36,8 @@ const server = createServer(async (req, res) => {
     { name: 'LubFy Ultra', price: { amount: 50000, currency: 'TZS' }, billing_period: 'MONTHLY', omada_limit: 5 },
   ] });
   if (url.pathname === '/service-plans') return reply({ items: [
-    { name: 'Starter', price: { amount: 10000, currency: 'TZS' }, billing_period: 'MONTHLY', features: [] },
-    { name: 'Growth', price: { amount: 25000, currency: 'TZS' }, billing_period: 'MONTHLY',
+    { name: 'Starter', price: { amount: 10000, currency: 'TZS' }, billing_period: 'MONTHLY', device_limit: 1, features: [] },
+    { name: 'Growth', price: { amount: 25000, currency: 'TZS' }, billing_period: 'MONTHLY', device_limit: 6,
       setup_fee: { amount: 5000, currency: 'TZS' }, features: [] },
   ] });
   if (url.pathname === '/products') {
@@ -369,6 +369,23 @@ test('a paraphrased document request and contextual reply go through the same ve
   assert.ok((await send(confirmation)).document);
   assert.equal(chat.memory.documentRequest, undefined);
   assert.deepEqual(replies, []);
+});
+
+test('a requested AP count prices the platform subscription without rewriting an open quote', async () => {
+  const memory = {product:{id:'eap650',name:'TP LINK EAP 650'},installationQuote:{productId:'eap650',quantity:2,awaiting:'system'}};
+  const chat = {id:'playground',stage:'quoted',memory};
+  const question = 'mm nauliza nikiwa na vifa vi 4 vya eap nalipia shingap wkneye wotefy au lubfy';
+  const result = await customerTurn(client,chat,question,[]);
+  assert.match(result.body,/AP 4 za Omada/);
+  assert.match(result.body,/WoteFy.*Growth.*25,000 kwa mwezi.*hadi vifaa 6.*ada ya kuanza TZS 5,000/);
+  assert.match(result.body,/LubFy Ultra.*50,000 kwa mwezi.*hadi vifaa 5/);
+  assert.doesNotMatch(result.body,/450,000|LubFy Power/);
+  assert.deepEqual(result.memory.installationQuote,memory.installationQuote);
+  assert.equal(result.stage,undefined);
+  const follow = await customerTurn(client,chat,'niambie bei yake yake inakuwa je',[{direction:'inbound',body:question}]);
+  assert.match(follow.body,/AP 4.*LubFy Ultra/s);
+  const english = await customerTurn(client,{...chat,memory:{language:'en'}},'How much is LubFy monthly for 7 EAPs?',[]);
+  assert.match(english.body,/no plan for 7 devices/);
 });
 
 test('an Omada buyer asking for advice gets a recommendation before LubFy prices', async () => {

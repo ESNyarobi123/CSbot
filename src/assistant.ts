@@ -1,6 +1,7 @@
 import { installationGuide, sharedOmadaNetwork } from './installation-guide.js';
 import {
-  asksPlanCapacity, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, updateInstallationQuote,
+  asksPlanCapacity, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
+  omadaSubscriptionInquiry, updateInstallationQuote,
   type InstallationQuoteContext,
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
@@ -1173,6 +1174,12 @@ async function answer(
       }
     }
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
+    const planCapacity = !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
+      omadaSubscriptionInquiry(newest, previousCustomerText, memory.systemInUse);
+    if (planCapacity) {
+      return { body: await omadaSubscriptionAnswer(planCapacity, say), memory: { ...memory, language },
+        trace: ['Checked live subscription pricing and Omada capacity'] };
+    }
     const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);

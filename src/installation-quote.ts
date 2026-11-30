@@ -27,6 +27,68 @@ export interface InstallationQuoteContext {
 
 const capacityRequest = /\b(?:plan|mpango|subscription|package|kifurushi)\b.{0,45}\b(?:vifaa|devices?)\s*(\d+|mbili|viwili|tatu|vitatu|nne|vinne|moja|kimoja)\b|\b(?:plan|mpango|subscription|package|kifurushi)\b.{0,45}\b(\d+|mbili|viwili|tatu|vitatu|nne|vinne|moja|kimoja)\s*(?:vifaa|devices?)\b/i;
 const counts: Record<string, number> = { moja: 1, kimoja: 1, mbili: 2, viwili: 2, tatu: 3, vitatu: 3, nne: 4, vinne: 4 };
+const planCharge = /\b(?:unalipia|nalipia|tunalipia|italipiwa|ada|subscription|monthly|per month|kwa mwezi|(?:plan|package|mpango)\b.{0,25}\b(?:bei|price|cost))\b/i;
+const wotefyNamed = /\b(?:wote[ -]?fy|ss[ -]?domada)\b/i;
+const lubfyNamed = /\blub[ -]?fy\b/i;
+const omadaDevices = /\b(?:omada|eaps?|eap[ -]?\d+|aps?|access points?)\b/i;
+const deviceCount = /\b(?:aps?|access points?|vifaa?)\s*(?:vi\s*)?(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja)\b|\b(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja)\s*(?:eaps?|aps?|access points?)\b/i;
+
+function omadaSubscriptionCount(text: string) {
+  const statedPrice = (wotefyNamed.test(text) || lubfyNamed.test(text)) && /\b(?:fee|cost|how much|bei|gharama|malipo)\b/i.test(text);
+  if (!omadaDevices.test(text) || (!planCharge.test(text) && !statedPrice) ||
+      /\b(?:nunua|buy|purchase|hardware only|vifaa pekee)\b/i.test(text) || cableWords.test(text) || installationWords.test(text)) return;
+  const match = deviceCount.exec(text);
+  const value = (match?.[1] ?? match?.[2])?.toLowerCase();
+  if (value) {
+    const count = counts[value] ?? Number(value);
+    if (count > 0 && count <= 500) return count;
+  }
+}
+
+export function omadaSubscriptionInquiry(text: string, previousText: string | undefined, systemInUse: System | undefined) {
+  const direct = omadaSubscriptionCount(text);
+  const simpleFollowup = /^(?:(?:niambie|naomba|na|so|and)\s+)?(?:bei yake(?: yake)?(?: inakuwa je)?|how much(?: is it)?|(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?: je)?)[.!? ]*$/i.test(text.trim());
+  const count = direct ?? (simpleFollowup && previousText ? omadaSubscriptionCount(previousText) : undefined);
+  if (!count) return;
+  const context = direct ? text : text + ' ' + previousText;
+  const compares = wotefyNamed.test(context) && lubfyNamed.test(context);
+  const system = systemFrom(text) || (compares ? undefined : systemFrom(context) || systemInUse);
+  return { count, systems: system ? [system] : ['wotefy', 'lubfy'] as const };
+}
+
+export async function omadaSubscriptionAnswer(
+  request: NonNullable<ReturnType<typeof omadaSubscriptionInquiry>>, say: Say,
+) {
+  const replies = await Promise.all(request.systems.map(async system => {
+    const label = systemLabel(system);
+    try {
+      const plans = (await readPlans(system, 'subscription')).items;
+      const monthly = plans.filter(plan => plan.price && /month|mwezi/i.test(plan.billing_period ?? ''));
+      const capacity = (plan: (typeof monthly)[number]) => system === 'wotefy' ? plan.device_limit : plan.omada_limit;
+      const valid = monthly.filter(plan => (capacity(plan) ?? -1) >= request.count);
+      const choice = new Set(valid.map(plan => plan.price!.currency)).size === 1
+        ? [...valid].sort((a,b) => a.price!.amount - b.price!.amount)[0] : undefined;
+      if (choice) {
+        const price = money(choice.price!);
+        const limit = capacity(choice);
+        const setup = choice.setup_fee ? say(` + ada ya kuanza ${money(choice.setup_fee)}`, ` + setup fee ${money(choice.setup_fee)}`) : '';
+        return say(`• *${label}* ${choice.name} · ${price} kwa mwezi · hadi vifaa ${limit} vya Omada${setup}`,
+          `• *${label}* ${choice.name} · ${price} per month · up to ${limit} Omada devices${setup}`);
+      }
+      if (monthly.length && monthly.every(plan => capacity(plan) !== undefined && capacity(plan)! < request.count)) {
+        return say(`• *${label}* Hakuna mpango wa mwezi uliopatikana unaotosha vifaa ${request.count}.`,
+          `• *${label}* The current monthly list has no plan for ${request.count} devices.`);
+      }
+    } catch {
+      // The other platform can still return a verified price.
+    }
+    return say(`• *${label}* Sijaweza kuthibitisha bei ya mpango unaotosha vifaa hivyo kwa sasa.`,
+      `• *${label}* I couldn’t verify the current price of a plan that fits those devices.`);
+  }));
+  return [say(`Kama unasajili AP ${request.count} za Omada, hii ndiyo ada ya mfumo:`,
+    `If you’re registering ${request.count} Omada APs, these are the subscription fees:`), ...replies].join('\n');
+}
+
 export function asksPlanCapacity(text: string) {
   const match = capacityRequest.exec(text);
   const value = (match?.[1] ?? match?.[2])?.toLowerCase();
