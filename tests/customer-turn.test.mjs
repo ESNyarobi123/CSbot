@@ -223,6 +223,9 @@ test('editing hotspot packages and changing a reseller subscription stay distinc
   assert.equal(customers.memory.dashboardPackageSystem,undefined);
   const plan = await say('Plan yangu',question.memory);
   assert.match(plan.body,/Your WoteFy plan/);
+  const lubfy = await say('Can I change my packages on LubFy?');
+  const moreTime = await say('I want the people paying at my cafe to get more time online',lubfy.memory);
+  assert.match(moreTime.body,/Adjust.*duration.*site’s portal/);
   const english = await say('Can I edit the packages on my LubFy hotspot?');
   assert.match(english.body,/\*Packages\*.*\*Adjust\*.*save/);
   const billing = await say('How can I change my LubFy subscription plan?');

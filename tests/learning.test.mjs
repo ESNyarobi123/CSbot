@@ -218,7 +218,7 @@ test('package type can be described without naming the feature or platform again
   });
   const turn = await customerTurn({query:async()=>({rows:[]})},
     {id:'playground',stage:'inquiry',memory:{language:'en',dashboardQuestion:'package_kind',dashboardPackageSystem:'lubfy'}},
-    'I want the people paying at my cafe to get more time online',[]);
+    'I want the folks downstairs to be able to browse until closing',[]);
   assert.match(turn.body,/\*Adjust\*.*duration/);
 });
 

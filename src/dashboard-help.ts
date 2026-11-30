@@ -50,6 +50,9 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   if (pending === 'package_kind') {
     if (accountPlan.test(text) || /^(?:yangu|yetu|ya (?:mfumo|akaunti|mwezi)|the plan)[.! ]*$/i.test(text.trim())) return 'subscription_change';
     if (/^(?:(?:ni|ni vya|ni ya|vya|ya|kwa|for|the)\s+)*(?:wateja(?: wangu)?|wageni|portal|customers?|guests?)[.! ]*$/i.test(text.trim())) return 'portal_packages';
+    const buyers = customerPackages.test(text) || /\b(?:people|visitors|users)\b.{0,40}\b(?:pay(?:ing)?|buy(?:ing)?|connect(?:ing)?)\b/i.test(text);
+    const allowance = /\b(?:muda (?:zaidi|mrefu)|data zaidi|(?:more|extra|longer) (?:time|data|access)|(?:last|stay|be online) longer|(?:time|data) allowance)\b/i.test(text);
+    if (buyers && allowance) return 'portal_packages';
   }
   if (pending === 'sales_step' || pending === 'sales_checkout') {
     if (pending === 'sales_checkout' && !/[?]|\b(?:if|whether|unless|kama|ikiwa|iwapo|never|not)\b/i.test(text) &&
