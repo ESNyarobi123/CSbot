@@ -1,13 +1,17 @@
 import { supportQuestion } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
+export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'subscription_change', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 
 const portalQr = /\b(?:portal|ssid|jiunga|connect to|join|hotspot)\b/i;
 const accessQr = /\b(?:login|log in|sign in|voucher|vocha|malipo|payment|kuingia|kulipa|kuponi)\b/i;
+const arrivals = /\b(?:akifika|wakifika|anapofika|wanapofika|ana(?:p|v)yofika|mahali alipo|eneo langu|arriv(?:e|es|ing)|walk(?:s|ing)? in|in the area|nearby)\b/i;
+const sms = /\b(?:sms|text messages?)\b/i;
+const beforeJoining = /\b(?:kabla ya (?:kuingia|kujiunga|kuunganisha)|asipoingia|sio hadi aingie|before (?:they |users? )?(?:join|connect))\b/i;
+const wifiService = /\b(?:wi-?fi|internet|intaneti|hotspot)\b/i;
 const completedCheckout = /\b(?:payment|purchase|transaction|checkout)\s+(?:(?:has|was|went|is)\s+)?(?:gone through|went through|complete[ds]?|successful(?:ly)?|succeeded)\b|\b(?:muamala|malipo)\s+(?:umefanikiwa|yamefanikiwa|umekamilika|yamekamilika)\b/i;
 const packageChange = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|change|edit|adjust|modify|update|switch|upgrade)\b/i;
 const packageObject = /\b(?:vifurushi|kifurushi|packages?|passes|plans?|mpango|subscription)\b/i;
@@ -29,16 +33,28 @@ function requestedDuration(text: string) {
   }
 }
 
+function discoveryLocation(text: string) {
+  const place = /^(?:(?:eneo langu|site yangu|hotspot yangu)\s+(?:iko|liko|ipo|lipo)|my (?:site|hotspot) is (?:in|at))\s+([\p{L}][\p{L}'’ -]{1,69})[.! ]*$/iu.exec(text.trim())?.[1].trim();
+  return place && place.split(/\s+/).length <= 5 &&
+    !/\b(?:karibu|kwenye|ndani|nje|wapi|supports?|whatsapp|wifi|wi-fi|router|voucher|internet|hosting|opens?|closed)\b/i.test(place)
+    ? place : undefined;
+}
+
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   if (supportQuestion(text)) return;
-  const arrivals = /\b(?:(?:akifika|wakifika|anapofika|wanapofika|ana(?:p|v)yofika)|mahali alipo|eneo langu|(?:arriv(?:e|es|ing)|walk(?:s|ing)? in)|in the area|nearby)\b/i.test(text);
-  if (arrivals && /\b(?:sms|text messages?|sms alerts?)\b/i.test(text)) return 'arrival_sms';
-  if (/\b(?:kabla ya (?:kuingia|kujiunga|kuunganisha)|asipoingia|sio hadi aingie|before (?:they |users? )?(?:join|connect))\b/i.test(text) &&
-      /\b(?:wi-?fi|internet|intaneti)\b/i.test(text)) {
-    return /\b(?:sms|text messages?)\b/i.test(text) ? 'arrival_sms' : 'site_discovery';
+  const isDiscovery = pending === 'site_discovery';
+  const qrCode = /\bqr(?:\s*code)?\b/i.test(text);
+  if (sms.test(text) && (arrivals.test(text) || beforeJoining.test(text) ||
+      (isDiscovery && !accessQr.test(text) && /\b(?:taarifa|kumjulisha|kuwajulisha|huduma|kujulisha|notify|alert|let them know)\b/i.test(text)))) return 'arrival_sms';
+  if (qrCode && ((beforeJoining.test(text) && wifiService.test(text)) ||
+      (isDiscovery && /^(?:na|and|what about|vipi (?:kuhusu|na))?\s*qr(?:\s*code)?[.!? ]*$/i.test(text.trim())) ||
+      /\b(?:join|kujiunga|connect to|kuunganisha)\b.{0,20}\bwi-?fi\b/i.test(text) && !/\bportal\b/i.test(text))) return 'join_wifi_qr';
+  if (beforeJoining.test(text) && wifiService.test(text)) {
+    return 'site_discovery';
   }
-  if (arrivals && /\b(?:kuwapa taarifa|kuwajulisha|wajue|notify|inform|let (?:new )?(?:customers|guests|visitors) know)\b/i.test(text) &&
-      /\b(?:wi-?fi|internet|intaneti|hotspot)\b/i.test(text)) return 'site_discovery';
+  if (arrivals.test(text) && /\b(?:kuwapa taarifa|kuwajulisha|wajue|notify|inform|let (?:new )?(?:customers|guests|visitors) know)\b/i.test(text) &&
+      wifiService.test(text)) return 'site_discovery';
+  if (isDiscovery && discoveryLocation(text)) return 'site_discovery';
   if (packageChange.test(text) && packageObject.test(text)) {
     if (customerPackages.test(text)) return 'portal_packages';
     if (accountPlan.test(text)) return 'subscription_change';
@@ -89,12 +105,22 @@ export function pendingDashboardQuestion(topic: DashboardTopic): DashboardQuesti
   if (topic === 'site_sales') return 'sales_step';
   if (topic === 'sales_payment') return 'sales_checkout';
   if (topic === 'package_change') return 'package_kind';
+  if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
-  if (topic === 'site_discovery') return say(
-    'Ili wageni wajue Wi‑Fi inapatikana kabla ya kujiunga, weka bango kwenye mlango au mapokezi lenye jina wanaloona kwenye orodha ya Wi‑Fi na maelekezo mafupi ya kujiunga. Ukiongeza QR, ijaribu kwa simu ya mgeni kabla ya kuchapisha bango. Portal itaonekana baada ya mgeni kujiunga na Wi‑Fi.',
-    'To let visitors know Wi-Fi is available before they connect, put a sign at the entrance or reception with the network name they’ll see on their phone and short instructions for joining. If you add a QR code, test it with a visitor’s phone before printing. The portal appears after they join the Wi-Fi.');
+  if (topic === 'join_wifi_qr') return say(
+    'Kwa bango la wageni, tumia QR ya kujiunga na mtandao wa wageni. Weka jina la Wi‑Fi pia ili mtu aweze kujiunga mwenyewe. Ijaribu kwa simu ambayo bado haijaunganishwa, kisha hakikisha portal inaonekana baada ya kujiunga.',
+    'For the sign, use a QR code that joins the guest network. Include the Wi-Fi name for people who join manually. Test the QR on a phone that isn’t connected yet, then check whether the portal appears after joining.');
+  if (topic === 'site_discovery') {
+    const location = discoveryLocation(text);
+    if (location) return say(
+      `Kwa site yako ya ${location}, weka bango lenye jina la Wi‑Fi na maelekezo ya kujiunga sehemu ambayo wageni wanaiona wanapofika. Kama una lango zaidi ya moja, weka bango kwenye njia zenye watu wengi ndani ya eneo lenye signal.`,
+      `For your site in ${location}, put a sign with the Wi-Fi name and joining instructions where visitors will see it as they arrive. If there’s more than one entrance, use the busiest routes that are within Wi-Fi range.`);
+    return say(
+      'Ili wageni wajue Wi‑Fi inapatikana kabla ya kujiunga, weka bango kwenye mlango au mapokezi lenye jina wanaloona kwenye orodha ya Wi‑Fi na maelekezo mafupi ya kujiunga. Ukiongeza QR, ijaribu kwa simu ya mgeni kabla ya kuchapisha bango. Portal itaonekana baada ya mgeni kujiunga na Wi‑Fi.',
+      'To let visitors know Wi-Fi is available before they connect, put a sign at the entrance or reception with the network name they’ll see on their phone and short instructions for joining. If you add a QR code, test it with a visitor’s phone before printing. The portal appears after they join the Wi-Fi.');
+  }
   if (topic === 'arrival_sms') return say(
     'Sina uthibitisho kwamba WoteFy au LubFy inaweza kutuma SMS kwa simu ya mgeni kwa sababu tu amefika karibu. Portal huanza mgeni akijiunga na Wi‑Fi. Ili ajue huduma ipo kabla ya hapo, tumia bango lenye jina la Wi‑Fi na hatua za kujiunga. Kwa SMS, unaweza kuwaomba wateja wanaotaka taarifa wajiandikishe kwanza.',
     'I can’t confirm that WoteFy or LubFy can send a text to someone just because they arrived nearby. The portal starts after they join the Wi-Fi. A sign with the network name and steps to join helps visitors before then. For SMS updates, you can invite customers to opt in first.');

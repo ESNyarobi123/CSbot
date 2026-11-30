@@ -259,6 +259,16 @@ test('package edits use the requested duration and preserve a stated unchanged p
 test('hotspot discovery distinguishes notifying arrivals from showing the portal', async () => {
   const discovery = await say('Napenda kufahamu ni njia gani mtakuja nayo itakayotusaidia kuwapa taarifa wateja wapya kuwa kuna huduma ya internet mahali alipo');
   assert.match(discovery.body,/kabla ya kujiunga.*bango.*jina.*Portal/);
+  const place = await say('Eneo langu liko kigamboni maweni',discovery.memory);
+  assert.match(place.body,/site yako ya kigamboni maweni.*bango.*wageni/);
+  const idea = await say('Angeweza kupata sms ya kumjulisha kuna huduma ingekuwa nzuri sana kupata watu wengi zaidi',place.memory);
+  assert.match(idea.body,/Sina uthibitisho.*SMS/);
+  const qrFollowUp = await say('Na QR?',place.memory);
+  assert.match(qrFollowUp.body,/QR ya kujiunga na mtandao wa wageni.*simu ambayo bado haijaunganishwa/);
+  const oldChat = await say('Eneo langu liko kigamboni maweni',{},[
+    {direction:'inbound',body:'Nifanye nini kuwapa taarifa wateja kuhusu Wi-Fi mahali alipo?'},
+  ]);
+  assert.match(oldChat.body,/site yako ya kigamboni maweni/);
   const sms = await say('Eneo husika ni pale mtu akifika eneo langu apate sms kny simu yake kwamba kuna huduma yangu',discovery.memory);
   assert.match(sms.body,/Sina uthibitisho.*SMS.*amefika karibu.*wajiandikishe/);
   const correction = await say('Sio hadi aingie kny WiFi',sms.memory);
@@ -267,6 +277,8 @@ test('hotspot discovery distinguishes notifying arrivals from showing the portal
   assert.match(en.body,/can’t confirm.*text.*arrived nearby.*opt in/);
   const qr = await say('Can I have a QR that opens my Wi-Fi portal?');
   assert.match(qr.body,/public Wi-Fi portal URL/);
+  const order = await say('Bei ya EAP 650 ni ngapi?',discovery.memory);
+  assert.equal(order.memory.dashboardQuestion,undefined);
 });
 
 test('a venue comparison extends a Wi-Fi business discussion without repeating startup advice', async () => {
