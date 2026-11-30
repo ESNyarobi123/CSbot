@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { handoffPrompt, handoffPromptResponse, supportProgress } from './support.js';
+import { handoffPrompt, supportProgress } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -13,7 +13,7 @@ import { beat } from './heartbeat.js';
 import { advanceSale, currentSale, withoutQuote } from './sales.js';
 import { latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripRideShare } from './customer-text.js';
 import {
-  alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue,
+  alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue, handleHandoffFeedback,
   markFollowUpSent, recipient, scheduleFollowUp, setCustomerOptedOut, setMode, type Conversation,
 } from './store.js';
 import { audioAllowed, pendingVoice, transcribe } from './voice.js';
@@ -200,7 +200,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         message.body = body;
         hasRideShare = true;
       }
-      const history = (await client.query<{ id: string; direction: 'inbound' | 'outbound'; body: string }>(`SELECT id,direction,body
+      const history = (await client.query<{ id: string; direction: 'inbound' | 'outbound'; actor: string; body: string }>(`SELECT id,direction,actor,body
         FROM messages WHERE conversation_id=$1 AND processing='done'
         AND occurred_at <= $2 ORDER BY occurred_at DESC,id DESC LIMIT 16`,
       [conversationId, new Date(Math.max(...pending.map(message => message.occurred_at.getTime())))])).rows
@@ -280,28 +280,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       }
       const update = conversation.memory.supportUpdate;
       const previousTurn = history.at(-1);
-      // A short yes or no is meaningful here only when it directly follows our check-in.
-      const handoffFeedback = awaitingAgent && !resume && (!update || update.status === 'reopened') &&
-        previousTurn?.direction === 'outbound' && handoffPromptResponse(newest, previousTurn.body);
-      if (handoffFeedback) {
-        const waiting = handoffFeedback === 'waiting';
-        const english = (conversation.memory.language ?? (previousTurn?.body === handoffPrompt.en ? 'en' : 'sw')) === 'en';
-        const say = (sw: string, en: string) => english ? en : sw;
-        await cancelFollowUps(client, conversationId, ['handoff_ping']);
-        const notified = waiting && await alertAdmins(client, conversation, 'Mteja bado anasubiri msaada', undefined, 'awaiting_help');
-        const body = waiting
-          ? notified
-            ? say('Asante kwa kunijulisha. Nimeikumbusha timu kuwa bado unasubiri msaada.',
-              'Thanks for letting me know. I’ve reminded the team that you’re still waiting for help.')
-            : say('Asante kwa kunijulisha. Ombi lako bado liko wazi kwa timu.',
-              'Thanks for letting me know. Your request is still open for the team to review.')
-          : say('Asante kwa kuthibitisha kuwa umepata msaada. Ukiwa na swali jingine, tutaendelea hapa.',
-            'Thanks for letting me know you received help. We can continue here if you have another question.');
-        await enqueue(client, { accountId: conversation.account_id, conversationId, jid: recipient(conversation),
-          origin: 'handoff', body });
-        await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
-        return;
-      }
+      if (canReply && !resume && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
       if (update?.status === 'resolution_queued' && update.outboundId &&
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',

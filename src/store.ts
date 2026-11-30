@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { log, row, transaction } from './db.js';
 import { understandAdminSupportReply } from './admin-support.js';
-import { supportAdminMessage, type SupportAlertStatus } from './support.js';
+import { handoffPrompt, handoffPromptResponse, supportAdminMessage, type SupportAlertStatus } from './support.js';
 
 export type Stage = 'inquiry' | 'quoted' | 'ready_to_pay' | 'payment_reported' | 'paid' | 'completed';
 export const stages: Stage[] = ['inquiry', 'quoted', 'ready_to_pay', 'payment_reported', 'paid', 'completed'];
@@ -321,6 +321,33 @@ export async function copyInvoiceToAdmins(
       origin: 'alert', body, document: input.document, requestKey: `invoice-copy:${input.outboundId}:${phone}`,
     });
   }
+}
+
+export async function handleHandoffFeedback(
+  client: PoolClient, conversation: Conversation, text: string,
+  previous: { direction: string; actor: string; body: string } | undefined, messageIds: string[],
+) {
+  const status = conversation.memory.supportUpdate?.status;
+  if (status && status !== 'reopened' || previous?.direction !== 'outbound' || previous.actor !== 'bot') return false;
+  const feedback = handoffPromptResponse(text, previous.body);
+  if (!feedback) return false;
+  const english = previous.body === handoffPrompt.en;
+  const say = (sw: string, en: string) => english ? en : sw;
+  await cancelFollowUps(client, conversation.id, ['handoff_ping']);
+  const waiting = feedback === 'waiting';
+  const notified = waiting && await alertAdmins(client, conversation, 'Mteja bado anasubiri msaada', undefined, 'awaiting_help');
+  const body = waiting
+    ? notified
+      ? say('Asante kwa kunijulisha. Nimeikumbusha timu kuwa bado unasubiri msaada.',
+        'Thanks for letting me know. I’ve reminded the team that you’re still waiting for help.')
+      : say('Asante kwa kunijulisha. Nimepokea taarifa kuwa bado unasubiri msaada.',
+        'Thanks for letting me know. I’ve recorded that you’re still waiting for help.')
+    : say('Asante kwa kuthibitisha kuwa umepata msaada. Ukiwa na swali jingine, tutaendelea hapa.',
+      'Thanks for letting me know you received help. We can continue here if you have another question.');
+  await enqueue(client, { accountId: conversation.account_id, conversationId: conversation.id, jid: recipient(conversation),
+    origin: 'handoff', body });
+  await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [messageIds]);
+  return true;
 }
 
 export async function alertAdmins(

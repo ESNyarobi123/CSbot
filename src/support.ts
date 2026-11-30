@@ -94,9 +94,13 @@ export const handoffPrompt = {
 
 export function handoffPromptResponse(text: string, previousReply: string) {
   if (previousReply !== handoffPrompt.sw && previousReply !== handoffPrompt.en) return;
-  const reply = text.trim().replace(/[,.! ]+(?:mkuu|kaka|boss|ndugu|asante|thanks)[.! ]*$/i, '');
-  if (/^(?:hapana|bado|(?:bado )?sijapata msaada|no|not yet|i haven['’]t received help|still waiting)[.! ]*$/i.test(reply)) return 'waiting';
-  if (/^(?:ndio|ndiyo|yes|nimepata msaada|i got help)[.! ]*$/i.test(reply)) return 'received';
+  const reply = text.trim().replace(/[\p{S}\uFE0F\u200D.! ]+$/u, '')
+    .replace(/[,.! ]+(?:mkuu|kaka|boss|ndugu|asante(?: sana)?|thanks|thank you)[.! ]*$/i, '');
+  if (/^(?:hapana(?:[, ]+bado)?|bado|no(?:[, ]+not yet)?|not yet)$/i.test(reply) ||
+      /^(?:hapana[, ]+)?(?:bado\s+)?(?:sijapata(?: msaada)?|sijasaidiwa|sijajibiwa|nasubiri(?:a)?)(?:\s+bado)?$/i.test(reply) ||
+      /^(?:no[, ]+)?(?:(?:i(?:['’]m| am) )?still waiting(?: for (?:help|a reply))?|i haven['’]t (?:received help|heard back)(?: yet)?)$/i.test(reply)) return 'waiting';
+  if (/^(?:(?:ndio|ndiyo|yes)[, ]+)?(?:nimepata msaada|nimesaidika|i got help)$/i.test(reply) ||
+      /^(?:ndio|ndiyo|yes)$/i.test(reply)) return 'received';
 }
 
 function singleLine(value?: string | null) {

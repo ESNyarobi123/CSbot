@@ -9,6 +9,7 @@ delete process.env.CSOLUTION_POS_DB_URL;
 const { supportIntake, supportQuestion, supportSummary, emailOf } = await import('../dist/assistant.js');
 const { relevantKnowledge } = await import('../dist/assistant.js');
 const { supportProgress, handoffPrompt, handoffPromptResponse } = await import('../dist/support.js');
+const { handleHandoffFeedback } = await import('../dist/store.js');
 
 const sw = (text) => text;
 const say = (swText, _en) => swText;
@@ -17,8 +18,35 @@ test('a short handoff response only applies immediately after the help check-in'
   assert.equal(handoffPromptResponse('Hapana mkuu',handoffPrompt.sw),'waiting');
   assert.equal(handoffPromptResponse('Not yet, thanks',handoffPrompt.en),'waiting');
   assert.equal(handoffPromptResponse('Ndiyo asante',handoffPrompt.sw),'received');
+  assert.equal(handoffPromptResponse('Hapana, bado sijapata msaada mkuu 🙏',handoffPrompt.sw),'waiting');
+  assert.equal(handoffPromptResponse('Nasubiria bado',handoffPrompt.sw),'waiting');
+  assert.equal(handoffPromptResponse("No, I haven't heard back yet",handoffPrompt.en),'waiting');
+  assert.equal(handoffPromptResponse('Ndiyo, nimesaidika asante sana',handoffPrompt.sw),'received');
   assert.equal(handoffPromptResponse('Hapana, bei ya EAP 650 ni ngapi?',handoffPrompt.sw),undefined);
   assert.equal(handoffPromptResponse('Hapana','Umejaribu kuwasha kifaa?'),undefined);
+});
+
+test('a check-in reply routes to the existing case even when the bot resumes the chat', async () => {
+  const statements = [];
+  const client = { query: async (sql, values) => {
+    statements.push({sql,values});
+    return {rows:sql.startsWith('SELECT phone') ? [{phone:'255700000001'}] : []};
+  } };
+  const previous = {direction:'outbound',actor:'bot',body:handoffPrompt.sw};
+  const conversation = {id:'1',account_id:'a',customer_jid:'customer@s.whatsapp.net',
+    mode:'bot',memory:{lastSupport:{system:'wotefy',problem:'Portal haifunguki'}}};
+  assert.equal(await handleHandoffFeedback(client,conversation,'Hapana, bado sijasaidiwa',previous,['4']),true);
+  const replies = statements.filter(item=>item.sql.startsWith('INSERT INTO outbound')).map(item=>item.values);
+  assert.deepEqual(replies.map(values=>values[4]),['alert','handoff']);
+  assert.match(replies[0][3],/Portal haifunguki/);
+  assert.match(replies[1][3],/Nimeikumbusha timu/);
+  assert.deepEqual(statements.at(-1).values,[['4']]);
+  const count = statements.length;
+  assert.equal(await handleHandoffFeedback(client,conversation,'Hapana, bei ya EAP 650 ni ngapi?',previous,['5']),false);
+  assert.equal(await handleHandoffFeedback(client,conversation,'Hapana',{...previous,actor:'admin'},['5']),false);
+  assert.equal(await handleHandoffFeedback(client,{...conversation,memory:{supportUpdate:{status:'resolved'}}},
+    'Bado',previous,['5']),false);
+  assert.equal(statements.length,count);
 });
 
 test('a support progress question reports the current case without reopening intake', () => {
