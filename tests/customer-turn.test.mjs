@@ -337,6 +337,30 @@ test('a short Pending reply during a portal check clarifies the screen and follo
   assert.match(english.body, /transaction.*portal before the customer pays/);
 });
 
+test('a delayed withdrawal keeps its meaning through a correction and an uncaptained screenshot', async () => {
+  const first = await say('Nataka kutoa pesa kwenye mfumo mbona inakawia kutoka');
+  assert.match(first.body, /historia ya kutoa pesa/);
+  assert.equal(first.memory.dashboardQuestion, 'pending_withdrawal_details');
+  let pending = await say('Ujumbe upo PENDING', first.memory);
+  pending = await say('Wotefy', pending.memory);
+  assert.match(pending.body, /Withdrawals.*Tarehe.*Kiasi/);
+  const corrected = await say('Sio kulipia wifi..nataka kutoa pesa yangu niliopata kutoka kwa wateja', pending.memory);
+  assert.match(corrected.body, /Withdrawals/);
+  assert.equal(corrected.handoff, undefined);
+  const photo = { count: 1, images: [{ mediaId: '44', base64: '', mimetype: 'image/png' }] };
+  const screenshot = await customerTurn(client, chat(corrected.memory), '[WhatsApp image]', [], false, photo);
+  assert.match(screenshot.body, /picha ya ombi la kutoa pesa.*tarehe na kiasi/);
+  assert.equal(screenshot.memory.withdrawalEvidenceMediaId, '44');
+  const review = await say('22 Nov 2026, TZS 20,000', screenshot.memory);
+  assert.equal(review.supportAlert, 'payment_review');
+  assert.equal(review.memory.lastSupport.evidenceMediaId, '44');
+  assert.equal(review.memory.lastSupport.system, 'wotefy');
+  assert.match(review.memory.lastSupport.checkResult, /22 Nov 2026.*TZS 20,000/);
+  assert.equal(review.memory.withdrawalEvidenceMediaId, undefined);
+  const english = await say('My withdrawal from LubFy is taking too long', { language: 'en' });
+  assert.match(english.body, /withdrawal history under \*Wallet\*/);
+});
+
 test('a pending funds caption keeps its payment meaning when an image is attached', async () => {
   const lastSupport = {system:'wotefy',problem:'Swali la gateway'};
   const memory = {language:'sw',lastSupport,handoffPending:true};

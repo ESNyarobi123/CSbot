@@ -21,7 +21,7 @@ import { offerDiagnostic } from './support-diagnostics.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
 import type { IncomingPhoto } from './product-photo.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, pendingStatusScreen, reportsUnauthorizedPayment } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment } from './payment-help.js';
 
 interface Presence { accountId: string; jid: string }
 
@@ -287,6 +287,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
+        pendingWithdrawalTurn(newest, conversation.memory.dashboardQuestion, hasPhoto) ||
         pendingStatusScreen(newest, conversation.memory) ||
         asksAboutPendingFunds(newest, conversation.memory.dashboardQuestion === 'pending_payment_type') ||
         paymentDetailsForReview(newest, conversation.memory.dashboardQuestion);
@@ -445,7 +446,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         let attachment = memory.lastSupport && !memory.documentSummary && outcome.handoff
           ? [...pending].reverse().find(message => message.kind === 'image' && message.media_id)?.media_id
           : undefined;
-        const evidenceId = outcome.supportAlert === 'handoff' && memory.lastSupport?.evidenceMediaId;
+        const evidenceId = (outcome.supportAlert === 'handoff' || outcome.supportAlert === 'payment_review') && memory.lastSupport?.evidenceMediaId;
         if (!attachment && evidenceId) {
           attachment = (await row<{ id: string }>(client, `SELECT id FROM media
             WHERE id=$1 AND account_id=$2 AND conversation_id=$3 AND kind='image'`,

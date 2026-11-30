@@ -38,6 +38,7 @@ export interface Conversation {
     billingChoicePending?: true;
     dashboardQuestion?: import('./dashboard-help.js').DashboardQuestion;
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
+    withdrawalEvidenceMediaId?: string;
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     product?: { id: string; name: string };
     lastQuote?: string;

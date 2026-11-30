@@ -21,6 +21,16 @@ export function reportsUnauthorizedPayment(text: string) {
 const pendingFunds = /\b(?:pending|inachakatwa|yanasubiri|inasubiri uthibitisho|still processing)\b/i;
 const paymentTypeAnswer = /^(?:(?:ni|ya|ni ya|kuhusu|it.s|it is|a|the)\s+)*(?:kutoa(?: (?:pesa|fedha))?|withdrawal|payout|malipo(?: (?:ya mteja|niliyofanya|niliyopokea))?|payment|transfer)[.! ]*$/i;
 
+export function pendingWithdrawalTurn(text: string, question?: string, photo = false) {
+  const ongoing = question === 'pending_withdrawal_details';
+  const late = /\b(?:inaka(?:wia|chelewa)|inachelewa|inakaa muda|inachukua (?:muda|mda)|haijatoka|haijafika|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i;
+  const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
+  if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
+  if (!ongoing) return;
+  if (supportSystemAnswer(text) || /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|it says|i see)\s+)?pending(?:\s+(?:naona|mkuu|kaka|boss))?[.! ]*$/i.test(text.trim())) return 'report';
+  if (photo && /^\s*(?:\[WhatsApp (?:image|album)\]\s*)+$/i.test(text)) return 'screenshot';
+}
+
 export function pendingStatusScreen(text: string, memory: Conversation['memory']) {
   const checkingPortal = memory.support?.waitingFor === 'check' && symptomOf(memory.support.problem ?? '') === 'redirect';
   if (!checkingPortal) return;
@@ -69,7 +79,9 @@ export function paymentDisputeDetails(text: string) {
 export function paymentDetailsForReview(text: string, question?: string) {
   if (question !== 'pending_withdrawal_details' && question !== 'pending_payment_details') return;
   const details = paymentDisputeDetails(text);
-  return /\bTarehe\b.*\bKiasi\b/.test(details) ? details : undefined;
+  if (/\bTarehe\b.*\bKiasi\b/.test(details)) return details;
+  const shortReply = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4})[, ]+((?:TZS|TSH|USD|KES|UGX)\s*\d[\d,.]*|\d[\d,.]*\s*(?:TZS|TSH|USD|KES|UGX))\s*[.!]?\s*$/i.exec(text);
+  if (shortReply) return `Tarehe ${shortReply[1]} · Kiasi ${shortReply[2].replace(/[.!]+$/, '')}`;
 }
 const withdrawalPlatform = {
   sw: 'Unatumia WoteFy au LubFy? Nitakuonyesha sehemu ya kutoa pesa na mahali pa kuhakiki ada kabla ya kuthibitisha.',

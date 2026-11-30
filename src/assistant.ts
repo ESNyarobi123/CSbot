@@ -23,7 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, reportsUnauthorizedPayment } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1148,6 +1148,8 @@ async function answer(
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
+  const withdrawalEvidenceMediaId = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalEvidenceMediaId : undefined;
+  delete memory.withdrawalEvidenceMediaId;
   const pendingBillingChoice = memory.billingChoicePending;
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
   const pendingSsidHelp = !newSite ? memory.ssidHelp : undefined;
@@ -1232,6 +1234,7 @@ async function answer(
           : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.'),
         system: systemFrom(newest) || memory.system || memory.systemInUse,
         checkResult: paymentDetails,
+        evidenceMediaId: pendingDashboard === 'pending_withdrawal_details' ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId : undefined,
       };
       delete memory.support;
       delete memory.supportUpdate;
@@ -1241,13 +1244,24 @@ async function answer(
         'I have the date and amount. The team can use these details to trace the transaction.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_review' };
     }
-    if (asksAboutPendingFunds(newest, pendingDashboard === 'pending_payment_type')) {
-      const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system ||
+    const withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo));
+    if (withdrawalStatus || asksAboutPendingFunds(newest, pendingDashboard === 'pending_payment_type')) {
+      const system = systemFrom(newest) || (withdrawalStatus && pendingDashboard === 'pending_withdrawal_details' ? memory.system : undefined) ||
+        memory.systemInUse || memory.support?.system || memory.system ||
         (!newSite && memory.handoffPending ? memory.lastSupport?.system : undefined) || '';
-      const help = pendingFundsHelp(newest, system, say);
+      const help = pendingFundsHelp(withdrawalStatus ? 'Ombi la kutoa pesa' : newest, system, say);
       memory.dashboardQuestion = help.needsType ? 'pending_payment_type' :
         help.withdrawal ? 'pending_withdrawal_details' : 'pending_payment_details';
       if (system) memory.system = system;
+      if (help.withdrawal) {
+        const evidenceMediaId = screenshotMediaId(photo) ?? withdrawalEvidenceMediaId;
+        if (evidenceMediaId) memory.withdrawalEvidenceMediaId = evidenceMediaId;
+        if (withdrawalStatus === 'screenshot') return { body: evidenceMediaId ? say(
+          'Nimepokea picha ya ombi la kutoa pesa. Ili timu ikague ombi sahihi, niandikie tarehe na kiasi cha ombi unalofuatilia.',
+          'I received the withdrawal screenshot. Please type the date and amount of the request you’re following up on so the team reviews the correct one.') : say(
+          'Sijaweza kufungua picha hapa. Niandikie tarehe na kiasi cha ombi unalofuatilia.',
+          'I couldn’t open the screenshot here. Please type the date and amount of the request you’re following up on.'), memory: { ...memory, language } };
+      }
       return { body: help.body, memory: { ...memory, language } };
     }
     if (requestsOmadaRecovery(newest)) {
