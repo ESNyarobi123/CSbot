@@ -597,6 +597,23 @@ test('FAQ and QR instructions address the customer’s task without opening a su
   assert.deepEqual(next.memory.support, faq.memory.support);
 });
 
+test('guest checkout failure gets a payment-prompt check and retains the customer’s platform', async () => {
+  const first = await say('Napata shida kwenye mfumo wangu wa Wotefy');
+  assert.equal(first.memory.support.system, 'wotefy');
+  assert.equal(first.memory.support.waitingFor, 'problem');
+  assert.equal(first.handoff, undefined);
+  const next = await say('Wateja wanashindwa kulipia', first.memory);
+  assert.match(next.body, /kifurushi.*kabla ya kulipa tena.*ombi la kuthibitisha malipo linafika/);
+  assert.equal(next.memory.support.problem, 'Wateja wanashindwa kulipia');
+  assert.equal(next.memory.support.system, 'wotefy');
+  assert.equal(next.memory.support.waitingFor, 'check');
+  const result = await say('Ombi halifiki hata nikijaribu kwa simu nyingine', next.memory);
+  assert.equal(result.handoff, true);
+  assert.match(result.memory.lastSupport.checkResult, /Ombi halifiki/);
+  const english = await say('My guests can’t pay for Wi-Fi', { language: 'en' });
+  assert.match(english.body, /Does the payment prompt reach the phone/);
+});
+
 test('checkout page problems distinguish opening the portal from reaching payment', async () => {
   const greeting = await say('Kwema');
   assert.match(greeting.body,/^Habari/);

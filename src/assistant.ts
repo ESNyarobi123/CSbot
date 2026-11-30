@@ -2105,12 +2105,13 @@ async function answer(
     let intakeState: NonNullable<Conversation['memory']['support']> = explicitSystem && carried?.system && explicitSystem !== carried.system
       ? { problem: carried.problem, waitingFor: carried.waitingFor === 'system' ? 'system' as const : undefined }
       : { ...carried, system: carried?.system ?? memory.systemInUse };
-    if (symptomOf(newest) === 'access_payment' && symptomOf(intakeState.problem ?? '') !== 'access_payment') {
+    const currentSymptom = symptomOf(newest);
+    if (currentSymptom && currentSymptom !== symptomOf(intakeState.problem ?? '') &&
+        (intakeState.waitingFor === 'check' || currentSymptom === 'access_payment')) {
       intakeState = { system: intakeState.system, email: intakeState.email };
     }
     const sameCheck = intakeState.waitingFor === 'check' &&
-      (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system) &&
-      (!symptomOf(newest) || symptomOf(newest) === symptomOf(intakeState.problem ?? ''));
+      (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
     if (sameCheck) {
       if (!photo && supportCheckPending(newest)) {
         return result(say('Sawa, ukipata nafasi ya kujaribu niambie ulichoona.', 'When you get a chance to try it, let me know what you see.'));

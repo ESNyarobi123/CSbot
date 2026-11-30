@@ -4,7 +4,7 @@ import type { Conversation } from './store.js';
 type Intake = NonNullable<Conversation['memory']['support']>;
 type Say = (sw: string, en: string) => string;
 
-const vagueReport = /^(?:(?:kaka|mkuu|boss|bro|dada|tafadhali)\s+)*(?:(?:nina|niko na|kuna|nimepata|naomba|i have|there is|i need)\s+)?(?:shida|tatizo|matatizo|problem|an? issue|support|msaada)(?:\s+(?:ya|la|kwenye|na|katika|with|on|in)\s+(?:(?:the|my|our)\s+)?(?:mfumo|akaunti|system|account)(?:\s+(?:wangu|wetu|wenu|huu|yangu|hii))?)?(?:\s+(?:kaka|mkuu|boss|bro|dada|tafadhali))*$/i;
+const vagueReport = /^(?:(?:kaka|mkuu|boss|bro|dada|tafadhali)\s+)*(?:(?:nina|niko na|kuna|napata|ninapata|nimepata|naomba|i have|there is|i need)\s+)?(?:shida|tatizo|matatizo|problem|an? issue|support|msaada)(?:\s+(?:ya|la|kwenye|na|katika|with|on|in)\s+(?:(?:the|my|our)\s+)?(?:mfumo|akaunti|system|account)(?:\s+(?:wangu|wetu|wenu|huu|yangu|hii))?)?(?:\s+(?:kaka|mkuu|boss|bro|dada|tafadhali))*$/i;
 const multipleDevices = /^(?:(?:nina|niko na|na|natumia|I have|I use)\s*)?(?:vifaa|devices)\s+(?:viwili|vitatu|vingi|mbili|tatu|\d+)(?:\s+(?:tu|mkuu|kaka))?$|^(?:I have\s+)?(?:two|three|several|multiple|\d+) devices$/i;
 const sameAccountEmail = /^(?:email|imeli|barua pepe)(?:\s+(?:yangu|yang))?\s+(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)\b|\b(?:same email|usual email)\b|^(?:(?:ni|ndo|ndio|ndiyo)\s+)?(?:ile ile|ileile|hiyo hiyo)(?:\s+(?:mkuu|kaka))?$/i;
 const noSystemName = /\b(?:sijui (?:ni )?(?:mfumo|upi|gani)|sikumbuki (?:mfumo|jina)|not sure which|don.t know (?:which|the system))\b/i;
@@ -222,6 +222,7 @@ export function supportCheckHelp(support: Intake, say: Say) {
     case 'voucher_purchase': return say(
       'Fungua portal kwenye simu yenye tatizo na chagua kifurushi hicho. Je, ombi la malipo halifiki kwenye simu, au pesa inakatwa halafu intaneti haifunguki? Kama pesa imekatwa, usilipe tena kabla muamala haujakaguliwa.',
       'Open the portal on the affected phone and select that package. Does the payment prompt fail to arrive, or are you charged and still unable to get online? If you were charged, wait for the transaction to be checked before paying again.');
+    case 'guest_checkout_failure':
     case 'checkout_failure': return say(
       'Fungua portal ya Wi‑Fi kisha chagua kifurushi. Angalia kama ujumbe unaonekana kabla ya kuthibitisha malipo. Unaona ujumbe gani?',
       'Open the Wi‑Fi portal and choose a package. Look for a message before confirming payment. What message appears?');
@@ -294,6 +295,9 @@ export function firstSupportStep(
   if (symptom === 'access_payment') return say(
     'Kwa kuwa intaneti bado haipatikani baada ya malipo, angalia status ya muamala kwenye portal au dashboard. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Malipo yanaonyesha yanasubiri au yamekamilika?',
     'Since internet access is still unavailable after paying, check the payment status in the portal or dashboard. If you were charged, wait for the transaction to be checked before paying again. Does it show a pending payment or a completed one?');
+  if (symptom === 'guest_checkout_failure') return say(
+    'Kwenye simu iliyoathirika, angalia kinachotokea baada ya mteja kuchagua kifurushi na kuanza malipo. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Je, ombi la kuthibitisha malipo linafika kwenye simu?',
+    'On the affected phone, check what happens after the customer selects a package and starts checkout. If they were charged, wait for the transaction to be checked before paying again. Does the payment prompt reach the phone?');
   if (!support.system) return;
   if (symptom === 'checkout_failure') return say(
     `Kwenye ${systemLabel(support.system)}, angalia ujumbe unaotokea baada ya kuchagua kifurushi na kujaribu kulipa. Kama pesa imekatwa, subiri uthibitisho kabla ya kulipa tena. Ni ujumbe gani unaoonekana?`,
