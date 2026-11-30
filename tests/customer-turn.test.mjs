@@ -855,6 +855,22 @@ test('adding a device starts setup in the customer language, while a failed add 
   assert.equal(thanks.memory.support.waitingFor,'system');
 });
 
+test('Omada AP advice distinguishes the internet router from the controller and voucher setup', async () => {
+  const router = await say('Nina weza conect Ap ya Omada bila kuwa na Mikrtotik?');
+  assert.match(router.body, /bila router ya MikroTik.*Standalone Mode.*kuuza vocha/s);
+  const controller = await say('sina Omada Controller', router.memory);
+  assert.match(controller.body, /Standalone Mode.*WoteFy au LubFy.*Omada Controller/s);
+  assert.equal(controller.memory.setup.waitingForOmadaUse, true);
+  const voucher = await say('Nataka kuuza vocha za WoteFy', controller.memory);
+  assert.match(voucher.body, /portal ya WoteFy.*Omada Controller.*iliyohostiwa/);
+  assert.doesNotMatch(voucher.body, /Standalone Mode/);
+  const ordinary = await say('Wi-Fi ya kawaida', controller.memory);
+  assert.match(ordinary.body, /Standalone Mode/);
+  assert.doesNotMatch(ordinary.body, /vocha|portal/);
+  const english = await say('Do I need an Omada Controller for basic Wi-Fi?', { language: 'en' });
+  assert.match(english.body, /ordinary Wi-Fi.*Standalone Mode/);
+});
+
 test('an additional Omada AP reuses an existing site’s billing with a separate path for another site', async () => {
   const exact = 'Vip nikitaka kuongeza acces point nyingine ikiwa mwanzoni niliwekewa billing system kwenye omada je hiyo accespoint nilazima iwekewe billing system tens';
   const current = {language:'sw',systemInUse:'wotefy'};

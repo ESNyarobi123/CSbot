@@ -12,7 +12,7 @@ const families = [
   ['cambium', /\b(?:cambium|cnmaestro)\b/i],
 ] as const;
 type Family = typeof families[number][0];
-export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string };
+export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string; waitingForOmadaUse?: true };
 type SsidAction = 'hide' | 'stop';
 export type SsidHelpContext = { omada: boolean; action?: SsidAction };
 
@@ -101,6 +101,32 @@ const firmwareOf = (text: string) =>
 const modelOf = (text: string) =>
   /\b(?:h[ae]p[ -]+(?:ax\s*(?:lite|\d+)|ac\s*(?:lite|\d+)?|lite)|(?:eap|wr|rb|er|rap|c|ax)[- ]?\d{1,5}[a-z0-9-]*|[a-z]{2,9}-?\d{2,5}[a-z0-9-]*|rg-[a-z]{2,4}\d{3,5}[a-z0-9-]*)\b/i.exec(text)?.[0];
 
+function omadaRequirements(text: string, memory: Conversation['memory'], say: Say) {
+  const omada = familyOf(text) === 'omada';
+  const router = /\b(?:bila(?: kuwa na)?|without|no)\s+(?:(?:a|the|router ya)\s+)?(?:mikrotik|mikrtotik|mikrtik|microtick)\b/i.test(text);
+  const controller = /\b(?:bila(?: kuwa na)?|sina|hatuna|without|(?:i|we) don.t have|no|do (?:i|we) need|lazima (?:niwe|tuwe) na)\s+(?:(?:a|an|the)\s+)?(?:omada )?controller\b/i.test(text) &&
+    (omada || memory.setup?.family === 'omada');
+  const pending = memory.setup?.waitingForOmadaUse;
+  const platform = systemFrom(text) || memory.setup?.system || memory.systemInUse;
+  const billing = /\b(?:vocha|vouchers?|billing|portal|kuuza (?:wi-?fi|intaneti)|sell(?:ing)? wi-?fi)\b/i.test(text) || Boolean(systemFrom(text));
+  const ordinary = /\b(?:wi-?fi ya kawaida|wi-?fi tu|kwa nyumbani|ordinary wi-?fi|basic wi-?fi|regular wi-?fi|home (?:wi-?fi|use)|standalone)\b/i.test(text);
+  const asksPurpose = (omada && router) || controller;
+  const otherFamily = families.some(([family, pattern]) => family !== 'omada' && pattern.test(text));
+  if (!asksPurpose && !(pending && (billing || ordinary) && text.trim().split(/\s+/).length <= 9 && !otherFamily)) return;
+  const standalone = say('Kwa Wi-Fi ya kawaida, Omada EAP inaweza kufanya kazi kwenye *Standalone Mode*. Iunganishe kwenye LAN ya router yako na utumie umeme wa PoE unaolingana na modeli.',
+    'For ordinary Wi-Fi, an Omada EAP can run in *Standalone Mode*. Connect it to your router’s LAN and use the PoE power specified for the model.');
+  const paid = platform ? say(
+    `Kwa portal ya ${systemLabel(platform)} kwenye Omada, EAP inahitaji kusimamiwa na *Omada Controller*. Kagua kama site yako tayari ina Controller iliyohostiwa kabla ya kununua nyingine.`,
+    `For the ${systemLabel(platform)} portal on Omada, the EAP needs to be managed by an *Omada Controller*. Check whether your site already has a hosted controller before buying one.`) : say(
+    'Kwa vocha za WoteFy au LubFy kupitia Omada, EAP inahitaji kusimamiwa na *Omada Controller* ili portal ifanye kazi.',
+    'For WoteFy or LubFy vouchers through Omada, the EAP needs to be managed by an *Omada Controller* for the portal.');
+  memory.setup = { ...memory.setup, family: 'omada', system: platform, waitingForOmadaUse: !billing && !ordinary ? true : undefined };
+  const routerAnswer = router ? say('Ndiyo, unaweza kutumia Omada AP bila router ya MikroTik.',
+    'Yes, you can use an Omada AP without a MikroTik router.') : '';
+  const question = !billing && !ordinary ? say('Unataka Wi-Fi ya kawaida au kuuza vocha?', 'Do you want ordinary Wi-Fi or paid vouchers?') : '';
+  return [routerAnswer, !billing || ordinary ? standalone : '', !ordinary || billing ? paid : '', question].filter(Boolean).join('\n\n');
+}
+
 export function extraOmadaAccessPoint(text: string, memory: Conversation['memory'], say: Say, previous?: string) {
   if (supportQuestion(text) || pricing.test(text)) return;
   const ap = /\b(?:aps?|eap(?:[ -]?\d+)?|access?\s*points?)\b/i;
@@ -122,6 +148,10 @@ export function extraOmadaAccessPoint(text: string, memory: Conversation['memory
 }
 
 export function installationGuide(text: string, memory: Conversation['memory'], say: Say) {
+  if (!pricing.test(text) && !supportQuestion(text) && !emailOf(text)) {
+    const requirements = omadaRequirements(text, memory, say);
+    if (requirements) return requirements;
+  }
   const explicit = setupRequest.test(text) || addingDevice.test(text);
   const system = systemFrom(text);
   const named = familyOf(text);
