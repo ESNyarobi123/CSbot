@@ -1865,26 +1865,44 @@ async function answer(
     const roles = say('Kwa setup ya Wi-Fi unahitaji intaneti, router ya kuunganisha mtandao na access point ya kusambaza Wi-Fi kwa wateja. Mfumo wa billing unasimamia vocha au malipo.',
       'A Wi-Fi setup needs an internet connection, a router and an access point to spread Wi-Fi to customers. The billing system manages vouchers or payments.');
     const question = say('Eneo unalotaka kuhudumia ni la ndani au la nje?', 'Do you want to cover an indoor or an outdoor area?');
-    try {
-      const categories = ['router', 'access point'];
-      const lists = await Promise.all(categories.map(category => catalog(category, 24)));
-      const candidates = lists.map(list => list.items.filter(item => soldAsDevice(item) &&
-        item.available !== false && item.available_to_sell !== 0).slice(0, 2));
-      const options = candidates.flat().map(optionOf);
-      if (!options.length) return result(roles + '\n\n' + question);
-      memory.productOptions = options;
-      memory.lastOptionIds = options.map(option => option.id);
-      memory.optionQuery = 'access point';
-      const wantsSpecs = /\b(?:specifications?|specs?|sifa|maelezo)\b/i.test(newest);
-      const list = candidates.flat().map((item, index) => {
-        const notes = wantsSpecs && cleanSpecs(item.description).slice(0, 130);
-        return optionLines([options[index]], index) + (notes ? ' · ' + notes : '');
-      });
-      return result([roles, say('Mifano ya vifaa na bei za sasa kutoka POS', 'Equipment examples and current POS prices') +
-        '\n' + list.join('\n'), question].join('\n\n'));
-    } catch (error) {
-      return commercialUnavailable(error, 'Sijaweza kuhakiki bei za vifaa kwa sasa.', 'I couldn’t check current equipment prices.');
+    const terms = ['access point', 'router', 'gateway', 'mikrotik'];
+    const [accessPointLookup, ...routerLookups] = await Promise.allSettled(terms.map(term => catalog(term, 24)));
+    const available = (lookup: (typeof routerLookups)[number]) => lookup.status === 'fulfilled'
+      ? lookup.value.items.filter(item => item.available !== false && item.available_to_sell !== 0 && item.price.amount > 0)
+      : [];
+    const accessPoints = available(accessPointLookup).filter(soldAsAccessPoint).slice(0, 2);
+    const routerMatches = routerLookups.flatMap(available).filter(item => soldAsDevice(item) && !soldAsAccessPoint(item) &&
+      /\b(?:routers?|gateways?|hAP|RB\d+|CCR\d+|ER\d+)\b/i.test(`${item.name} ${item.category ?? ''}`));
+    const routers = [...new Map(routerMatches.map(item => [item.id, item])).values()].slice(0, 2);
+    const options = [...routers, ...accessPoints].map(optionOf);
+    if (!options.length) {
+      const failures = [accessPointLookup, ...routerLookups].filter(lookup => lookup.status === 'rejected');
+      const failed = failures.find(lookup => retryableSourceFailure(lookup.reason)) ?? failures[0];
+      if (failed) return commercialUnavailable(failed.reason,
+        roles + '\n\nSijaweza kuhakiki bei za vifaa kwa sasa.',
+        roles + '\n\nI couldn’t check current equipment prices.');
+      return result(roles + '\n\n' + question);
     }
+    memory.productOptions = options;
+    memory.lastOptionIds = options.map(option => option.id);
+    memory.optionQuery = accessPoints.length ? 'access point' : 'router';
+    const wantsSpecs = coverageQuestion(newest);
+    const catalogGroup = (title: string, items: typeof routers, offset: number, unavailable: string) => {
+      if (!items.length) return unavailable;
+      return title + '\n' + items.map((item, index) => {
+        const specs = wantsSpecs ? cleanSpecs(item.description) : '';
+        const notes = specs.length > 180 ? specs.slice(0, 177).trimEnd() + '…' : specs;
+        return optionLines([options[offset + index]], offset + index) + (wantsSpecs
+          ? '\n   ' + (notes || say('Vipimo havijaorodheshwa kwenye POS.', 'Specifications are not listed in the POS.'))
+          : '');
+      }).join('\n');
+    };
+    return result([roles, say('Mifano ya vifaa na bei za sasa kutoka POS', 'Equipment examples and current POS prices'),
+      catalogGroup(say('*Router na gateway*', '*Routers and gateways*'), routers, 0,
+        say('Sijathibitisha bei ya router kwa sasa.', 'I haven’t verified a router price yet.')),
+      catalogGroup('*Access point*', accessPoints, routers.length,
+        say('Sijathibitisha bei ya access point kwa sasa.', 'I haven’t verified an access point price yet.')),
+      question].join('\n\n'));
   }
   if (!onlyDetect && memory.survey && !memory.survey.purpose && !monthly && !signup) {
     const place = surveySite.exec(newest.trim());

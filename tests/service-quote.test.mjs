@@ -5,7 +5,7 @@ import { after, test } from 'node:test';
 // The catalog is a real HTTP call in production, so the test uses one too.
 const products = [
   { id: 'eap650', name: 'TP LINK EAP 650', sku: 'EAP650', type: 'Stocked', unit: 'pcs',
-    brand: 'TP LINK OMADA', category: 'OUTDOOR ACCESS POINT',
+    brand: 'TP LINK OMADA', category: 'OUTDOOR ACCESS POINT', description: '<p>Wi-Fi 6 AX3000</p>',
     price: { amount: 450000, currency: 'TZS' }, images: [] },
   { id: 'ap-a', name: 'AP INSTALLATION TYPE A', sku: 'AP-A', type: 'Service', unit: 'Job',
     price: { amount: 120000, currency: 'TZS' }, images: [] },
@@ -20,6 +20,7 @@ const products = [
 ];
 
 const proformas = [];
+const unavailableSearches = new Set();
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://fixture');
   const tokens = (url.searchParams.get('search') ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -41,6 +42,14 @@ const server = createServer(async (req, res) => {
       setup_fee: { amount: 5000, currency: 'TZS' }, features: [] },
   ] });
   if (url.pathname === '/products') {
+    const search = url.searchParams.get('search');
+    if (unavailableSearches.has(search)) return res.writeHead(503).end('{}');
+    if (search === 'access point') return reply({ items: [products[5], products[1], products[0]] });
+    if (search === 'router') return reply({ items: [] });
+    if (search === 'gateway' || search === 'mikrotik') return reply({ items: [
+      { id:'shop-gateway', name:'GIGABIT VPN GATEWAY', sku:'GVPN', type:'Stocked', category:'GATEWAY',
+        price:{amount:210000,currency:'TZS'}, images:[] },
+    ] });
     return reply({ items: products.filter(item => tokens.every(token =>
       `${item.name} ${item.sku} ${item.brand ?? ''}`.toLowerCase().includes(token))) });
   }
@@ -72,6 +81,31 @@ const client = { query: async () => ({ rows: [] }) };
 after(() => server.close());
 
 const say = (sw) => sw;
+
+test('a setup request shows verified live prices and keeps findings when a catalog category fails', async () => {
+  const chat = {id:'playground', stage:'inquiry', memory:{language:'sw'}};
+  const request = 'Nitumie vifaa vya kutengeneza wifi system na bei zake na specifications zake zote';
+  const full = await customerTurn(client, chat, request, []);
+  assert.match(full.body, /1\. GIGABIT VPN GATEWAY — TZS 210,000\n   Vipimo havijaorodheshwa/);
+  assert.match(full.body, /2\. TP LINK EAP 650 — TZS 450,000\n   Wi-Fi 6 AX3000/);
+  assert.deepEqual(full.memory.lastOptionIds, ['shop-gateway','eap650']);
+  assert.doesNotMatch(full.body, /CAT 6|INSTALLATION/);
+  unavailableSearches.add('access point');
+  try {
+    const partial = await customerTurn(client, chat, request, []);
+    assert.match(partial.body, /GIGABIT VPN GATEWAY — TZS 210,000/);
+    assert.match(partial.body, /Sijathibitisha bei ya access point/);
+    assert.deepEqual(partial.memory.lastOptionIds, ['shop-gateway']);
+    assert.doesNotMatch(partial.body, /TP LINK EAP 650/);
+    for (const term of ['router', 'gateway', 'mikrotik']) unavailableSearches.add(term);
+    const unavailable = await customerTurn(client, chat, request, []);
+    assert.match(unavailable.body, /router ya kuunganisha.*access point/);
+    assert.match(unavailable.body, /Sijaweza kuhakiki bei/);
+    assert.equal(unavailable.retryCommercial, true);
+  } finally {
+    unavailableSearches.clear();
+  }
+});
 
 test('asking only for installation and cable is not a product search', () => {
   const question = 'Je bei ya installation ni shingapi na waya meter 15 jumla shingapi';
