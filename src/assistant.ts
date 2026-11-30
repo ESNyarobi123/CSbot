@@ -1123,9 +1123,11 @@ async function answer(
   const pendingBillingChoice = memory.billingChoicePending;
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
   const pendingPaymentSettings = !newSite && memory.paymentSettingsPending;
+  const previousSubscription = !newSite ? memory.omadaSubscription : undefined;
   delete memory.billingChoicePending;
   delete memory.omadaBandChoicePending;
   delete memory.paymentSettingsPending;
+  delete memory.omadaSubscription;
   const packageSystem = pendingDashboard === 'package_kind' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   if (!onlyDetect) {
@@ -1195,8 +1197,9 @@ async function answer(
       return { body, memory: { ...memory, language } };
     }
     const planCapacity = !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
-      omadaSubscriptionInquiry(newest, previousCustomerText, memory.systemInUse);
+      omadaSubscriptionInquiry(newest, previousCustomerText, memory.systemInUse, previousSubscription);
     if (planCapacity) {
+      memory.omadaSubscription = planCapacity;
       return { body: await omadaSubscriptionAnswer(planCapacity, say), memory: { ...memory, language },
         trace: ['Checked live subscription pricing and Omada capacity'] };
     }

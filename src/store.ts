@@ -41,6 +41,7 @@ export interface Conversation {
     product?: { id: string; name: string };
     lastQuote?: string;
     installationQuote?: import('./installation-quote.js').InstallationQuoteContext;
+    omadaSubscription?: import('./installation-quote.js').OmadaSubscription;
     plan?: { kind?: 'subscription' | 'wifi' | 'bundle'; site?: string };
     productOptions?: { id: string; name: string; sku?: string; price?: string; coverage?: number }[];
     /** The query behind productOptions, so "model zingine?" can widen the list. */

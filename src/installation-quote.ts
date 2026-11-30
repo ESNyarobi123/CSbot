@@ -3,6 +3,7 @@ import { systemFrom, systemLabel } from './customer-text.js';
 
 type Say = (sw: string, en: string) => string;
 type System = typeof systemName.options[number];
+export type OmadaSubscription = { count: number; systems: readonly System[] };
 type Price = { amount: number; currency: string };
 type Device = { id?: string; name: string; category?: string | null; type?: string; price: Price };
 type QuoteProgress = 'supply' | 'cable' | 'system' | 'plan';
@@ -33,11 +34,7 @@ const lubfyNamed = /\blub[ -]?fy\b/i;
 const omadaDevices = /\b(?:omada|eaps?|eap[ -]?\d+|aps?|access points?)\b/i;
 const deviceCount = /\b(?:aps?|access points?|vifaa?)\s*(?:vi\s*)?(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja)\b|\b(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja)\s*(?:eaps?|aps?|access points?)\b/i;
 
-function omadaSubscriptionCount(text: string) {
-  const statedPrice = (wotefyNamed.test(text) || lubfyNamed.test(text)) && /\b(?:fee|cost|how much|bei|gharama|malipo)\b/i.test(text);
-  if (!omadaDevices.test(text) || (!planCharge.test(text) && !statedPrice) ||
-      /\b(?:nunua|buy|purchase|hardware only|vifaa pekee)\b/i.test(text) || cableWords.test(text) || installationWords.test(text)) return;
-  const match = deviceCount.exec(text);
+function countedDevices(match: RegExpExecArray | null) {
   const value = (match?.[1] ?? match?.[2])?.toLowerCase();
   if (value) {
     const count = counts[value] ?? Number(value);
@@ -45,19 +42,40 @@ function omadaSubscriptionCount(text: string) {
   }
 }
 
-export function omadaSubscriptionInquiry(text: string, previousText: string | undefined, systemInUse: System | undefined) {
+function omadaSubscriptionCount(text: string) {
+  const statedPrice = (wotefyNamed.test(text) || lubfyNamed.test(text)) && /\b(?:fee|cost|how much|bei|gharama|malipo)\b/i.test(text);
+  if (!omadaDevices.test(text) || (!planCharge.test(text) && !statedPrice) ||
+      /\b(?:nunua|buy|purchase|hardware only|vifaa pekee)\b/i.test(text) || cableWords.test(text) || installationWords.test(text)) return;
+  return countedDevices(deviceCount.exec(text));
+}
+
+export function omadaSubscriptionInquiry(
+  text: string, previousText: string | undefined, systemInUse: System | undefined, previous?: OmadaSubscription,
+): OmadaSubscription | undefined {
   const direct = omadaSubscriptionCount(text);
-  const simpleFollowup = /^(?:(?:niambie|naomba|na|so|and)\s+)?(?:bei yake(?: yake)?(?: inakuwa je)?|how much(?: is it)?|(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?: je)?)[.!? ]*$/i.test(text.trim());
-  const count = direct ?? (simpleFollowup && previousText ? omadaSubscriptionCount(previousText) : undefined);
+  const simpleFollowup = /^(?:(?:niambie|naomba|na|so|and|what about|kwa)\s+)?(?:bei yake(?: yake)?(?: inakuwa je)?|how much(?: is it)?|(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?: je)?)(?:\s+(?:mkuu|boss|please))?[.!? ]*$/i.test(text.trim());
+  const lastCount = previous?.count ?? (previousText && omadaSubscriptionCount(previousText));
+  const transition = /^(?:(?:na|au|and|what about|instead(?: with)?|vipi kwa)\s+)?(?:(?:(?:u|ni|tu)kiwa na|ikiwa ni|if (?:i|we) have)\s+)|^(?:na|au|and|what about|instead(?: with)?|vipi kwa)\s+/i;
+  const adjustment = transition.exec(text.trim());
+  const comparison = adjustment && text.trim().slice(adjustment[0].length)
+    .replace(/\s+(?:kwenye|kwa|on|with)\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+je)?(?=[.!? ]*$)/i, '')
+    .replace(/\s+(?:vya|of)\s+(?:omada|eaps?)(?=[.!? ]*$)/i, '')
+    .replace(/\s+(?:je|mkuu|instead)[.!? ]*$/i, '').replace(/[.!? ]+$/, '');
+  const size = lastCount && comparison && deviceCount.exec(comparison);
+  const changedCount = size && size[0] === comparison ? countedDevices(size) : undefined;
+  const count = direct ?? changedCount ?? (simpleFollowup && lastCount);
   if (!count) return;
-  const context = direct ? text : text + ' ' + previousText;
-  const compares = wotefyNamed.test(context) && lubfyNamed.test(context);
-  const system = systemFrom(text) || (compares ? undefined : systemFrom(context) || systemInUse);
-  return { count, systems: system ? [system] : ['wotefy', 'lubfy'] as const };
+  const named = systemFrom(text);
+  if (named) return { count, systems: [named] };
+  if (wotefyNamed.test(text) && lubfyNamed.test(text)) return { count, systems: ['wotefy', 'lubfy'] };
+  if (previous) return { count, systems: previous.systems };
+  const compares = !direct && previousText && wotefyNamed.test(previousText) && lubfyNamed.test(previousText);
+  const system = compares ? undefined : (!direct && previousText && systemFrom(previousText)) || systemInUse;
+  return { count, systems: system ? [system] : ['wotefy', 'lubfy'] };
 }
 
 export async function omadaSubscriptionAnswer(
-  request: NonNullable<ReturnType<typeof omadaSubscriptionInquiry>>, say: Say,
+  request: OmadaSubscription, say: Say,
 ) {
   const replies = await Promise.all(request.systems.map(async system => {
     const label = systemLabel(system);

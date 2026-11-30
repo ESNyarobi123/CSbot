@@ -433,6 +433,18 @@ test('a requested AP count prices the platform subscription without rewriting an
   assert.equal(result.stage,undefined);
   const follow = await customerTurn(client,chat,'niambie bei yake yake inakuwa je',[{direction:'inbound',body:question}]);
   assert.match(follow.body,/AP 4.*LubFy Ultra/s);
+  const smaller = await customerTurn(client,{...chat,memory:result.memory},'Na nikiwa na AP 2?',[]);
+  assert.match(smaller.body,/AP 2.*WoteFy.*LubFy Power/s);
+  assert.deepEqual(smaller.memory.installationQuote,memory.installationQuote);
+  const selected = await customerTurn(client,{...chat,memory:smaller.memory},'LubFy je mkuu?',[]);
+  assert.match(selected.body,/AP 2.*LubFy Power/s);
+  assert.doesNotMatch(selected.body,/WoteFy/);
+  const larger = await customerTurn(client,{...chat,memory:selected.memory},'And if I have 7 APs?',[]);
+  assert.match(larger.body,/LubFy.*(?:no plan for 7 devices|unaotosha vifaa 7)/);
+  assert.doesNotMatch(larger.body,/WoteFy/);
+  const shopping = await customerTurn(client,{...chat,memory:selected.memory},'Bei ya EAP 650?',[]);
+  assert.match(shopping.body,/EAP 650.*450,000/);
+  assert.equal(shopping.memory.omadaSubscription,undefined);
   const english = await customerTurn(client,{...chat,memory:{language:'en'}},'How much is LubFy monthly for 7 EAPs?',[]);
   assert.match(english.body,/no plan for 7 devices/);
 });
