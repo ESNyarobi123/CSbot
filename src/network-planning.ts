@@ -9,17 +9,36 @@ type Say = (sw: string, en: string) => string;
 type Option = NonNullable<Memory['productOptions']>[number];
 type Item = Awaited<ReturnType<typeof searchProducts>>['items'][number];
 
-export type CoverageExtension = { distance?: number; checking?: 'cable' | 'line_of_sight' };
+export type CoverageExtension = { distance?: number; checking?: 'cable' | 'line_of_sight'; unitRange?: [number, number] };
 
 export function extendCoverage(text: string, pending: CoverageExtension | undefined, say: Say) {
   const network = /\b(?:wi[ -]?fi|hotspot|signal|internet|intranet|intaneti|mtandao|coverage)\b/i;
   const extending = /\b(?:kuongeza umbali|kuongeza (?:eneo|signal)|extend(?:ing)? (?:my |the |our )?(?:wi[ -]?fi|coverage|range|signal|network)|expand(?:ing)? (?:my |the )?coverage|boost(?:ing)? (?:my |the )?(?:wi[ -]?fi|signal))\b/i;
-  const requested = network.test(text) && extending.test(text);
+  const asksForReach = /\b(?:kifaa gani|AP gani|which (?:device|equipment|AP)|what (?:device|equipment|AP))\b/i.test(text) &&
+    /\b(?:umbali|inaweza kwenda|inafikia|reach\w*|cover\w*)\b/i.test(text);
   const acknowledgement = /^(?:ndy|ndiyo|ndio|ndo|yes|yeah|sawa|ok(?:ay)?)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
+  const mixedRange = asksForReach &&
+    /\b(?:kilomita|kilometa|kilomera|kilomet(?:er|re)s?|km)\s*(\d{1,5})\s*(?:hadi|mpaka|to|[-–])\s*(?:mita|mia|met(?:er|re)s?)\s*(\d{1,5})\b|\b(\d{1,5})\s*(?:km|kilomet(?:er|re)s?)\s*(?:to|[-–])\s*(\d{1,5})\s*(?:m|met(?:er|re)s?)\b/i.exec(text);
+  const first = mixedRange ? Number(mixedRange[1] ?? mixedRange[3]) : 0;
+  const last = mixedRange ? Number(mixedRange[2] ?? mixedRange[4]) : 0;
+  const mixedUnits = first > 0 && last > 0 && first * 1000 > last;
+  const unitRange: CoverageExtension['unitRange'] = mixedUnits ? [first, last] : pending?.unitRange;
+  const units = /^(?:(?:ni|kwa|in)\s+)?(mita|met(?:er|re)s?|kilomita|kilomet(?:er|re)s?|km)(?:\s+(?:tu|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
+  if (unitRange && (mixedUnits || acknowledgement || units)) {
+    const span = [...unitRange].sort((a, b) => a - b).join('–');
+    if (!units) return { body: say(`Unamaanisha *mita ${span}* au *kilomita ${span}*? Aina ya kifaa inategemea kipimo hicho.`,
+      `Do you mean *${span} metres* or *${span} kilometres*? The equipment depends on that unit.`), pending: { unitRange } };
+    if (/^k/i.test(units)) return { body: say(`Kwa kilomita ${span}, tunahitaji kuchunguza njia ya kuunganisha maeneo hayo kupitia mtoa huduma au kiungo kilichosanifiwa kwa umbali huo. Ni maeneo gani mawili unayotaka kuunganisha?`,
+      `At ${span} kilometres, we need to assess a provider connection or a link engineered for that route. Which two locations are you connecting?`) };
+    return { body: say(`Kwa mita ${span}, unataka kuunganisha maeneo mawili au kusambaza Wi-Fi kwa simu katika eneo lote? Hilo litaamua kama tuangalie kiungo cha *point-to-point* au mpangilio wa access point.`,
+      `For ${span} metres, are you linking two locations or providing phone Wi-Fi throughout the area? That determines whether to look at a *point-to-point* link or access point placement.`), pending: { distance: Math.max(...unitRange) } };
+  }
   const statedDistance = siteDistance(text);
+  const requested = network.test(text) && extending.test(text);
   const distance = statedDistance ?? pending?.distance;
   const sameBuilding = /\b(?:jengo (?:moja|hilohilo)|nyumba (?:moja|ileile)|(?:the )?same (?:building|house)|one building)\b/i.test(text);
-  const separateBuilding = /\b(?:jengo (?:jingine|jengine)|nyumba (?:nyingine|nyengine)|majengo mawili|(?:another|a different|second) building|two buildings)\b/i.test(text);
+  const separateBuilding = /\b(?:jengo (?:jingine|jengine)|nyumba (?:nyingine|nyengine)|majengo mawili|maeneo mawili|(?:another|a different|second) building|two (?:buildings|locations))\b/i.test(text);
+  const wholeArea = /^(?:ni |kwa |for )?(?:eneo lote|simu za wateja|the whole area|phone coverage)[.! ]*$/i.test(text.trim());
   const layout = sameBuilding !== separateBuilding;
   const no = /^(?:hapana|no)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
   if (pending?.checking === 'line_of_sight' && (acknowledgement || no)) return { body: no ? say(
@@ -32,7 +51,10 @@ export function extendCoverage(text: string, pending: CoverageExtension | undefi
     'Without a cable route, consider a mesh system compatible with your hardware. Put the second unit where it still receives a strong signal from the first.') : say(
     'Basi unaweza kuunganisha access point kwa waya kwenye router uliyonayo. Chagua AP ya ndani au ya nje kulingana na mahali pa kuifunga.',
     'Then you can wire an access point to your existing router. Choose an indoor or outdoor AP to suit the mounting location.') };
-  if (!requested && !(pending && (acknowledgement || statedDistance || layout))) return;
+  if (!requested && !(pending && (acknowledgement || statedDistance || layout || wholeArea))) return;
+  if (wholeArea) return { body: say(
+    'Kwa Wi-Fi kwenye eneo lote, panga access point karibu na sehemu ambazo watu watatumia simu. Gawa eneo kulingana na kuta, miti na uwepo wa umeme. Umbali pekee hautoshi kukadiria idadi ya AP.',
+    'For Wi-Fi throughout the area, plan access points near the places people will use their phones. Divide the site around walls, trees and power availability. Distance alone cannot determine the AP count.') };
   if (layout && separateBuilding) return { body: say(
     'Kwa jengo lingine, ikiwa hakuna njia ya kupitisha waya, angalia vifaa vya kiungo cha *point-to-point*. Kiungo kinaleta mtandao kwenye jengo la pili, halafu access point huko inatoa Wi-Fi kwa watumiaji. Je, ukiwa mahali pa kuweka kifaa kwenye jengo la kwanza, unaona la pili bila kizuizi?',
     'For a separate building with no cable route, consider a *point-to-point* bridge. It brings the network to the second building, where an access point provides Wi-Fi. Is there clear line of sight between the two mounting points?'), pending: { distance, checking: 'line_of_sight' as const } };

@@ -1262,7 +1262,15 @@ async function answer(
     memory: { ...memory, language } };
     if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
       const extension = !supportQuestion(newest) && !cableWords.test(newest) && extendCoverage(newest, memory.coverageExtension, say);
-      if (extension) return { body: extension.body, memory: { ...memory, language, coverageExtension: extension.pending } };
+      if (extension) {
+        if (extension.pending?.unitRange) {
+          if (previousFacts.coverage_m && !newSite) memory.facts.coverage_m = previousFacts.coverage_m;
+          else delete memory.facts.coverage_m;
+        } else if (memory.coverageExtension?.unitRange && extension.pending?.distance) {
+          memory.facts.coverage_m = String(extension.pending.distance);
+        }
+        return { body: extension.body, memory: { ...memory, language, coverageExtension: extension.pending } };
+      }
       const rental = rentalWifiAdvice(newest, say);
       if (rental) return { body: rental, memory: { ...memory, language, survey: { waitingFor: 'site' } } };
       const ssid = ssidControls(newest, history.slice(-10).reverse()

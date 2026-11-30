@@ -723,6 +723,26 @@ test('a venue comparison extends a Wi-Fi business discussion without repeating s
   assert.doesNotMatch(response.body, /mapato na gharama|Unalenga mtaa gani/);
 });
 
+test('mixed distance units trigger a clarification without advancing an unrelated support case', async () => {
+  const support = { system: 'wotefy', waitingFor: 'problem' };
+  const question = await say('Ni kifaa gani ambacho kinaweza kwenda umbali wa kilomera250 hadi mia300 na kinasapoti kifaa chenu', { support });
+  assert.match(question.body, /mita 250–300.*kilomita 250–300/);
+  assert.equal(question.handoff, undefined);
+  assert.deepEqual(question.memory.support, support);
+  assert.equal(question.memory.facts.coverage_m, undefined);
+  const metres = await say('Mita mkuu', question.memory);
+  assert.match(metres.body, /mita 250–300.*maeneo mawili.*eneo lote/);
+  assert.equal(metres.memory.facts.coverage_m, '300');
+  const area = await say('Eneo lote', metres.memory);
+  assert.match(area.body, /access point.*simu/);
+  const kilometres = await say('Kilomita', question.memory);
+  assert.match(kilometres.body, /kilomita 250–300.*mtoa huduma/);
+  const english = await say('Which device will cover 2 km to 3 metres?', { language: 'en' });
+  assert.match(english.body, /metres.*kilometres/);
+  const consistent = await say('Which device will cover 2 km to 3000 metres?', { language: 'en' });
+  assert.equal(consistent.memory.coverageExtension?.unitRange, undefined);
+});
+
 test('extending a network continues through a short yes, distance, and building layout', async () => {
   const memory = { language: 'sw', lastQuote: 'MIKROTIK HAP AX2', product: { id: 'hap', name: 'MIKROTIK HAP AX2' } };
   const request = await say('Na kifaa kingine cha kuongeza umbali wa intranet', memory);
