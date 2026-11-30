@@ -213,6 +213,31 @@ test('an unauthorized wallet transaction interrupts routine withdrawal and suppo
   }
 });
 
+test('a pending funds caption keeps its payment meaning when an image is attached', async () => {
+  const lastSupport = {system:'wotefy',problem:'Swali la gateway'};
+  const memory = {language:'sw',lastSupport,handoffPending:true};
+  const first = await customerTurn(client,chat(memory),'Ela yangu ip pending mbn',[],false,{count:1});
+  assert.match(first.body,/Pending.*pesa uliyoomba kutoa.*malipo/);
+  assert.doesNotMatch(first.body,/picha|IP ya router|imefika/);
+  assert.equal(first.memory.dashboardQuestion,'pending_payment_type');
+  assert.deepEqual(first.memory.lastSupport,lastSupport);
+  const payout = await say('Ya kutoa',first.memory);
+  assert.match(payout.body,/Withdrawals.*Tarehe.*Kiasi/);
+  assert.equal(payout.memory.dashboardQuestion,'pending_withdrawal_details');
+  assert.equal(payout.stage,undefined);
+  const payment = await say('Malipo ya mteja',first.memory);
+  assert.match(payment.body,/historia ya malipo/);
+  const details = await say('Tarehe 22 Nov 2026, Kiasi TZS 20,000',payout.memory);
+  assert.equal(details.supportAlert,'payment_review');
+  assert.equal(details.handoff,true);
+  assert.equal(details.memory.lastSupport.system,'wotefy');
+  assert.match(details.memory.lastSupport.checkResult,/22 Nov 2026.*TZS 20,000/);
+  const lubfy = await say('My LubFy withdrawal is still pending',{language:'en'});
+  assert.match(lubfy.body,/withdrawal history under \*Wallet\*/);
+  const voucher = await say('I paid for Wi-Fi but my access is still pending',{language:'en',systemInUse:'lubfy'});
+  assert.match(voucher.body,/payment status.*pending payment/);
+});
+
 test('an expired platform subscription gets renewal steps, distinct from voucher or payment support', async () => {
   const unknown = await say('Jinsi ya kulipia mfumo ukiwa muda umeisha');
   assert.match(unknown.body,/Unatumia WoteFy au LubFy/);

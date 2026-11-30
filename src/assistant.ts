@@ -23,7 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, requestsOmadaRecovery, supportCheckHelp, supportCheckPending, supportIntake, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { paymentDisputeDetails, paymentHelp, reportsUnauthorizedPayment } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, reportsUnauthorizedPayment } from './payment-help.js';
 import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1148,10 +1148,37 @@ async function answer(
       delete memory.support;
       delete memory.supportUpdate;
       delete memory.diagnosticRequest;
+      delete memory.dashboardQuestion;
       return { body: say(
         'Nimepokea taarifa kwamba hukuidhinisha muamala huo. Unahitaji ukaguzi wa haraka wa timu ya malipo. Kama muamala unaonekana pia kwa mtoa huduma wako wa malipo, uripoti kupitia njia yake rasmi. Ficha PIN, nenosiri na OTP kwenye taarifa utakazotuma hapa.',
         'I’ve received your report that you did not authorize the transaction. Our payments team needs to review it promptly. If it also appears with your payment provider, report it through their official channel. Keep your PIN, password and verification codes private.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_dispute' };
+    }
+    const paymentDetails = paymentDetailsForReview(newest, pendingDashboard);
+    if (paymentDetails) {
+      memory.lastSupport = {
+        problem: pendingDashboard === 'pending_withdrawal_details'
+          ? say('Ombi la kutoa pesa linaonyesha Pending.', 'Withdrawal is showing Pending.')
+          : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.'),
+        system: systemFrom(newest) || memory.system || memory.systemInUse,
+        checkResult: paymentDetails,
+      };
+      delete memory.support;
+      delete memory.supportUpdate;
+      delete memory.diagnosticRequest;
+      delete memory.dashboardQuestion;
+      return { body: say('Nimepokea tarehe na kiasi. Taarifa hizi zinasaidia timu kufuatilia muamala.',
+        'I have the date and amount. The team can use these details to trace the transaction.'),
+      memory: { ...memory, language }, handoff: true, supportAlert: 'payment_review' };
+    }
+    if (asksAboutPendingFunds(newest, pendingDashboard === 'pending_payment_type')) {
+      const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system ||
+        (!newSite && memory.handoffPending ? memory.lastSupport?.system : undefined) || '';
+      const help = pendingFundsHelp(newest, system, say);
+      memory.dashboardQuestion = help.needsType ? 'pending_payment_type' :
+        help.withdrawal ? 'pending_withdrawal_details' : 'pending_payment_details';
+      if (system) memory.system = system;
+      return { body: help.body, memory: { ...memory, language } };
     }
     if (requestsOmadaRecovery(newest)) {
       const system = systemFrom(newest.replace(/\b(?:https?:\/\/)?(?:[\w-]+\.)*(?:ssdomada|lubfy)\.(?:site|online)(?:\/\S*)?/gi, ' ')) || undefined;

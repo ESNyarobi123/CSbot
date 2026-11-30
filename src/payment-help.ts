@@ -1,4 +1,4 @@
-import { supportQuestion, systemLabel, type systemFrom } from './customer-text.js';
+import { supportQuestion, symptomOf, systemLabel, type systemFrom } from './customer-text.js';
 import { supportSystemAnswer } from './support.js';
 
 type Say = (sw: string, en: string) => string;
@@ -17,15 +17,44 @@ export function reportsUnauthorizedPayment(text: string) {
   return transaction.test(text) && deniedTransaction.test(text) && !hypotheticalDispute.test(text.trim());
 }
 
+const pendingFunds = /\b(?:pending|inachakatwa|yanasubiri|inasubiri uthibitisho|still processing)\b/i;
+const paymentTypeAnswer = /^(?:(?:ni|ya|ni ya|kuhusu|it.s|it is|a|the)\s+)*(?:kutoa(?: (?:pesa|fedha))?|withdrawal|payout|malipo(?: (?:ya mteja|niliyofanya|niliyopokea))?|payment|transfer)[.! ]*$/i;
+
+export function asksAboutPendingFunds(text: string, choosingType = false) {
+  if (choosingType && paymentTypeAnswer.test(text.trim())) return true;
+  const symptom = symptomOf(text);
+  return pendingFunds.test(text) && !symptom &&
+    (transaction.test(text) || /\b(?:hela|ela|money|funds)\b/i.test(text));
+}
+
+export function pendingFundsHelp(text: string, system: ReturnType<typeof systemFrom>, say: Say) {
+  const payout = withdrawal.test(text);
+  const payment = /\b(?:malipo|payments?|muamala wa kulipa|transfer|nililipa|nimelipa|niliyolipa|paid)\b/i.test(text);
+  if (!payout && !payment) return { needsType: true, body: say(
+    '*Pending* inaonyesha muamala bado haujakamilika au haujathibitishwa. Unamaanisha pesa uliyoomba kutoa, au malipo uliyotuma au uliyotarajia kupokea?',
+    '*Pending* means the transaction hasn’t completed or been confirmed yet. Is this a withdrawal, or a payment you sent or expected to receive?') };
+  const place = payout ? (system === 'wotefy' ? '*Withdrawals*' : system === 'lubfy' ? say('historia ya kutoa pesa kwenye *Wallet*', 'withdrawal history under *Wallet*') :
+    say('historia ya kutoa pesa kwenye akaunti yako', 'your account’s withdrawal history')) : say('historia ya malipo kwenye akaunti yako', 'your account’s payment history');
+  return { withdrawal: payout, body: say(
+    `Fungua ${place} na uchague muamala huo. Hapo utaona hali iliyorekodiwa. Ikiendelea kuonyesha *Pending*, tuma “Tarehe” na “Kiasi” kama vinavyoonekana kwenye muamala ili timu iufuatilie. Kama pesa tayari imekatwa, subiri uthibitisho kabla ya kujaribu tena.`,
+    `Open ${place} and select that transaction to see its recorded status. If it still shows *Pending*, send the “Date” and “Amount” shown so the team can trace it. If you were already charged, wait for confirmation before trying again.`) };
+}
+
 export function paymentDisputeDetails(text: string) {
-  const date = /^(?:tarehe|date)\s*:\s*(\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/im.exec(text)?.[1];
-  const amount = /^(?:kiasi|amount)\s*:\s*((?:TZS|TSH|USD|KES|UGX|€|\$)\s*\d[\d,. ]{0,17})\b/im.exec(text)?.[1]?.trim();
+  const date = /\b(?:tarehe|date)\s*:?\s*(\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/i.exec(text)?.[1];
+  const amount = /\b(?:kiasi|amount)\s*:?\s*((?:TZS|TSH|USD|KES|UGX|€|\$)\s*\d[\d,. ]{0,17})\b/i.exec(text)?.[1]?.trim();
   const status = /^(?:hali|status)\s*:\s*(pending|completed|successful|failed|processed|canceled|cancelled|inachakatwa|imekamilika)\b/im.exec(text)?.[1];
   return [
     date && 'Tarehe ' + date,
     amount && 'Kiasi ' + amount,
     status && 'Hali ' + status,
   ].filter(Boolean).join(' · ');
+}
+
+export function paymentDetailsForReview(text: string, question?: string) {
+  if (question !== 'pending_withdrawal_details' && question !== 'pending_payment_details') return;
+  const details = paymentDisputeDetails(text);
+  return /\bTarehe\b.*\bKiasi\b/.test(details) ? details : undefined;
 }
 const withdrawalPlatform = {
   sw: 'Unatumia WoteFy au LubFy? Nitakuonyesha sehemu ya kutoa pesa na mahali pa kuhakiki ada kabla ya kuthibitisha.',
