@@ -80,6 +80,44 @@ test('a greeting receives a welcome on a new or active chat', async () => {
   }
 });
 
+test('greeting shorthand and well-being questions get a reply in Kiswahili', async () => {
+  for (const [text, expected] of [['Hbar', /^Habari/], ['Uko poa', /^Niko poa/]]) {
+    const reply = await say(text, { language: 'en' });
+    assert.match(reply.body, expected);
+    assert.equal(reply.memory.language, 'sw');
+  }
+  assert.equal((await say('.')).body, '');
+  assert.match((await say('Hbar, vifaa vina waka na kuzima')).body, /tatizo|WoteFy|umeme/i);
+});
+
+test('a returning WoteFy user reports early voucher disconnection without repeating the platform', async () => {
+  const topic = [{ direction: 'inbound', body: 'Kuhusu WoteFy' }];
+  const introduction = await say(topic[0].body);
+  assert.match(introduction.body, /kujiunga na WoteFy.*tayari unaitumia/);
+  assert.equal(introduction.memory.system, 'wotefy');
+  assert.equal(introduction.memory.systemInUse, undefined);
+  const confirmation = 'Natumia tayari mfumo huo';
+  const inUse = await say(confirmation, {}, topic);
+  assert.equal(inUse.memory.systemInUse, 'wotefy');
+  const vague = await say('Kuna kitu kinani changanya na kunivuruga', inUse.memory, topic);
+  const history = [...topic, { direction: 'inbound', body: confirmation }];
+  const report = 'Mtu anakuja unampa voucher anatoka baada ya dakika tano mfumo unamtoa tena na kudai tena voucher';
+  const old = { support: { waitingFor: 'problem' } };
+  for (const memory of [vague.memory, old]) {
+    const reply = await say(report, memory, history);
+    assert.equal(reply.memory.support.system, 'wotefy');
+    assert.equal(reply.memory.support.waitingFor, 'check');
+    assert.match(reply.body, /muda uliowekwa.*vocha moja/);
+    assert.doesNotMatch(reply.body, /WoteFy au LubFy/);
+  }
+  const explicit = await say('Kwa LubFy, voucher inaisha mapema', { systemInUse: 'wotefy' }, history);
+  assert.equal(explicit.memory.support.system, 'lubfy');
+  const ambiguous = await say(report, { system: 'wotefy' }, [{ direction: 'inbound', body: 'WoteFy au LubFy?' }]);
+  assert.equal(ambiguous.memory.support.waitingFor, 'system');
+  const elsewhere = await say('Kwenye site yangu mpya voucher inaisha mapema', { systemInUse: 'wotefy' }, history);
+  assert.equal(elsewhere.memory.support.waitingFor, 'system');
+});
+
 test('a safe WhatsApp name or handle gives a personal greeting once in a day', async () => {
   const named = { ...chat(), customer_name: 'Asha Juma 🌿' };
   const first = await customerTurn(client, named, 'Habari', []);

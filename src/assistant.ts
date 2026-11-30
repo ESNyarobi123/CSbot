@@ -15,7 +15,7 @@ import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, lo
 import { learningSignal, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  accountQuestion, adEnquiry, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  accountQuestion, adEnquiry, confirmsSystemUse, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   supportQuestion, symptomOf, systemFrom, systemLabel,
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, supportCheckHelp, supportCheckPending, supportDetails, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
@@ -35,7 +35,7 @@ type IncomingPhoto = { base64: string; mimetype: string; mediaId?: string } | { 
 export type ChatLine = ReplyHistoryLine;
 
 const decisionSchema = z.object({
-  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic']),
+  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity']),
   language: z.enum(['sw', 'en']),
   query: z.string().max(100),
   system: z.enum([...systemName.options, '']).default(''),
@@ -43,6 +43,7 @@ const decisionSchema = z.object({
   site: z.string().max(80).default(''),
   reply: z.string().max(900).default(''),
   statedLocation: z.string().trim().max(80).optional(),
+  hardwarePriceOnly: z.boolean().optional(),
   evidence: z.array(z.object({ id: z.string().max(100), quote: z.string().min(10).max(400) })).max(3).optional(),
   sendImage: z.boolean().default(false),
 });
@@ -140,7 +141,9 @@ function fallback(text: string, memory: Conversation['memory']): Decision {
   const leadingProduct = memory.productOptions?.find(item =>
     [item.name, item.sku].some(value => value?.toLowerCase() === text.trim().toLowerCase()));
   if (leadingProduct) return { ...answer, intent: 'product', query: leadingProduct.name };
-  if (/\b(on(gea|gelesha)|zungumza|unganisha|talk|speak|connect|human|agent|mhudumu)\b.{0,28}\b(admin|human|agent|mhudumu|mtu|meneja|support)\b|\b(?:nataka|nahitaji|naomba|need|want)\s+(?:a |an )?(?:mhudumu|human|agent)\b|^(admin|agent|mhudumu|human)[.!? ]*$/i.test(text.trim())) {
+  if (/^(?:(?:wewe|je)\s+)*(?:ni|wewe ni)\s+(?:bot|roboti?|ai|akili (?:bandia|mnemba)|mtu)(?:\s+(?:kweli|halisi|mkuu))?[.!? ]*$|^are you (?:a |an )?(?:bot|robot|ai|human|real person)[.!? ]*$/i.test(text.trim())) {
+    answer.intent = 'assistant_identity';
+  } else if (/\b(on(gea|gelesha)|zungumza|unganisha|talk|speak|connect|human|agent|mhudumu)\b.{0,28}\b(admin|human|agent|mhudumu|mtu|meneja|support)\b|\b(?:nataka|nahitaji|naomba|need|want)\s+(?:a |an )?(?:mhudumu|human|agent)\b|^(admin|agent|mhudumu|human)[.!? ]*$/i.test(text.trim())) {
     answer.intent = 'human';
   } else if (symptomOf(text) === 'access_payment') {
     answer.intent = 'support';
@@ -254,7 +257,7 @@ async function decide(text: string, memory: Conversation['memory'], history: Cha
   const explanation = asksForExplanation(text);
   if (!config.DEEPSEEK_API_KEY) return explanation
     ? { ...fallback(text, memory), intent: 'general' as const } : resolveDecision(text, memory);
-  const contents = JSON.stringify({ newest: [...new Set(text.split('\n').map(line => line.trim()))].join('\n'), memory: { system: memory.system, product: memory.product?.name,
+  const contents = JSON.stringify({ newest: [...new Set(text.split('\n').map(line => line.trim()))].join('\n'), memory: { system: memory.system, systemInUse: memory.systemInUse, product: memory.product?.name,
     plan: memory.plan, planning: memory.planning, lastQuote: memory.lastQuote,
     options: memory.productOptions?.slice(-12).map(item => item.name), awaitingService: memory.awaitingService,
     supportStep: memory.support?.waitingFor, siteFacts: memory.facts, requirements: memory.requirements, survey: memory.survey,
@@ -270,13 +273,14 @@ siteFacts are what this customer already told us about their own site (distance,
 Work through this order before choosing an intent:
 1. Which device or system is the newest message naming? Read the model wherever it sits in the sentence, not just at the end.
 2. Did this chat already quote it? memory.product and memory.lastQuote carry the answer; a short reference like "ile" or "hiyo" means that item.
-3. When asked about compatibility, choose the verified model and platform from approved knowledge. A price question only needs the item and its current price.
+3. When asked about compatibility, choose the verified model and platform from approved knowledge. For the price of hardware explicitly by itself, without an installation or subscription, use product with hardwarePriceOnly true. A system mentioned as something the customer already has is context for this request.
 4. Keep fitting, cable and equipment distinct. Use the cable length and supply choice that the customer stated. Leave missing selections open for the pricing workflow.
    A length next to a device is coverage, not cable: "access point ya mita 300" asks for an AP that covers 300 m. Only a cable word (waya/cable) or a fitting word makes metres a cable order.
 5. When the customer names a device category with no model ("access point", "router", "switch"), set product and return just the category as query ("access point") — never the whole sentence. When they ask for other models after a list ("hauna model zingine", "others?", "more"), set product with an empty query so the catalog list widens.
 Classify based on the newest customer messages. product covers purchase, price, stock or photo of hardware. A bare model such as "EAP 650" is a product price request, never small talk.
 Use business_viability when the person is asking whether their proposed Wi-Fi or voucher business could earn money or cover its running costs. A question about paying their bill, buying a plan, or requesting a price is another intent. For business_viability, copy the location literally into statedLocation if they named one in the newest message. Leave it empty otherwise.
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
+Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use support when the customer says their system or device has a problem, even if the first report is vague. While supportStep is active, an observation or error message usually answers the pending support question. Clearly stated new sales questions and requests for a person can change the topic.
 Return the device identity as query only when the customer supplied it. For a reference to the remembered product, leave the query empty.
 plan requires the customer to specify the kind: subscription for operator software, wifi for end-user internet, bundle for equipment + services.
@@ -289,7 +293,7 @@ Only write reply for general intent. A question about a concept, its purpose, ho
 When approvedKnowledge supports an answer, reply directly in two to four short sentences. Include evidence as a list of {id, quote} pairs, with each id from approvedKnowledge and each quote copied verbatim from that entry. The excerpts must support all factual claims. Use conversation history to resolve meaning, never as a replacement for evidence. Do not quote the passages mechanically to the customer. If key details are missing, leave evidence empty and ask a single specific question that would resolve the ambiguity. No generic opening menu.
 Never give prices, stock levels, payment details, links absent from approved knowledge, or confirmation of payment. Only claim compatibility where approved knowledge explicitly confirms the exact model.`,
   });
-  if (explanation) return value?.intent === 'general' ? value
+  if (explanation) return value?.intent === 'general' || value?.intent === 'assistant_identity' ? value
     : { ...fallback(text, memory), intent: 'general' as const };
   if (value && !priceWords.test(text) && !purchaseWords.test(text) && !quotationWords.test(text) &&
     !supportQuestion(text) && approvedGeneralReply(value, knowledge)) return value;
@@ -328,6 +332,7 @@ export async function nearbyModels(query: string) {
 }
 
 const priceWords = /\b(bei|price|cost|nauli|shilingi|tsh|malipo)\b/i;
+const equipmentOnly = /\b(?:kifaa|vifaa|access point|router|device|hardware|unit|equipment)(?:\s+(?:yenyewe|chenyewe|vitupu|kitupu|yake|vyake|hii|hicho|hiyo|itself))?\s+(?:pekee|tu|only|alone)\b|\b(?:standalone (?:price|cost)|(?:hardware|device|equipment|router|unit) (?:by itself|on its own))\b/i;
 
 const metreWords = /\b(mita|metres?|meters?|mtr)\b/i;
 /**
@@ -973,6 +978,16 @@ export async function respond(
   return outcome;
 }
 
+function confirmedSystem(text: string, history: ChatLine[]) {
+  if (!confirmsSystemUse(text)) return;
+  const named = systemFrom(text);
+  if (named) return named;
+  if (!/\b(?:mfumo (?:huo|hiyo|ule)|hiyo system|that system|that platform|it)\b/i.test(text)) return;
+  const topic = [...history].reverse().find(line => line.direction === 'inbound' &&
+    /\b(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b/i.test(line.body));
+  return (topic && systemFrom(topic.body)) || undefined;
+}
+
 export function retryCommercialTurn(client: PoolClient, conversation: Conversation, text: string, history: ChatLine[]) {
   return answer(client, conversation, text, history);
 }
@@ -1002,12 +1017,46 @@ async function answer(
     delete memory.survey;
     delete memory.planning;
     delete memory.system;
+    delete memory.systemInUse;
     delete memory.optionPhotosRequested;
     history = [];
   }
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const inUse = !photo ? confirmedSystem(newest, history) : undefined;
+    if (inUse) {
+      memory.systemInUse = inUse;
+      if (!supportQuestion(newest) && !memory.support && !priceWords.test(newest) && !quotationWords.test(newest) &&
+          !deviceQuery(newest) && !modelQuery(newest) && !asksForExplanation(newest) &&
+          !/\b(?:naomba|nahitaji|nataka|msaada|ila|lakini|but|want|need|help|how|show)\b/i.test(newest)) {
+        return { body: say(`Sawa, tayari unatumia ${systemLabel(inUse)}. Unahitaji nisaidie na jambo gani kwenye mfumo huo?`,
+          `Got it, you already use ${systemLabel(inUse)}. What would you like help with on that system?`),
+        memory: { ...memory, language } };
+      }
+    } else if (!memory.systemInUse) {
+      for (let index = history.length - 1; index >= 0; index--) {
+        if (history[index].direction !== 'inbound') continue;
+        const previous = confirmedSystem(history[index].body, history.slice(0, index));
+        if (previous) {
+          memory.systemInUse = previous;
+          break;
+        }
+      }
+    }
+    const systemTopic = /^(?:(?:kuhusu|about)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)[.!? ]*$/i.test(newest.trim());
+    if (!photo && systemTopic && !memory.support && !memory.onboarding && !memory.setup && !memory.documentRequest &&
+        !memory.installationQuote?.awaiting && !memory.plan && !memory.awaitingService) {
+      const system = systemFrom(newest);
+      if (system) {
+        const label = systemLabel(system);
+        const body = memory.systemInUse === system
+          ? say(`Unahitaji msaada gani kwenye ${label}?`, `What do you need help with on ${label}?`)
+          : say(`Unataka kujiunga na ${label}, au tayari unaitumia na kuna tatizo unahitaji msaada nalo?`,
+            `Do you want to get started with ${label}, or do you already use it and need help?`);
+        return { body, memory: { ...memory, language, system } };
+      }
+    }
     const reviewingItemList = memory.documentReviewPending || (memory.handoffPending && memory.lastDocument &&
       quotationWords.test(memory.lastDocument) && requestsDocumentItemList(memory.lastDocument));
     if (!photo && reviewingItemList &&
@@ -1184,6 +1233,8 @@ async function answer(
   const askingToPayBeforeApproval = memory.documentRequest?.order &&
     fallback(newest, memory).intent === 'ready_to_pay';
   const asksHuman = fallback(newest, memory).intent === 'human';
+  const devicePrice = priceWords.test(newest) && equipmentOnly.test(newest) && !quotationWords.test(newest)
+    && !installationWords.test(newest) && !cableWords.test(newest);
   const asksDeviceCapability = memory.documentRequest?.order && coverageQuestion(newest) &&
     !quotationWords.test(newest) && !cableWords.test(newest);
   const position = !onlyDetect && !photo && memory.productOptions?.length ? listedPosition(newest) : undefined;
@@ -1202,7 +1253,7 @@ async function answer(
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
   if (!onlyDetect && (quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
-      !position && !brandFilter && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
+      !position && !brandFilter && !devicePrice && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
       !asksDeviceCapability && !choosingDevice) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     // Older chats could retain the bundle while treating the plan capacity as
@@ -1263,9 +1314,11 @@ async function answer(
     }
   }
   const detected = fallback(newest, memory);
+  const devicePriceQuery = devicePrice ? modelQuery(newest) || (memory.product ? '' : deviceQuery(newest)) : undefined;
   const decision = selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
     : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
-    : knownSymptom || detected.intent === 'human' || detected.intent === 'support'
+    : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
+    : knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
     ? detected : await decide(newest, memory, history, knowledge);
   if (decision.intent === 'document_preview') {
     const language = messageLanguage(newest) ?? memory.language ?? decision.language;
@@ -1297,6 +1350,12 @@ async function answer(
   const say = (sw: string, en: string) => decision.language === 'en' ? en : sw;
   const result = (body: string, changes: Partial<Omit<Outcome, 'body' | 'memory'>> = {}): Outcome =>
     ({ body, memory, ...changes });
+  const standalonePrice = devicePrice || (decision.intent === 'product' && decision.hardwarePriceOnly && priceWords.test(newest)
+    && !quotationWords.test(newest) && !installationWords.test(newest) && !cableWords.test(newest));
+  if (!onlyDetect && !photo && decision.intent === 'assistant_identity') {
+    return result(say('Mimi ni CSbot, msaidizi wa kidijitali wa Connect Solution. Ukihitaji msaada wa mhudumu, naweza kukuunganisha na timu yetu.',
+      'I’m CSbot, Connect Solution’s digital assistant. I can connect you to our team when you need a person.'));
+  }
   const draftReply = !priceWords.test(newest) && !purchaseWords.test(newest) && !quotationWords.test(newest) &&
     approvedGeneralReply(decision, knowledge);
   const surveyTown = memory.survey?.town?.toLowerCase();
@@ -1545,16 +1604,6 @@ async function answer(
   const shoppingNow = (purchaseWords.test(newest) || (memory.product && cableWords.test(newest) && !coverageQuestion(newest)) ||
     (deviceQuery(newest) && /\b(?:nahitaji|nataka|need|buy)\b/i.test(newest))) && !supportQuestion(newest)
     && !emailOf(newest) && (!systemFrom(newest) || namesNewDevice(newest) || Boolean(deviceQuery(newest)));
-  // A bare system name is a question about why the person came. "Wotefy" alone
-  // used to be read as an equipment enquiry, so a customer with a broken portal
-  // was sold an access point instead of being listened to.
-  const bareSystem = /^(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)[.!? ]*$/i.test(newest.trim());
-  if (!onlyDetect && bareSystem && !Boolean(memory.support) && !monthly && !memory.product
-      && !memory.plan && !memory.lastQuote && !memory.awaitingService) {
-    const label = systemLabel(systemFrom(newest) ?? memory.system ?? '');
-    return result(say(`Karibu kwa ${label}. Unataka kujiunga na ${label}, au unaitumia tayari na kuna tatizo unahitaji msaada nalo?`,
-      `Welcome to ${label}. Do you want to sign up for ${label}, or are you already using it and need help with a problem?`));
-  }
   if (shoppingNow && memory.support) delete memory.support;
   const lateEmail = emailOf(newest);
   if (!onlyDetect && lateEmail && memory.handoffPending && memory.lastSupport?.problem && !memory.lastSupport.email &&
@@ -1576,9 +1625,9 @@ async function answer(
         memory.supportUpdate?.status !== 'resolved'
       ? { system: memory.lastSupport.system, email: memory.lastSupport.email } : undefined);
     const explicitSystem = systemFrom(newest);
-    const intakeState = explicitSystem && carried?.system && explicitSystem !== carried.system
+    const intakeState: NonNullable<Conversation['memory']['support']> = explicitSystem && carried?.system && explicitSystem !== carried.system
       ? { problem: carried.problem, waitingFor: carried.waitingFor === 'system' ? 'system' as const : undefined }
-      : { ...carried };
+      : { ...carried, system: carried?.system ?? memory.systemInUse };
     const sameCheck = intakeState.waitingFor === 'check' &&
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system) &&
       (!symptomOf(newest) || symptomOf(newest) === symptomOf(intakeState.problem ?? ''));
@@ -1938,7 +1987,7 @@ async function answer(
   }
   const bundleFollowup = followsInstallationQuote(newest, memory.installationQuote);
   const asksFitting = installationWords.test(newest) || bundleFollowup || (memory.awaitingService === true && isAffirmation(newest));
-  const serviceTurn = !monthly && !coverageFollowup && !onlyDetect && !asksForExplanation(newest)
+  const serviceTurn = !standalonePrice && !monthly && !coverageFollowup && !onlyDetect && !asksForExplanation(newest)
     && (bundleFollowup || (!namesNewDevice(newest) && (asksFitting || (!packageWords.test(newest) && serviceQuestion(newest)))));
   if (serviceTurn) {
     const quote = await serviceQuote(newest, memory, say, history, asksFitting);
@@ -2289,15 +2338,15 @@ async function answer(
       // Specs are what the customer actually asked for ("details zake"). Clean the
       // catalog HTML and give the text room instead of one clipped line.
       const specs = cleanSpecs(product.description).slice(0, 700);
-      const wantsSpecs = coverageQuestion(newest)
-        || /\b(niambie|nieleze|eleza|maelezo|sifa|specs?|details?|compare|linganisha|explain|describe|why|kwanini|ports?|poe|mesh|warranty|dhamana|inafaa|inatosha|inatumia|inaweza)\b/i.test(newest);
-      const wantsSystem = Boolean(systemFrom(newest)) || /\b(?:mfumo|system|billing|compatib\w*|compatible|ulinganifu)\b/i.test(newest);
+      const wantsSpecs = !standalonePrice && (coverageQuestion(newest)
+        || /\b(niambie|nieleze|eleza|maelezo|sifa|specs?|details?|compare|linganisha|explain|describe|why|kwanini|ports?|poe|mesh|warranty|dhamana|inafaa|inatosha|inatumia|inaweza)\b/i.test(newest));
+      const wantsSystem = !standalonePrice && (Boolean(systemFrom(newest)) || /\b(?:mfumo|system|billing|compatib\w*|compatible|ulinganifu)\b/i.test(newest));
       const showSpecs = !decision.sendImage && (wantsSpecs || (Boolean(choice) && !priceWords.test(newest)));
       if (installationWords.test(newest)) {
         memory.installationQuote = updateInstallationQuote(memory.installationQuote, newest);
       }
-      const fitting = await installationAside(product, newest, say, { context: memory.installationQuote });
-      const planPrices = fitting ? '' : await planAside(newest, memory, say);
+      const fitting = standalonePrice ? '' : await installationAside(product, newest, say, { context: memory.installationQuote });
+      const planPrices = fitting || standalonePrice ? '' : await planAside(newest, memory, say);
       delete memory.awaitingService;
       if (decision.sendImage && !priceWords.test(newest) && !wantsSpecs && !wantsSystem && !quantity && !fitting) {
         memory.lastQuote = sameProduct ? previousQuote : undefined;
@@ -2331,7 +2380,9 @@ async function answer(
       const deviceContext = wantsSystem ? systemAdvice(product, say) : '';
       const missingPhoto = decision.sendImage && !imageUrl
         ? '\n' + say('Picha yake haipatikani kwa sasa.', 'The product photo is currently unavailable.') : '';
-      return result(`${product.name} — ${price}`
+      const headline = standalonePrice ? say(`${product.name} — ${price} kwa kifaa pekee.`, `${product.name} — ${price} for the device alone.`)
+        : `${product.name} — ${price}`;
+      return result(headline
         + (showSpecs && details ? '\n' + details : '')
         + (showSpecs && specs ? '\n' + specs : '') + '\n' + availability
         + (quantityLine ? '\n' + quantityLine : '') + missingPhoto + deviceContext + fitting + planPrices,

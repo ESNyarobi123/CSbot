@@ -18,6 +18,7 @@ export interface ReplyHistoryLine {
 const opening = /^(?:kaka|dada|mkuu|boss|bro|brother|chief|mzee|mambo+|habari|vipi|vpp|niaje|hujambo|sijambo|sasa|hello+|hi+|hey+|yo|sup|shikamoo|salama|asubuhi|mchana|jioni|(?:good )?(?:morning|afternoon|evening))\b/i;
 
 export function openingGreeting(text: string) {
+  if (/^hbar[.!? ]*$/i.test(text.trim())) return 'habari';
   const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
   if (!lines.every(line => salutation.test(line) || smallTalkOnly(line) ||
     /^habari za (?:muda|mda|wakati|saa) hu[ou][.!? ]*$/i.test(line))) return;
@@ -26,5 +27,5 @@ export function openingGreeting(text: string) {
 
 export function replyEligible(text: string, photo: boolean) {
   const value = text.trim();
-  return photo || (value.length > 0 && !pendingVoice(value));
+  return photo || (/[\p{L}\p{N}\p{S}]/u.test(value) && !pendingVoice(value));
 }

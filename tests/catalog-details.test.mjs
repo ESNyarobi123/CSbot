@@ -118,6 +118,16 @@ test('a bare brand after asking for AP photos shows the models within that categ
   assert.equal(filtered.memory.optionPhotosRequested, true);
 });
 
+test('an equipment-only price clarifies what the amount includes', async () => {
+  const initial = await respond(client, conversation({}), 'Access points EAP 650 bei gani', []);
+  const exact = 'Io ni bei pamoja na mfumo sasa mim tayari mliniunganisha kwenye mfumo je natakiwa kulipia bei gani kwa kifaa pekee';
+  const corrected = await respond(client, conversation(initial.memory), exact, []);
+  assert.match(corrected.body, /^TP LINK EAP 650 — TZS 450,000 kwa kifaa pekee\./);
+  assert.doesNotMatch(corrected.body, /controller|subscription|installation/i);
+  const english = await respond(client, conversation({}), 'What is the price of EAP 610 on its own, device only?', []);
+  assert.match(english.body, /^TP LINK EAP 610 — TZS 250,000 for the device alone/);
+});
+
 test('a setup inquiry searches hardware categories and explains roles', async () => {
   const first = await respond(client, conversation({}), 'Nitumie vifaa vya kutengeneza wifi system na bei zake na specifications zake zote', []);
   assert.match(first.body, /router.*access point/);

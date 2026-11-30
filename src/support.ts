@@ -226,6 +226,9 @@ export function firstSupportStep(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
   if (!support.system) return;
+  if (symptom === 'voucher_session') return say(
+    `Kwa ${systemLabel(support.system)}, angalia muda uliowekwa kwenye kifurushi cha vocha, kisha linganisha na muda ambao mteja aliendelea kutumia Wi-Fi. Tatizo linatokea kwa vocha moja au kwa vocha nyingine za kifurushi hicho pia?`,
+    `On ${systemLabel(support.system)}, compare the voucher package duration with how long the customer stayed connected. Does it happen with one voucher or also with others from that package?`);
   if (symptom === 'access_payment') return say(
     `Kwa ${systemLabel(support.system)}, angalia status inayoonekana kwenye portal au dashboard baada ya malipo. Kama pesa tayari imekatwa, subiri timu ihakiki muamala kabla ya kujaribu kulipa tena. Inaonyesha malipo yanasubiri, au yamekamilika huku intaneti bado haifunguki?`,
     `On ${systemLabel(support.system)}, check the payment status in the portal or dashboard. If you were charged already, wait for us to check before trying to pay again. Does it show a pending payment, or a completed payment with no internet access?`);

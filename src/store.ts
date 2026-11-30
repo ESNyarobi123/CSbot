@@ -31,6 +31,7 @@ export interface Conversation {
     nameAddressedAt?: number;
     profile?: import('./customer-text.js').CustomerProfile;
     system?: 'wotefy' | 'lubfy';
+    systemInUse?: 'wotefy' | 'lubfy';
     product?: { id: string; name: string };
     lastQuote?: string;
     installationQuote?: import('./installation-quote.js').InstallationQuoteContext;

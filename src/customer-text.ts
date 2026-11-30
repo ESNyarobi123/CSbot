@@ -31,6 +31,11 @@ export const systemFrom = (text: string) => {
 
 export const systemLabel = (system: string) => system === 'wotefy' ? 'WoteFy' : system === 'lubfy' ? 'LubFy' : '';
 
+export function confirmsSystemUse(text: string) {
+  return /^(?:(?:ndio|ndiyo|yes|mimi|wewe|sisi|mkuu|kaka)[ ,]+)*(?:(?:na|tuna)(?:endelea ku)?tumia|nimeshaweka|nimeweka|i (?:already )?use|we (?:already )?use|i(?:'m| am) already using|we(?:'re| are) already using)\b/i.test(text.trim()) &&
+    !/[?]|\b(?:au|or|kubadili|kuhamia|switch(?:ing)?|change to|compare|linganisha|naweza)\b/i.test(text);
+}
+
 /**
  * A broken system is a support case, not a price request. Kept narrow enough
  * that a stock question ("haipatikani?") does not become one.
@@ -48,6 +53,8 @@ export function symptomOf(text: string) {
       /\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&
       /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haijaunganishwa|haipati|bado|pending|still|not activated|did not connect)\b/i.test(line)) return 'access_payment';
   if (trialFailure.test(line) && failure.test(line)) return 'trial';
+  if (/\b(?:vouchers?|vocha)\b/i.test(line) &&
+      /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:dai|omba).{0,18}tena|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
   if (portalFailure.test(line)) return 'redirect';
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
       /\b(?:device|router|kifaa|gateway|eap|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';
@@ -153,10 +160,10 @@ export function latestConsent(messages: { body: string }[]) {
 // loses the friendly chats that later turn into customers.
 const smallTalkWords = new Set([
   'mambo', 'mamboo', 'mamboz', 'vipi', 'vpp', 'vip', 'niaje', 'sasa', 'habari', 'hujambo', 'sijambo',
-  'shikamoo', 'marahaba', 'salama', 'poa', 'safi', 'fresh', 'nzuri', 'sana', 'asante', 'shukran',
+  'shikamoo', 'marahaba', 'salama', 'poa', 'safi', 'fresh', 'nzuri', 'sana', 'asante', 'shukran', 'uko', 'mko',
   'karibu', 'ok', 'okay', 'sawa', 'ndio', 'yes', 'hello', 'hi', 'hey', 'yo', 'sup', 'good',
   'morning', 'afternoon', 'evening', 'asubuhi', 'mchana', 'jioni', 'chief', 'mzee', 'bro',
-  'brother', 'dada', 'kaka', 'yako', 'za', 'tu', 'je', 'basi', 'haya', 'aisee', 'dah', 'poa',
+  'brother', 'dada', 'kaka', 'yako', 'za', 'tu', 'je', 'basi', 'haya', 'aisee', 'dah', 'vizuri',
 ]);
 const greetingWord = /^(mambo+|vipi|vpp|niaje|habari|hujambo|sijambo|shikamoo|salama|poa|safi|nzuri|hello+|hi+|hey+|yo|sup|sasa|morning|afternoon|evening|asubuhi|mchana|jioni|asante|shukran|thanks|thank|thx|kaka|dada|mkuu|boss|bro|brother|chief|mzee)$/;
 
@@ -172,6 +179,9 @@ export function smallTalkOnly(text: string) {
 export function smallTalkReply(text: string, say: (sw: string, en: string) => string, last?: string) {
   const lower = text.toLowerCase();
   const base = (() => {
+    if (/^(?:uko|mko)\s+(?:poa|safi|salama|vizuri)(?:\s+(?:je|mkuu|kaka))?[.!? ]*$/i.test(lower.trim())) {
+      return say('Niko poa, asante! Nikusaidie nini leo?', 'I’m well, thanks! How can I help today?');
+    }
     if (/^(asante|shukran|thank you|thanks|thx)\b/.test(lower.trim())) {
       return say('Karibu sana!', 'You’re welcome!');
     }
@@ -256,6 +266,7 @@ const enMarkers = /\b(the|please|how|what|which|where|when|price|cost|stock|avai
 export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   const explicit = languagePreference(text);
   if (explicit) return explicit;
+  if (/^(?:hbar|(?:uko|mko)\s+(?:poa|safi|salama|vizuri))[.!? ]*$/i.test(text.trim())) return 'sw';
   const sw = swMarkers.test(text);
   const en = enMarkers.test(text);
   if (sw && !en) return 'sw';

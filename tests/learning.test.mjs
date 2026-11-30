@@ -164,3 +164,12 @@ test('semantic routing distinguishes viability, unrelated requests and a pending
   assert.equal(demand.memory.survey.payingDaily, 30);
   assert.match((await say('500 kwa vocha', demand.memory)).body, /TZS 15,000 kwa siku/);
 });
+
+test('an informal question about who is responding gets a transparent answer', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ finish_reason:'stop',
+    message:{ content:JSON.stringify({intent:'assistant_identity', language:'sw', query:''}) } }] }));
+  const reply = await customerTurn({ query:async()=>({ rows:[] }) }, { id:'playground',stage:'inquiry',memory:{} },
+    'Mimi naongelea na mashine hapa au?', []);
+  assert.match(reply.body, /^Mimi ni CSbot, msaidizi wa kidijitali wa Connect Solution/);
+});
