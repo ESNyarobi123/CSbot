@@ -52,6 +52,13 @@ export function listedPosition(text: string) {
     || ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'].indexOf(ordinal) + 1;
 }
 
+export function listedPositions(text: string, shownCount: number) {
+  const normalized = text.trim().replace(/[.!?]+$/, '').trim();
+  if (shownCount === 2 && /^(?:both(?: of them)?|zote mbili|vyote viwili)$/i.test(normalized)) return [1, 2];
+  if (!/^(?:(?:both|options?|numbers?|namba|chaguo|zote)\s+)?\d{1,2}(?:(?:\s+(?:and|na)\s+|\s*[,/&]\s*)\d{1,2})+$/i.test(normalized)) return [];
+  return [...new Set(normalized.match(/\d+/g)!.map(Number))];
+}
+
 async function verifiedSheets(client: PoolClient, items: Item[]) {
   const keys = [...new Set(items.flatMap(specKeys))];
   if (!keys.length) return new Map<string, DeviceSpec>();

@@ -20,7 +20,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, firstSupportStep, supportCheckHelp, supportCheckPending, supportDetails, supportIntake, supportProgress, supportReceipt, supportSummary, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { listedChoice, listedPosition } from './network-planning.js';
+import { listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
 export { customerProfile, emailOf, messageLanguage, smallTalkOnly, supportQuestion } from './customer-text.js';
@@ -90,6 +90,7 @@ export interface Outcome {
   alertTitle?: string;
   supportAlert?: SupportAlertStatus;
   imageUrl?: string;
+  additionalImages?: { body: string; imageUrl: string }[];
   retryCommercial?: boolean;
   document?: { name: string; bytes: Buffer };
   /** The steps the bot took to answer, shown in the admin playground. */
@@ -102,7 +103,8 @@ const purchaseWords = /\b(bei|price|cost|stock|picha|photo|image|availability|ip
 // "Ofisi yenu inapatikana wapi" uses the same verb as "EAP 650 inapatikana?".
 // Only an explicit price, stock or photo word makes a message a product enquiry.
 const strongPurchaseWords = /\b(bei|price|cost|stock|picha|photo|image|nunua|order|buy|available)\b/i;
-const imageWords = /\b(picha|photo|image|picture|photos)\b/i;
+const imageWords = /\b(picha|photos?|images?|pictures?)\b/i;
+const surveySite = /^(?:ni |kwenye |eneo la |ni eneo la )?(hostel|hosteli|bweni|soko|sokoni|makazi|nyumba|shule|hoteli|hostels?|market|school|hotel)[.! ]*$/i;
 function asksForProductPhoto(text: string) {
   const request = /\b(?:naomba|nahitaji|nataka|nitumie|unitumie|mnitumie|tuma|nionyeshe|nioneshe|nipe|niletee|nipatie|send(?: me)?|show(?: me)?|share|can i see|may i see)\s+(?:(?:bei|price)\s+(?:na|and)\s+|(?:na|the|a|some)\s+)?(?:picha|photos?|images?|pictures?)\b/i;
   const bare = /^(?:picha|photos?|images?|pictures?)(?:[ ,]+(?:yake|hiyo|hii|ile|tafadhali|please)){0,3}[.!? ]*$/i;
@@ -111,6 +113,10 @@ function asksForProductPhoto(text: string) {
   return !/\b(?:usitume|sitaki|bila|no need for|no|without|don.t send)\s+(?:the\s+|a\s+)?(?:picha|photos?|images?|pictures?)\b/i.test(text)
     && (request.test(text) || bare.test(text.trim()) || (named.test(text.trim()) && !refersToSeenPhoto)
       || /\bpicha (?:yake )?(?:ipo|unayo|mnayo|mnao)\b/i.test(text));
+}
+
+function photoRequestedInHistory(history: ChatLine[]) {
+  return history.slice(-10).some(line => line.direction === 'inbound' && asksForProductPhoto(line.body));
 }
 
 const followUp = /\b(ile|hiyo|yake|that one|it)\b/i;
@@ -382,10 +388,11 @@ async function missingProduct(
  * A cable or a fitting is never a candidate when the customer asked for a
  * device category: "access point" must not answer with CAT 6 by the metre.
  */
-function soldAsDevice(item: { type?: string; unit?: string; category?: string | null }) {
+function soldAsDevice(item: { name?: string; type?: string; unit?: string; category?: string | null }) {
   if (item.type === 'Service') return false;
   if (/^(m|meter|metre|metres|meters)$/i.test(item.unit ?? '')) return false;
-  return !/cable|service/i.test(item.category ?? '');
+  return !/cable|service/i.test(item.category ?? '') &&
+    !/^(?:cat[ -]?[5-8]\b|cable\b|waya\b|(?:[\w-]+\s+)?installation\b)/i.test(item.name ?? '');
 }
 
 /** The customer asks how far a device reaches, not what it costs. */
@@ -995,6 +1002,7 @@ async function answer(
     delete memory.survey;
     delete memory.planning;
     delete memory.system;
+    delete memory.optionPhotosRequested;
     history = [];
   }
   if (!onlyDetect) {
@@ -1012,6 +1020,77 @@ async function answer(
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
     }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
+    const survey = memory.survey;
+    if (!photo && survey?.purpose === 'viability') {
+      const site = surveySite.exec(newest.trim())?.[1];
+      const count = /^(?:(?:kama|takribani|karibu|watu|wateja|about)\s+)*(\d{1,5})(?:\s+(?:people|customers|watu|wateja))?(?:\s+(?:kwa siku|per day))?[.! ]*$/i.exec(newest.trim())?.[1];
+      const price = /^(?:tzs\s*|tsh\s*|sh\s*)?(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})\s*(?:tzs|tsh|sh)?(?:\s+(?:kwa vocha|per pass))?[.! ]*$/i.exec(newest.trim())?.[1];
+      if (site && survey.waitingFor === 'site') {
+        memory.survey = { ...survey, site, waitingFor: 'users' };
+        return { body: say(`Kwa ${site}${survey.town ? ' eneo la ' + survey.town : ''}, unakadiria watu wangapi watanunua vocha kwa siku?`,
+          `For that ${site}${survey.town ? ' in ' + survey.town : ''}, how many people do you expect to buy a pass each day?`),
+        memory: { ...memory, language } };
+      }
+      if (count && Number(count) > 0 && survey.waitingFor === 'users') {
+        memory.survey = { ...survey, waitingFor: 'pass_price', payingDaily: Number(count) };
+        return { body: say(`Kwa makadirio ya wateja ${count} kwa siku, unapanga kuuza vocha kwa bei gani?`,
+          `If you expect ${count} paying customers per day, how much would you charge per pass?`),
+        memory: { ...memory, language } };
+      }
+      const amount = price ? Number(price.replace(/,/g, '')) : 0;
+      if (amount > 0 && survey.waitingFor === 'pass_price' && survey.payingDaily) {
+        const daily = money({ amount: amount * survey.payingDaily, currency: 'TZS' });
+        delete memory.survey;
+        return { body: say(`Kwa makadirio hayo, mapato kabla ya gharama ni ${daily} kwa siku. Zidisha kwa siku utakazofanya biashara kwa mwezi, kisha toa gharama za intaneti, umeme, mfumo na matengenezo za mwezi huo.`,
+          `With those assumptions, estimated revenue before costs is ${daily} per day. Multiply by your operating days in a month, then subtract that month’s internet, electricity, billing and maintenance costs.`),
+        memory: { ...memory, language } };
+      }
+    }
+    const environment = /^(?:ni |is |for )?(?:la )?(outdoors?|indoors?|nje|ndani)(?:\s+(?:please|tafadhali|mkuu))?[.!? ]*$/i.exec(newest.trim())?.[1];
+    if (!photo && environment && /\b(?:indoors or outdoors|ndani (?:ya jengo )?au (?:la )?nje)\b/i.test(previousReply)) {
+      const outdoor = /^(?:outdoors?|nje)$/i.test(environment);
+      memory.requirements = { ...memory.requirements, environment: outdoor ? 'outdoor' : 'indoor' };
+      return { body: outdoor
+        ? say('Sawa, kwa eneo la nje. Unataka Wi-Fi ifike mita ngapi kutoka sehemu utakayoweka access point?',
+          'Got it, outdoors. How far in metres should the Wi-Fi reach from where you’ll mount the access point?')
+        : say('Sawa, kwa eneo la ndani. Unataka Wi-Fi ifike umbali gani, na kuna kuta ngapi njiani?',
+          'Got it, indoors. How far should the Wi-Fi reach, and how many walls are in the way?'),
+      memory: { ...memory, language } };
+    }
+    const shown = memory.lastOptionIds ?? memory.productOptions?.map(item => item.id) ?? [];
+    const allPhotos = asksForProductPhoto(newest) && /\b(?:all|zote|vyote)\b/i.test(newest) &&
+      !requestedBrand(newest) && !modelQuery(newest);
+    const photoRequested = allPhotos || (memory.optionPhotosRequested ?? photoRequestedInHistory(history));
+    const positions = !photo && shown.length ? allPhotos
+      ? Array.from({ length: Math.min(shown.length, 6) }, (_, index) => index + 1)
+      : listedPositions(newest, shown.length) : [];
+    if (positions.length) {
+      const selected = positions.map(position => memory.productOptions?.find(item => item.id === shown[position - 1]));
+      if (!selected.every(item => item !== undefined)) {
+        return { body: say(`Orodha hii ina chaguo ${shown.length}. Ni namba zipi unazotaka kati ya 1 na ${shown.length}?`,
+          `There are ${shown.length} options in that list. Which numbers from 1 to ${shown.length} did you mean?`),
+        memory: { ...memory, language } };
+      }
+      const details = await Promise.allSettled(selected.map(item => readProductRetry(item.id)));
+      const additionalImages: NonNullable<Outcome['additionalImages']> = [];
+      const lines = details.map((detail, index) => {
+        if (detail.status === 'rejected') {
+          return say(`${selected[index].name}: Sijaweza kuhakiki taarifa zake kwa sasa.`,
+            `${selected[index].name}: I couldn’t verify its details right now.`);
+        }
+        const { product, stock } = detail.value;
+        const available = stock.available ?? stock.available_to_sell > 0;
+        const line = `${product.name} — ${money(product.price)} · ${available ? say('ipo stock', 'in stock') : say('imeisha stock', 'out of stock')}`;
+        if (!photoRequested) return line;
+        const imageUrl = (product.images.find(image => image.primary) ?? product.images[0])?.url;
+        if (imageUrl) {
+          additionalImages.push({ body: product.name, imageUrl });
+          return line;
+        }
+        return line + say(' · Picha haipo kwenye katalogi.', ' · No catalog photo available.');
+      });
+      return { body: lines.join('\n'), additionalImages, memory: { ...memory, language } };
+    }
     if (!photo && memory.product && /^(?:karibu\s+|kama\s+)?(?:mita|met(?:re|er)s?)\s*\d{1,4}[.!? ]*$/i.test(newest.trim()) &&
       /(?:unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa|how far from the device do you need coverage)/i.test(previousReply)) {
       const meters = siteDistance(newest);
@@ -1199,7 +1278,7 @@ async function answer(
     decision.intent = 'product';
     decision.query = '';
   }
-  decision.sendImage = asksForProductPhoto(newest);
+  decision.sendImage = asksForProductPhoto(newest) || Boolean(selectedOption && memory.optionPhotosRequested);
   if (decision.sendImage && decision.intent === 'general') {
     decision.intent = 'product';
     decision.query = modelQuery(newest);
@@ -1375,6 +1454,11 @@ async function answer(
     return result(say(`Kwa kuanza biashara ya Wi-Fi${where}, ningeshauri uanze na eneo moja lenye wateja. Kwenye survey tungeangalia wateja wanakaa wapi, intaneti inayopatikana hapo na sehemu nzuri za kuweka access point. Hapo tunaweza kukadiria gharama za vifaa na kuchagua mfumo wa kukusanya malipo. Eneo unalolenga ni la aina gani, kwa mfano hostel, soko au makazi?`,
       'I’d start with one site. A survey would check where customers spend time, which internet connection is available and where the access points could go. That gives us a basis for an equipment budget and a billing system. What kind of site are you considering, for example a hostel, market or residential area?'));
   }
+  if (!onlyDetect && surveyLocation && !photo && !monthly && !supportQuestion(newest)) {
+    memory.survey = { ...memory.survey, town: area, waitingFor: 'site', purpose: 'viability' };
+    return result(say(`Sawa, ${area}. Ili tukadirie mahitaji ya Wi-Fi hapo, unalenga hostel, soko, makazi au aina nyingine ya eneo?`,
+      `Got it, ${area}. To estimate demand there, is this for a hostel, market, residential area or another kind of site?`));
+  }
   if (!onlyDetect && asksViability && !monthly && !supportQuestion(newest)
       && !['human', 'ready_to_pay', 'payment_reported'].includes(decision.intent)) {
     delete memory.support;
@@ -1391,11 +1475,6 @@ async function answer(
       'What kind of site are you considering, such as a hostel, market or residential area?')
       : say('Unalenga mtaa au eneo gani hasa?', 'Which neighbourhood or area are you considering?');
     return result(basis + '\n\n' + ask);
-  }
-  if (!onlyDetect && surveyLocation && !photo && !monthly && !supportQuestion(newest)) {
-    memory.survey = { ...memory.survey, town: area, waitingFor: 'site', purpose: 'viability' };
-    return result(say(`Sawa, ${area}. Ili tukadirie mahitaji ya Wi-Fi hapo, unalenga hostel, soko, makazi au aina nyingine ya eneo?`,
-      `Got it, ${area}. To estimate demand there, is this for a hostel, market, residential area or another kind of site?`));
   }
   const asksForSetup = /\b(?:vifaa|equipment|hardware|devices)\b/i.test(newest) &&
     /\b(?:wi[ -]?fi|hotspot|billing|vocha)\b/i.test(newest) &&
@@ -1425,33 +1504,15 @@ async function answer(
       return commercialUnavailable(error, 'Sijaweza kuhakiki bei za vifaa kwa sasa.', 'I couldn’t check current equipment prices.');
     }
   }
-  if (!onlyDetect && memory.survey && !monthly && !signup) {
-    if (memory.survey.waitingFor === 'pass_price' && memory.survey.payingDaily) {
-      const passPrice = /^(?:tzs\s*|tsh\s*|sh\s*)?(\d[\d,]{0,8})\s*(?:tzs|tsh|sh)?[.! ]*$/i.exec(newest.trim())?.[1];
-      const amount = passPrice ? Number(passPrice.replace(/,/g, '')) : 0;
-      if (amount > 0) {
-        const daily = money({ amount: amount * memory.survey.payingDaily, currency: 'TZS' });
-        delete memory.survey;
-        return result(say(`Kwa makadirio hayo, mapato kabla ya gharama ni ${daily} kwa siku. Zidisha kwa siku utakazofanya biashara kwa mwezi, kisha toa gharama za intaneti, umeme, mfumo na matengenezo za mwezi huo.`,
-          `With those assumptions, estimated revenue before costs is ${daily} per day. Multiply by your operating days in a month, then subtract that month’s internet, electricity, billing and maintenance costs.`));
-      }
-    }
-    const place = /^(?:ni |kwenye |eneo la |ni eneo la )?(hostel|hosteli|soko|sokoni|makazi|nyumba|shule|hoteli|hostels?|market|school|hotel)[.! ]*$/i.exec(newest.trim());
+  if (!onlyDetect && memory.survey && !memory.survey.purpose && !monthly && !signup) {
+    const place = surveySite.exec(newest.trim());
     if (place && memory.survey.waitingFor === 'site') {
       memory.survey = { ...memory.survey, site: place[1], waitingFor: 'users' };
-      if (memory.survey.purpose === 'viability') return result(say(
-        `Kwa ${place[1]}${memory.survey.town ? ' eneo la ' + memory.survey.town : ''}, unakadiria watu wangapi watanunua vocha kwa siku?`,
-        `For that ${place[1]}${memory.survey.town ? ' in ' + memory.survey.town : ''}, how many people do you expect to buy a pass each day?`));
       return result(say(`Kwa ${place[1]}, tuanze na sehemu ambazo watu watatumia Wi-Fi zaidi. Unatarajia watu wangapi watakuwa mtandaoni kwa wakati mmoja?`,
         `For the ${place[1]}, let’s start with the busiest areas. How many people do you expect online at the same time?`));
     }
     const count = /^(?:(?:kama|takribani|karibu|watu|watumiaji|about)\s+)*(\d{1,5})(?:\s+(?:users|people|watu|watumiaji))?[.! ]*$/i.exec(newest.trim());
     if (count && Number(count[1]) > 0 && memory.survey.waitingFor === 'users') {
-      if (memory.survey.purpose === 'viability') {
-        memory.survey = { ...memory.survey, waitingFor: 'pass_price', payingDaily: Number(count[1]) };
-        return result(say(`Kwa makadirio ya wateja ${count[1]} kwa siku, zidisha idadi hiyo kwa bei ya vocha na siku za biashara kwa mwezi. Kisha linganisha makadirio hayo na gharama zote za mwezi. Unapanga kuuza vocha kwa bei gani?`,
-          `Multiply your estimate of ${count[1]} paying customers per day by your pass price and your operating days per month. Compare that total with all monthly costs. How much would you charge per pass?`));
-      }
       memory.requirements = { ...memory.requirements, users: Number(count[1]) };
       const site = memory.survey.site;
       delete memory.survey;
@@ -1941,7 +2002,7 @@ async function answer(
   if (decision.intent === 'product') {
     // A category word ("access point") is a list request, not a model. The classifier
     // sometimes answers with one model it guessed, so the category it named wins.
-    if (!memory.product && !modelQuery(newest)) {
+    if (!modelQuery(newest) && !cableWords.test(newest)) {
       const category = deviceQuery(newest);
       if (category) decision.query = category;
     }
@@ -1969,10 +2030,10 @@ async function answer(
         ? [choice] : lookup ? (await searchProducts(lookup)).items : [memory.product!];
       // A category request ("access point") is answered with devices; the loose
       // catalog search also returns the cable and the fitting services.
-      const categoryOnly = !memory.product && !modelQuery(newest) && Boolean(deviceQuery(newest));
-      if (categoryOnly && items.length > 1) {
-        const devices = items.filter(item => soldAsDevice(item as { type?: string; unit?: string; category?: string | null }));
-        if (devices.length) items.splice(0, items.length, ...devices);
+      const categoryOnly = !modelQuery(newest) && Boolean(deviceQuery(newest)) && !cableWords.test(newest);
+      if (categoryOnly) {
+        const devices = items.filter(soldAsDevice);
+        items.splice(0, items.length, ...devices);
       }
       if (!items.length) {
         log.debug({ query: decision.query }, 'Product search returned no matches');
@@ -2024,8 +2085,8 @@ async function answer(
         let shortlist = items;
         if (meters) {
           const wide = (await searchProducts(decision.query ?? '', 60).catch(() => undefined))?.items ?? items;
-          const devices = wide.filter(item => soldAsDevice(item as { type?: string; unit?: string; category?: string | null }));
-          shortlist = devices.length >= 2 ? devices : wide;
+          const devices = wide.filter(soldAsDevice);
+          shortlist = categoryOnly ? devices : devices.length >= 2 ? devices : wide;
           const sheets = await specsForMany(shortlist, client).catch(() => new Map());
           for (const item of shortlist) {
             const value = sheetFor(sheets, item)?.coverage_m ?? optionOf(item).coverage;
@@ -2042,6 +2103,8 @@ async function answer(
           return option;
         });
         memory.optionQuery = decision.query;
+        memory.optionPhotosRequested = decision.sendImage || Boolean(
+          (customerBrand || categoryOnly) && photoRequestedInHistory(history));
         const listed = memory.productOptions;
         // What the customer already runs decides which family fits. Listing a
         // Cudy first to someone with an Omada controller means a second app and
@@ -2114,8 +2177,10 @@ async function answer(
             : '';
         return result(say('Hizi ni modeli tulizonazo, kila moja na bei yake', 'These are the models we stock, each with its price')
           + '\n' + choices + fleetLine
-          + say(`\n\nKabla uchague: eneo ni la ndani au nje, na unataka Wi-Fi ifike mita ngapi kutoka kwenye kifaa? Nikakuchagulia kinachofaa. Au niambie "model zingine" nikakuonyesha zaidi.`,
-            '\n\nBefore you pick: is the site indoors or outdoors, and how many metres should the Wi-Fi reach from the device? I can then choose the right one. Or say "more models" and I will show you the rest.'));
+          + (memory.optionPhotosRequested
+            ? say('\n\nNiambie namba za modeli unazotaka kuziona, nikutumie picha zilizopo.', '\n\nTell me which model numbers from the list you’d like to see, and I’ll send the available photos.')
+            : say('\n\nKabla uchague: eneo ni la ndani au nje, na unataka Wi-Fi ifike mita ngapi kutoka kwenye kifaa? Au niambie "model zingine" nikakuonyesha zaidi.',
+              '\n\nBefore you pick: is the site indoors or outdoors, and how many metres should the Wi-Fi reach from the device? Or say "more models" and I will show you the rest.')));
       }
       const picked = (exact[0] ?? best ?? items[0]).id;
       // The catalog shares a single vCPU with the shop, so a slow reply is normal under

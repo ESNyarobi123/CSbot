@@ -400,6 +400,12 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         origin: outcome.handoff || awaitingAgent ? 'handoff' : 'bot', body: outcome.body.slice(0, 3600), imageUrl: outcome.imageUrl,
         document,
       });
+      if (canReply) {
+        for (const image of outcome.additionalImages ?? []) await enqueue(client, {
+          accountId: conversation.account_id, conversationId, jid: recipient(conversation),
+          origin: awaitingAgent ? 'handoff' : 'bot', ...image,
+        });
+      }
       const updated = { ...conversation, memory: outcome.memory };
       if (canReply && outcome.confirmedSupportCheck) {
         await cancelFollowUps(client, conversationId, ['handoff_ping', 'post_support']);

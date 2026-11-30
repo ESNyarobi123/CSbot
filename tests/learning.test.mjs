@@ -157,4 +157,10 @@ test('semantic routing distinguishes viability, unrelated requests and a pending
   const location = await say('Mlandizi Sokoni', unrelated.memory);
   assert.match(location.body, /Mlandizi Sokoni/);
   assert.equal(location.memory.survey.waitingFor, 'site');
+  decision = { intent: 'business_viability' };
+  const venue = await say('Hostel', location.memory);
+  assert.match(venue.body, /watanunua vocha kwa siku/);
+  const demand = await say('Watu 30 kwa siku', venue.memory);
+  assert.equal(demand.memory.survey.payingDaily, 30);
+  assert.match((await say('500 kwa vocha', demand.memory)).body, /TZS 15,000 kwa siku/);
 });

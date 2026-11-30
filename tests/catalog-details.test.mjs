@@ -5,6 +5,8 @@ import { after, test } from 'node:test';
 // Mirrors the real POS: a category word like "access point" matches the product
 // category, which is how the 2026-11-17 chat got its model list.
 const products = [
+  { id: 'loose-cable', name: 'CAT 6 OUTDOOR', sku: 'LOOSECAT6', type: 'Product', unit: 'pcs',
+    brand: null, category: 'ACCESS POINT', price: { amount: 1500, currency: 'TZS' }, images: [] },
   { id: 'ap1', name: 'COMFLAST CF-WA 933', sku: 'CFWA933', type: 'Product', unit: 'pcs',
     brand: 'COMFLAST', category: 'ACCESS POINT', description: '<p>900Mbps outdoor AP, 2.4/5GHz</p>',
     price: { amount: 120000, currency: 'TZS' }, images: [] },
@@ -19,7 +21,7 @@ const products = [
     price: { amount: 180000, currency: 'TZS' }, images: [] },
   { id: 'ap5', name: 'TP LINK EAP 610', sku: 'EAP610', type: 'Product', unit: 'pcs',
     brand: 'TP LINK', category: 'ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING UP TO 200 METRES',
-    price: { amount: 250000, currency: 'TZS' }, images: [] },
+    price: { amount: 250000, currency: 'TZS' }, images: [{ url: 'https://assets.example.test/eap610.jpg' }] },
   { id: 'ap6', name: 'TP LINK EAP 650', sku: 'EAP650', type: 'Product', unit: 'pcs',
     brand: 'TP LINK', category: 'ACCESS POINT', description: '<p>Outdoor Wi-Fi 6 AP for large yards</p>',
     price: { amount: 450000, currency: 'TZS' }, images: [{ url: 'https://assets.example.test/eap650.jpg' }] },
@@ -78,6 +80,33 @@ test('a coverage distance next to a device is not a cable order', () => {
   // A real cable question keeps its current meaning.
   assert.equal(serviceQuestion('bei ya waya mita 300'), true);
   assert.equal(coverageMeters('bei ya waya mita 300'), undefined);
+});
+
+test('an outdoor reply answers the site question and a new AP list excludes cables', async () => {
+  const list = await respond(client, conversation({}), 'Access point', []);
+  assert.equal(list.memory.productOptions.some(item => item.id === 'loose-cable'), false);
+  const outdoor = await respond(client, conversation({ ...list.memory, language: 'en' }), 'Outdoor',
+    [{ direction: 'outbound', body: 'Is the site indoors or outdoors, and how many metres should Wi-Fi reach?' }]);
+  assert.match(outdoor.body, /Got it, outdoors/);
+  assert.equal(outdoor.memory.requirements.environment, 'outdoor');
+  assert.doesNotMatch(outdoor.body, /CAT 6|TZS/);
+});
+
+test('a customer can choose two displayed options and receive both catalog photos if requested', async () => {
+  const memory = { language: 'en', optionPhotosRequested: true,
+    productOptions: [{ id: 'ap6', name: 'TP LINK EAP 650' }, { id: 'ap5', name: 'TP LINK EAP 610' }],
+    lastOptionIds: ['ap5', 'ap6'], product: { id: 'loose-cable', name: 'CAT 6 OUTDOOR' } };
+  const choice = await respond(client, conversation(memory), 'Both 1 and 2', []);
+  assert.match(choice.body, /EAP 610 — TZS 250,000.*\n.*EAP 650 — TZS 450,000/);
+  assert.deepEqual(choice.additionalImages.map(item => item.imageUrl), [
+    'https://assets.example.test/eap610.jpg', 'https://assets.example.test/eap650.jpg',
+  ]);
+  const alternate = await respond(client, conversation({ ...memory, optionPhotosRequested: false }), 'Namba 2 na 1', []);
+  assert.match(alternate.body, /EAP 650.*\n.*EAP 610/);
+  assert.deepEqual(alternate.additionalImages, []);
+  const invalid = await respond(client, conversation(memory), 'Options 1 and 9', []);
+  assert.match(invalid.body, /1 to 2/);
+  assert.equal(invalid.additionalImages, undefined);
 });
 
 test('a setup inquiry searches hardware categories and explains roles', async () => {
