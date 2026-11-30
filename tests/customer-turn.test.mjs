@@ -35,6 +35,22 @@ test('an app-generated trip share preserves the active case and any customer-wri
   }
 });
 
+test('a photo follow-up explains payment gateways in context and lets a fresh request change topics', async () => {
+  const active = {paymentSettingsPending:true};
+  const follow = await say('Sijaelewa sehm ii inausika kivp',active);
+  assert.match(follow.body,/Payment gateway.*inayochakata malipo.*Ukurasa huu/);
+  const direct = await say('Duuu kwanin maan ya payment gateway');
+  assert.match(direct.body,/gateway.*inayochakata malipo/);
+  assert.doesNotMatch(direct.body,/Ukurasa huu/);
+  const fromHistory = await say("What does this part do?",{language:'en'},[
+    {direction:'outbound',body:'I can see your screenshot. It lists mobile-money payment gateways and minimum amounts.'},
+  ]);
+  assert.match(fromHistory.body,/processes payments.*This screen/);
+  const changed = await say('Kazi ya router ni nini?',active);
+  assert.match(changed.body,/Router inaunganisha/);
+  assert.equal(changed.memory.paymentSettingsPending,undefined);
+});
+
 test('router explanations, shared Wi-Fi names and portal bypass keep distinct intents', async () => {
   const router = await say('Kwan Kaz ya router n nn',{product:{id:'1',name:'EAP 650'}});
   assert.match(router.body,/Router inaunganisha.*access point/);

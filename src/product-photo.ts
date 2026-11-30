@@ -11,6 +11,30 @@ export interface ProductPhotoContext { model?: string }
 type DeviceIdentification = NonNullable<Conversation['memory']['deviceIdentification']>;
 type Say = (sw: string, en: string) => string;
 
+const paymentGateway = /\b(?:payment gateways?|payment providers?|mtoa huduma wa malipo)\b/i;
+
+export function asksPaymentGatewayRole(text: string, referringToScreenshot = false) {
+  const explanation = /\b(?:maana|maan|nini|kazi gani|ina(?:husika|husik|fanya kazi)|inausik\w*|inasaidia|what|mean|why|how (?:does|is))\b/i;
+  if (!explanation.test(text) || /\b(?:bei|fee|price|cost|charges?|balance|salio|hitilafu|error|failed|wapi|where)\b/i.test(text)) return false;
+  return paymentGateway.test(text) || (referringToScreenshot &&
+    /\b(?:sehemu|sehm|hii|hiyo|picha|this|that|this screen|this part)\b/i.test(text));
+}
+
+export function paymentGatewayRole(say: Say, referringToScreenshot = false) {
+  return say(
+    '*Payment gateway* ni huduma inayochakata malipo. Mteja akichagua kifurushi, gateway hupokea ombi la malipo kupitia njia iliyounganishwa, kama mobile money, na kurudisha hali ya muamala kwenye mfumo.',
+    'A *payment gateway* processes payments. When a customer selects a Wi-Fi package, it sends the payment request through a connected method such as mobile money and returns the transaction status.') +
+    (referringToScreenshot ? say(' Ukurasa huu unahusu kuchagua au kuongeza njia hiyo ya malipo.',
+      ' This screen is for choosing or adding a way to accept those payments.') : '');
+}
+
+export const paymentSettingsInReply = (text: string) => paymentGateway.test(text) && /\b(?:picha|screenshot)\b/i.test(text);
+
+export function isPaymentSettingsImage(read: UnderstoodImage) {
+  return read.kind === 'payment_settings' || (['pricing', 'other'].includes(read.kind) &&
+    (paymentGateway.test(read.summary) || /\b(?:mobile.money providers?|orodha ya njia za malipo)\b/i.test(read.summary)));
+}
+
 export function deviceLabelLocation(say: Say) {
   return say(
     'Angalia stika iliyo chini au nyuma ya kifaa, karibu na sehemu za kuchomeka waya. Tafuta maandishi “Model” au “Model No.”. Unaweza kuniandikia yaliyoandikwa hapo au kutuma picha ya sehemu hiyo ukiwa umeficha nenosiri na QR.',
@@ -92,6 +116,7 @@ const refersToPhoto = /\b(hii|hiki|hiyo|hicho|hili|kwenu|hapo|bei|mnauza|mnayo|i
 const privateOrSupport = /\b(malipo|lipa|nimelipa|risiti|muamala|receipt|paid|payment|support|tatizo|error|haifanyi|haifunguki)\b/i;
 
 export function photoInquiry(newest: string, stage: Conversation['stage'], identifying = false) {
+  if (asksPaymentGatewayRole(newest)) return true;
   if (privateOrSupport.test(newest) || (!identifying && labelModel(newest))) return false;
   const caption = newest.replaceAll('[WhatsApp image]', '').trim();
   if (!caption) return !['ready_to_pay', 'payment_reported', 'paid'].includes(stage);
@@ -163,6 +188,12 @@ export function understoodReply(
   read: UnderstoodImage, memory: Conversation['memory'], say: (sw: string, en: string) => string,
   caption = '', evidenceMediaId?: string,
 ): Outcome {
+  if (isPaymentSettingsImage(read)) return {
+    memory: { ...memory, paymentSettingsPending: true },
+    body: asksPaymentGatewayRole(caption, true) ? paymentGatewayRole(say, true) : say(
+      'Picha inaonyesha sehemu ya *Payment gateways*, ambapo unachagua au kuongeza njia za kupokea malipo. Unataka nikueleze kazi ya gateway au unauliza jinsi ya kuiunganisha?',
+      'The screenshot shows *Payment gateways*, where you choose or add ways to accept payments. Would you like to know what a gateway does or how to connect one?'),
+  };
   if (read.kind === 'error' && read.confidence >= 0.75) {
     const support = { ...memory.support, evidenceMediaId: evidenceMediaId ?? memory.support?.evidenceMediaId };
     const platform = systemFrom(caption) || read.screenSystem || support.system;

@@ -53,6 +53,22 @@ test('a Wi-Fi package screenshot is met with a package question, never a label r
   assert.equal(out.memory.lastQuote, undefined);
 });
 
+test('gateway minimums on a payment settings screen do not reset the quote or become package prices', () => {
+  const product = {id:'old',name:'EAP 650'};
+  const read = {kind:'pricing',summary:'a mobile app screen listing mobile-money payment gateways with minimum amounts and Add buttons',
+    brand:'',model:'',confidence:0.95};
+  const reply = understoodReply(read,{product,lastQuote:'earlier quote'},sw=>sw);
+  assert.match(reply.body,/sehemu ya \*Payment gateways\*/);
+  assert.doesNotMatch(reply.body,/ukurasa wa packages|a mobile app screen/);
+  assert.equal(reply.memory.paymentSettingsPending,true);
+  assert.equal(reply.memory.product,product);
+  assert.equal(reply.memory.lastQuote,'earlier quote');
+  const caption = understoodReply({...read,kind:'payment_settings'},{},sw=>sw,'Sehemu hii inahusika vipi?');
+  assert.match(caption.body,/inayochakata malipo.*hali ya muamala/);
+  assert.equal(caption.stage,undefined);
+  assert.equal(photoInquiry('What is a payment gateway? [WhatsApp image]','inquiry'),true);
+});
+
 test('a login portal is recognised as a portal, not hardware', () => {
   const out = understoodReply(
     { kind: 'portal', summary: 'a Wi-Fi login page', brand: '', model: '', confidence: 0.9 },

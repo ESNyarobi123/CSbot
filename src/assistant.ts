@@ -9,7 +9,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, pendingDashboardQuestio
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply, wifiSpeedClassOnLabel } from './product-photo.js';
+import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, errorFromScreenText, identifiedDeviceReply, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply, wifiSpeedClassOnLabel } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -1113,8 +1113,10 @@ async function answer(
   const pendingDashboard = memory.dashboardQuestion;
   const pendingBillingChoice = memory.billingChoicePending;
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
+  const pendingPaymentSettings = !newSite && memory.paymentSettingsPending;
   delete memory.billingChoicePending;
   delete memory.omadaBandChoicePending;
+  delete memory.paymentSettingsPending;
   const packageSystem = pendingDashboard === 'package_kind' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   if (!onlyDetect) {
@@ -1244,6 +1246,10 @@ async function answer(
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
     }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
+    const paymentScreenshot = Boolean(pendingPaymentSettings || paymentSettingsInReply(previousReply));
+    if (!photo && !supportQuestion(newest) && !quotationWords.test(newest) && asksPaymentGatewayRole(newest, paymentScreenshot)) {
+      return { body: paymentGatewayRole(say, paymentScreenshot), memory: { ...memory, language } };
+    }
     const priorDeviceContext = deviceIdentificationFromReply(previousReply);
     const identification = memory.deviceIdentification ?? priorDeviceContext ??
       (memory.setup && !memory.setup.model ? { purpose: 'help' as const } : undefined);
@@ -1360,9 +1366,11 @@ async function answer(
     }
     if (photo && (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) && supportPhotoInquiry(newest, memory)) {
       const read = 'count' in photo ? undefined
-        : errorFromScreenText(await readPhotoText(photo.base64)) ?? await understandImage(photo);
+        : errorFromScreenText(await readPhotoText(photo.base64)) ?? await understandImage(photo, language);
       const mediaId = 'count' in photo ? undefined : photo.mediaId;
       if (read?.kind === 'error' && read.confidence >= 0.75)
+        return understoodReply(read, { ...memory, language }, say, newest, mediaId);
+      if (read && read.confidence >= 0.75 && isPaymentSettingsImage(read))
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       return {
         body: say('Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?',
@@ -2174,7 +2182,7 @@ async function answer(
     // No legible device. A photo is not always hardware: a customer can send a
     // Wi-Fi package page, a receipt or an error screen. Classify it and answer
     // that, instead of the old "write the model on the label".
-    const read = await understandImage(photo).catch(() => undefined);
+    const read = await understandImage(photo, language).catch(() => undefined);
     if (read?.kind === 'device' && read.confidence >= 0.8 && /[a-z]/i.test(read.model) && /\d/.test(read.model)) {
       return identifyForHelp ? identifiedDeviceReply({ model: read.model }, memory, say) : photoReply({ model: read.model }, memory, say);
     }
