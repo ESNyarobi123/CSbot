@@ -63,6 +63,9 @@ export function supportIntake(text: string, support: Intake, say: Say): { suppor
   const unknownSystem = noSystemName.test(rest) || (next.waitingFor === 'system' && /^(?:sijui|sikumbuki|not sure|i don.t know)$/i.test(rest));
   if (!next.system && !unknownSystem) {
     next.waitingFor = 'system';
+    if (symptomOf(next.problem) === 'redirect') return { support: next, ready: false, reply: say(
+      'Nimeelewa. Ukurasa wa kuingia kwenye Wi‑Fi unachelewa au haufunguki. Hii inatokea kwenye WoteFy au LubFy?',
+      'I understand. The Wi-Fi sign-in page is slow or fails to open. Does this happen on WoteFy or LubFy?') };
     return { support: next, ready: false, reply: say(
       'Nimepata maelezo ya tatizo. Linatokea kwenye WoteFy au LubFy?',
       'I have the issue details. Does this happen on WoteFy or LubFy?') };

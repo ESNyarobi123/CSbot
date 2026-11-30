@@ -1084,6 +1084,12 @@ async function answer(
   // An automated LubFy alert is not a customer. Replying sells them a package
   // and the next real question inherits that package as the topic.
   if (platformNotice(newest)) return { body: '', memory: conversation.memory };
+  if (!photo && /^\[WhatsApp video\]$/i.test(newest.trim())) {
+    const body = conversation.memory.language === 'en'
+      ? 'I received your video. Please tell me what I should look at, or send a screenshot of the relevant part.'
+      : 'Nimepokea video yako. Niambie sehemu unayotaka niangalie, au nitumie picha ya skrini ya sehemu hiyo.';
+    return { body: onlyDetect ? '' : body, memory: { ...conversation.memory } };
+  }
   const stored = onlyDetect || conversation.id === 'playground' ? {} : await loadCustomerMemory(client, conversation.account_id, conversation.customer_jid);
   const newSite = !onlyDetect && changesCustomerSite(newest);
   const previousFacts = { ...stored, ...conversation.memory.facts };

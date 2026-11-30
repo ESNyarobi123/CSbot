@@ -44,6 +44,10 @@ const supportWords = /\b(shida|tatizo|matatizo|haifanyi kazi|haifanyi vizuri|hai
 
 /** A first-line technical report, e.g. "Portal haifunguki kwenye simu". */
 const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:haifunguki|haifungui|haionekani|inachelewa|inachukua muda|haitokei|inaonyesha hitilafu|shows an error|(?:doesn.t|won.t) (?:open|load|appear))\b|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
+const joinAction = /\b(?:(?:uki|niki|waki)(?:bonyeza|jiunga|unganisha)|baada ya ku(?:jiunga|unganisha)|tap(?:s|ping)?|select\w*|(?:after|when) .{0,24}(?:join\w*|connect\w*))\b/i;
+const wifiNetwork = /\b(?:wi-?fi|ssid|mtandao|network)\b/i;
+const signInPage = /\b(?:(?:ukurasa|sehemu).{0,20}(?:vocha|kuingia|login)|(?:kwa|kwenye) (?:vocha|portal)|(?:voucher|sign[ -]?in|login) (?:page|screen)|captive portal)\b/i;
+const signInDelay = /\b(?:ha(?:i|u)(?:ku|ni|m|tu|wa)?peleki|ha(?:i|u)funguki|haitoki|haionekani|inachelewa|inachukua (?:muda|mda)|(?:doesn.t|won.t|never) (?:open|appear|load|redirect|pop up)|(?:takes? (?:too long|a long time)|slow to (?:open|appear|load)))\b/i;
 const paymentPage = /\b(?:(?:sehemu|ukurasa)\b.{0,24}\b(?:malipo|kulipi[ae])|(?:payment|checkout) (?:page|screen))\b/i;
 const pageBlocked = /\b(?:ha(?:zi|i)fung(?:ui|uki)|haziwezi kufungua|haionekani|hautokei|(?:won.t|doesn.t|don.t|cannot|can.t|does not|do not) (?:open|load|show|see|reach)|not (?:opening|loading|appearing)|never (?:opens?|loads?|appears?))\b/i;
 const trialFailure = /\b(?:free[ -]?trial|jaribio la bure)\b/i;
@@ -67,7 +71,9 @@ export function symptomOf(text: string) {
   if (/\b(?:wi-?fi|[il]nt(?:ernet|aneti|anet)|mtandao|vifaa|routers?|access points?|devices?)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)kat(?:a|ika)|inakosekana|drops?|disconnect\w*|goes offline)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)rudi|returns?|comes back|reconnect\w*|intermittent(?:ly)?|sometimes|mara kwa mara|wakati mwing\w*|keeps?)\b/i.test(line)) return 'intermittent_connection';
-  if (portalFailure.test(line)) return 'redirect';
+  if (portalFailure.test(line) || (joinAction.test(line) && wifiNetwork.test(line) && signInPage.test(line) && signInDelay.test(line))) {
+    return 'redirect';
+  }
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
       /\b(?:device|router|kifaa|gateway|eap|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';
   if (/\b(?:router|kifaa|vifaa|access point|switch|eap|devices?)\b.{0,55}\b(?:haiwaki|hakiwaki|hakina umeme|no power|won.t power on|(?:vi|ki|i)na\s*waka na kuzima|keeps? restarting|turns? on and off)\b/i.test(line)) return 'power';

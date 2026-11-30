@@ -17,6 +17,37 @@ test('an unreadable provider template cannot trigger a previously open support c
   assert.deepEqual(reply.memory.support, memory.support);
 });
 
+test('a video without a caption preserves the case and never starts a product search', async () => {
+  const memory = { language:'sw', support:{ problem:'Portal haifunguki', system:'wotefy', waitingFor:'check' } };
+  const reply = await say('[WhatsApp video]', memory);
+  assert.match(reply.body, /video.*picha ya skrini/);
+  assert.deepEqual(reply.memory.support, memory.support);
+  const fresh = await say('[WhatsApp video]', { language:'en' });
+  assert.match(fresh.body, /received your video.*screenshot/);
+  assert.equal(fresh.memory.product, undefined);
+});
+
+test('Wi-Fi join reports about the voucher screen route to portal support', async () => {
+  const report = 'Yaan inakuja ivyo ukibonyeza Jina la wifi ili ikupeleke kwenye vocha sasa hiyo haikupeleki na inachukua mda mrefu';
+  const first = await say(report);
+  assert.match(first.body, /Ukurasa wa kuingia.*unachelewa.*WoteFy au LubFy/);
+  assert.equal(first.memory.support.waitingFor, 'system');
+  assert.equal(first.memory.support.problem, report);
+  const named = await say('Wotefy', first.memory);
+  assert.match(named.body, /WoteFy.*portal kiotomatiki.*browser/);
+  assert.equal(named.memory.support.waitingFor, 'check');
+  const check = await say('Simu nyingine zinafungua ukurasa, lakini kwenye baadhi inachukua nusu saa.', named.memory);
+  assert.equal(check.handoff, true);
+  assert.equal(check.memory.lastSupport.problem, report);
+  assert.match(check.memory.lastSupport.checkResult, /nusu saa/);
+  const known = await say('Nikijiunga na WiFi ukurasa wa vocha haufunguki', {systemInUse:'lubfy'});
+  assert.match(known.body, /LubFy.*browser/);
+  const english = await say('When guests join the Wi-Fi, the voucher page takes too long to appear.', {language:'en'});
+  assert.match(english.body, /sign-in page is slow.*WoteFy or LubFy/);
+  const sales = await say('Nikitaka kuunganisha WiFi yangu, bei ya vocha ni gani?');
+  assert.equal(sales.memory.support, undefined);
+});
+
 test('an app-generated trip share preserves the active case and any customer-written question', async () => {
   const share = "I'm on my way — follow my Bolt ride: https://ride.bolt.eu/?s=example\n\nEstimated arrival: 14:52\nDropoff: Example location\nVehicle: Test vehicle";
   const memory = {language:'sw',support:{problem:'Portal haifunguki',waitingFor:'system'}};
