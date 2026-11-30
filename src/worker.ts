@@ -20,6 +20,7 @@ import { audioAllowed, pendingVoice, transcribe } from './voice.js';
 import { offerDiagnostic } from './support-diagnostics.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
+import type { IncomingPhoto } from './product-photo.js';
 
 interface Presence { accountId: string; jid: string }
 
@@ -69,23 +70,19 @@ async function heardAudio(client: Parameters<typeof respond>[0], mediaId: string
 }
 
 /**
- * The newest inbound photo in this batch, base64-encoded for the vision model.
- * Only images under the media size limit; anything else is ignored rather than
- * failing the whole reply.
+ * Keep the newest readable images for support screenshot albums.
  */
-async function newestPhoto(client: Parameters<typeof respond>[0], ids: string[]) {
-  if (!ids.length) return undefined;
+async function replyPhotos(client: Parameters<typeof respond>[0], ids: string[]): Promise<IncomingPhoto> {
   try {
     const found = await client.query<{ id: string; bytes: Buffer; mimetype: string }>(
       `SELECT m.id,m.bytes,m.mimetype FROM messages msg JOIN media m ON m.id=msg.media_id
        WHERE msg.id = ANY($1::bigint[]) AND m.mimetype IN ('image/jpeg','image/png','image/webp')
-       ORDER BY msg.id DESC LIMIT 1`, [ids]);
-    const image = found.rows[0];
-    if (!image || !image.bytes?.length || image.bytes.length > 8 * 1024 * 1024) return undefined;
-    return { base64: image.bytes.toString('base64'), mimetype: image.mimetype, mediaId: image.id };
-  } catch {
-    return undefined;
-  }
+       AND octet_length(m.bytes) BETWEEN 1 AND 8388608 ORDER BY msg.id DESC LIMIT 3`, [ids]);
+    const images = found.rows.map(image =>
+      ({ base64: image.bytes.toString('base64'), mimetype: image.mimetype, mediaId: image.id }));
+    if (ids.length === 1 && images[0]) return images[0];
+    return { count: ids.length, images };
+  } catch { return { count: ids.length }; }
 }
 
 /**
@@ -394,10 +391,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
             && !/risiti|receipt|malipo|paid|nimelipa/i.test(previous.body)) imageIds.push(previous.id);
       }
       let photo: Parameters<typeof respond>[5];
-      if (eligible && canReply && imageIds.length) {
-        photo = imageIds.length === 1 ? await newestPhoto(client, imageIds) : undefined;
-        photo ??= { count: imageIds.length };
-      }
+      if (eligible && canReply && imageIds.length) photo = await replyPhotos(client, imageIds);
       const replyStarted = Date.now();
       const outcome = await respond(client, conversation, newest,
         history.map(line => ({ ...line, body: line.body.slice(0, 700) })), !canReply, photo, spoken, `${conversation.account_id}:${firstMessage}`);

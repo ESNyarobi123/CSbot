@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import sharp from 'sharp';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
 delete process.env.DEEPSEEK_API_KEY;
 delete process.env.POS_BASE_URL;
@@ -83,6 +85,34 @@ test('a photo follow-up explains payment gateways in context and lets a fresh re
   const changed = await say('Kazi ya router ni nini?',active);
   assert.match(changed.body,/Router inaunganisha/);
   assert.equal(changed.memory.paymentSettingsPending,undefined);
+});
+
+test('an album can answer a support question from the readable screen instead of opening a generic case',
+  { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
+    const screenshot = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="260">
+      <rect width="800" height="260" fill="white"/><g font-family="sans-serif" font-size="46">
+      <text x="40" y="75">Payment gateways</text><text x="40" y="150">Add Gateway</text>
+      <text x="40" y="225">Snippe</text></g></svg>`)).png().toBuffer();
+    const empty = {base64:Buffer.from('unreadable').toString('base64'),mimetype:'image/png'};
+    const readable = {base64:screenshot.toString('base64'),mimetype:'image/png'};
+    const memory = {language:'sw',support:{system:'wotefy',waitingFor:'problem'}};
+    const reply = await customerTurn(client,chat(memory),
+      '[WhatsApp album]\nShida ipo apo nataka kuelewa section iyo ap mim natakiwa kufanyje\n[WhatsApp image]',[],false,
+      {count:3,images:[empty,readable,empty]});
+    assert.match(reply.body,/inayochakata malipo/);
+    assert.match(reply.body,/Add Gateway/);
+    assert.equal(reply.memory.paymentSettingsPending,true);
+    assert.equal(reply.handoff,undefined);
+    assert.deepEqual(reply.memory.support,memory.support);
+  });
+
+test('a short acknowledgement after an unreadable screenshot asks for the page title', async () => {
+  const memory = {language:'sw',support:{system:'wotefy',waitingFor:'problem',evidenceMediaId:'44'}};
+  const oldPrompt = 'Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?';
+  const reply = await say('Eeh',memory,[{direction:'outbound',body:oldPrompt}]);
+  assert.match(reply.body,/jina la ukurasa au kitufe/);
+  assert.deepEqual(reply.memory.support,memory.support);
+  assert.equal(reply.handoff,undefined);
 });
 
 test('a payment gateway follow-up distinguishes where revenue goes from the withdrawal fee', async () => {

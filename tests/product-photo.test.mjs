@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, supportPhotoInquiry, understoodReply, wifiSpeedClassOnLabel } = await import('../dist/product-photo.js');
+const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel } = await import('../dist/product-photo.js');
+
+test('OCR matches gateway settings from visible controls and a provider', () => {
+  assert.equal(supportScreenFromText('Payments\nAdd Gateway\nSnippe').kind,'payment_settings');
+  assert.equal(supportScreenFromText('Payment complete\nProvider M-Pesa\nTransaction reference'),undefined);
+  assert.equal(supportScreenFromText('Network gateway\nConfigure router'),undefined);
+  assert.equal(supportScreenFromText('WoteFy\nAccess point Offline\nPayment gateways\nSnippe').screenProblem,'device_offline');
+});
 
 test('a photo can identify one printed model; two different models require clarification', () => {
   assert.equal(labelModel('Ruijie Reyee\nRG-RAP62-OD\nWi-Fi 6 AX3000'), 'RG-RAP62-OD');

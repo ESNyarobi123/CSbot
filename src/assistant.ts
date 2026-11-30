@@ -10,7 +10,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, pendingDashboardQuestio
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, errorFromScreenText, identifiedDeviceReply, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, understoodReply, wifiSpeedClassOnLabel } from './product-photo.js';
+import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -34,7 +34,6 @@ import { sheetFor, specsFor, specsForMany, specLines } from './specs.js';
 import { cableQuote, catalog, isModelReference, modelQuery, money, planKind, readPlans, readProduct, requestedBrand, retryableSourceFailure, searchProducts, systemName } from './pos.js';
 import type { Conversation, Stage } from './store.js';
 
-type IncomingPhoto = { base64: string; mimetype: string; mediaId?: string } | { count: number };
 
 export type ChatLine = ReplyHistoryLine;
 
@@ -1280,6 +1279,14 @@ async function answer(
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
     }
     const paymentScreenshot = Boolean(pendingPaymentSettings || paymentSettingsInReply(previousReply));
+    if (!photo && memory.support?.waitingFor === 'problem' &&
+        /^(?:ee+h?|eh+|mmh?|ndiyo|ndio|yes|sawa)(?:\s+(?:mkuu|boss))?[.! ]*$/i.test(newest.trim()) &&
+        /^(?:Nimepokea picha\. (?:Unaweza kuniandikia|Niandikie)|I received the image\. (?:Could you type|Tell me))/.test(previousReply)) {
+      return { body: say(
+        'Sawa. Niandikie maneno machache ya juu kwenye picha, kama jina la ukurasa au kitufe unachotaka kujua.',
+        'Got it. Type a few words from the screenshot, such as the page title or the button you want help with.'),
+        memory: { ...memory, language } };
+    }
     if (!photo && !supportQuestion(newest) && !quotationWords.test(newest) && asksPaymentGatewayRole(newest, paymentScreenshot)) {
       return { body: paymentGatewayRole(say, paymentScreenshot), memory: { ...memory, language } };
     }
@@ -1403,16 +1410,20 @@ async function answer(
       }
     }
     if (photo && (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) && supportPhotoInquiry(newest, memory)) {
-      const read = 'count' in photo ? undefined
-        : errorFromScreenText(await readPhotoText(photo.base64)) ?? await understandImage(photo, language);
-      const mediaId = 'count' in photo ? undefined : photo.mediaId;
+      const images = 'count' in photo ? photo.images ?? [] : [photo];
+      const screens = await Promise.all(images.map(async image => ({
+        read: supportScreenFromText(await readPhotoText(image.base64)), mediaId: image.mediaId,
+      })));
+      const identified = screens.find(screen => screen.read?.kind === 'error') ?? screens.find(screen => screen.read);
+      const read = identified?.read ?? ('count' in photo ? undefined : await understandImage(photo, language));
+      const mediaId = identified?.mediaId ?? ('count' in photo ? undefined : photo.mediaId);
       if (read?.kind === 'error' && read.confidence >= 0.75)
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       if (read && read.confidence >= 0.75 && isPaymentSettingsImage(read))
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       return {
-        body: say('Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?',
-          'I received the image. Could you type the error you see or tell me which step gets stuck?'),
+        body: say('Nimepokea picha. Niandikie jina la ukurasa au ujumbe unaoona kwenye sehemu unayotaka tuangalie.',
+          'I received the image. Tell me the page title or the message shown in the part you want me to look at.'),
         memory: { ...memory, language, support: { waitingFor: 'problem', ...memory.support,
           system: systemFrom(newest) || memory.support?.system, evidenceMediaId: mediaId ?? memory.support?.evidenceMediaId } },
       };
@@ -2235,8 +2246,8 @@ async function answer(
       return outcome;
     }
     const visible = await readPhotoText(photo.base64);
-    const error = errorFromScreenText(visible);
-    if (error) return understoodReply(error, memory, say, newest, photo.mediaId);
+    const screen = supportScreenFromText(visible);
+    if (screen) return understoodReply(screen, memory, say, newest, photo.mediaId);
     const model = (identifyForHelp && labelModel(newest)) || (visible ? labelModel(visible) : undefined);
     if (model) return identifyForHelp ? identifiedDeviceReply({ model }, memory, say) : photoReply({ model }, memory, say);
     // No legible device. A photo is not always hardware: a customer can send a

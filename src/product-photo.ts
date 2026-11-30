@@ -8,16 +8,18 @@ import { systemFrom, systemLabel } from './customer-text.js';
 import { firstSupportStep } from './support.js';
 
 export interface ProductPhotoContext { model?: string; source?: 'customer' }
+export type ReplyPhoto = { base64: string; mimetype: string; mediaId?: string };
+export type IncomingPhoto = ReplyPhoto | { count: number; images?: ReplyPhoto[] };
 type DeviceIdentification = NonNullable<Conversation['memory']['deviceIdentification']>;
 type Say = (sw: string, en: string) => string;
 
 const paymentGateway = /\b(?:payment gateways?|payment providers?|mtoa huduma wa malipo)\b/i;
 
 export function asksPaymentGatewayRole(text: string, referringToScreenshot = false) {
-  const explanation = /\b(?:maana|maan|nini|kazi gani|ina(?:husika|husik|fanya kazi)|inausik\w*|inasaidia|what|mean|why|how (?:does|is))\b/i;
+  const explanation = /\b(?:maana|maan|nini|kazi gani|kuelewa|ina(?:husika|husik|fanya kazi)|inausik\w*|inasaidia|what|mean|why|how (?:does|is))\b/i;
   if (!explanation.test(text) || /\b(?:bei|fee|price|cost|charges?|balance|salio|hitilafu|error|failed|wapi|where)\b/i.test(text)) return false;
   return paymentGateway.test(text) || (referringToScreenshot &&
-    /\b(?:sehemu|sehm|hii|hiyo|picha|this|that|this screen|this part)\b/i.test(text));
+    /\b(?:sehemu|sehm|section|hii|hiyo|iyo|picha|this|that)\b/i.test(text));
 }
 
 export function paymentGatewayRole(say: Say, referringToScreenshot = false) {
@@ -33,6 +35,16 @@ export const paymentSettingsInReply = (text: string) => paymentGateway.test(text
 export function isPaymentSettingsImage(read: UnderstoodImage) {
   return read.kind === 'payment_settings' || (['pricing', 'other'].includes(read.kind) &&
     (paymentGateway.test(read.summary) || /\b(?:mobile.money providers?|orodha ya njia za malipo)\b/i.test(read.summary)));
+}
+
+export function supportScreenFromText(text: string | undefined): UnderstoodImage | undefined {
+  const error = errorFromScreenText(text);
+  if (error || !text) return error;
+  const line = text.replace(/\s+/g, ' ');
+  if (/\b(?:add (?:a )?gateway|configure (?:a )?gateway|payment gateways?|payment providers?)\b/i.test(line) &&
+      /\b(?:snippe|anypay|m[ -]?pesa|mobile money|credentials?|minimum|configured|configure)\b/i.test(line)) {
+    return { kind: 'payment_settings', summary: '', brand: '', model: '', confidence: 1 };
+  }
 }
 
 export function deviceLabelLocation(say: Say) {
@@ -200,7 +212,10 @@ export function understoodReply(
 ): Outcome {
   if (isPaymentSettingsImage(read)) return {
     memory: { ...memory, paymentSettingsPending: true },
-    body: asksPaymentGatewayRole(caption, true) ? paymentGatewayRole(say, true) : say(
+    body: asksPaymentGatewayRole(caption, true) ? paymentGatewayRole(say, true) +
+      (/\b(?:fanyje|nifanyeje|fanye nini|what (?:do|should) i do)\b/i.test(caption) ? say(
+        ' Kama unataka kutumia akaunti yako ya mtoa huduma kupokea malipo, chagua *Add Gateway*. Unataka kutumia mtoa huduma gani?',
+        ' To accept payments through your own provider account, select *Add Gateway*. Which provider would you like to use?') : '') : say(
       'Picha inaonyesha sehemu ya *Payment gateways*, ambapo unachagua au kuongeza njia za kupokea malipo. Unataka nikueleze kazi ya gateway au unauliza jinsi ya kuiunganisha?',
       'The screenshot shows *Payment gateways*, where you choose or add ways to accept payments. Would you like to know what a gateway does or how to connect one?'),
   };
