@@ -203,6 +203,27 @@ test('a screenshot of the same issue supplements the open support case only once
   assert.doesNotMatch(checked.body, /tuma picha ya ujumbe/);
 });
 
+test('a screenshot asking where to tap gets navigation while retaining the open portal case', async () => {
+  const problem = 'Portal haifunguki baada ya kujiunga na Wi-Fi';
+  const lastSupport = { problem, system: 'wotefy', evidenceMediaId: '41' };
+  const photo = { count: 1, images: [{ mediaId: '44', base64: '', mimetype: 'image/png' }] };
+  const caption = 'Nabonyeza wapi hapo';
+  for (const state of [{ support: { ...lastSupport, waitingFor: 'check' } }, { handoffPending: true, lastSupport }]) {
+    const reply = await customerTurn(client, chat({ language: 'sw', ...state }), caption, [], false, photo);
+    assert.match(reply.body, /Settings.*jina la Wi.?Fi.*browser/);
+    assert.equal(reply.handoff, undefined);
+    assert.equal(reply.memory.support.waitingFor, 'check');
+    assert.equal(reply.memory.support.evidenceMediaId, '44');
+    assert.equal(reply.memory.support.problem, problem);
+    const outcome = await say('Hata kwenye browser bado inagoma', reply.memory);
+    assert.equal(outcome.handoff, true);
+    assert.equal(outcome.memory.lastSupport.evidenceMediaId, '44');
+  }
+  const english = await customerTurn(client, chat({ language: 'en', support: { ...lastSupport, waitingFor: 'check' } }),
+    'Where should I tap in this screenshot?', [], false, photo);
+  assert.match(english.body, /Settings.*tap the site.*browser/);
+});
+
 test('a voucher screenshot clarification distinguishes opening the portal from entering the code', async () => {
   const lastSupport = { problem: 'Wi-Fi inakwama wakati wa kuunganisha mteja', system: 'wotefy', evidenceMediaId: '44' };
   const memory = { language: 'sw', handoffPending: true, lastSupport };

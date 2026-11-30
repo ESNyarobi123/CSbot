@@ -1533,6 +1533,16 @@ async function answer(
     }
     const openCase = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const caseSystem = systemFrom(newest);
+    const portalCheck = memory.support?.waitingFor === 'check' ? memory.support : !memory.support ? openCase : undefined;
+    if (portalCheck?.problem && symptomOf(portalCheck.problem) === 'redirect' &&
+        asksHowToCheck(newest) && !symptomOf(newest) && !priceWords.test(newest) && !quotationWords.test(newest) &&
+        (!caseSystem || caseSystem === portalCheck.system)) {
+      const instruction = supportCheckHelp(portalCheck, say);
+      memory.support = { problem: portalCheck.problem, system: portalCheck.system, email: portalCheck.email,
+        sameEmail: portalCheck.sameEmail, waitingFor: 'check', checkInstruction: instruction,
+        evidenceMediaId: screenshotMediaId(photo) ?? portalCheck.evidenceMediaId };
+      return { body: instruction, memory: { ...memory, language } };
+    }
     if (photo && openCase?.problem && !memory.support && !memory.deviceIdentification &&
         (!caseSystem || caseSystem === openCase.system) && isCaseScreenshot(newest)) {
       const evidenceMediaId = screenshotMediaId(photo);
@@ -2191,9 +2201,10 @@ async function answer(
         memory.support = { ...details, waitingFor: 'check' };
         return result(firstSupportStep(details, say) ?? supportCheckHelp(details, say));
       }
-      if (!photo && asksHowToCheck(newest)) {
+      if (asksHowToCheck(newest)) {
         const instruction = supportCheckHelp(details, say);
-        memory.support = { ...details, waitingFor: 'check', checkInstruction: instruction };
+        memory.support = { ...details, waitingFor: 'check', checkInstruction: instruction,
+          evidenceMediaId: screenshotMediaId(photo) ?? details.evidenceMediaId };
         return result(instruction);
       }
       if (!photo && previousSymptom === 'redirect' && /\b(?:browser|manually|kwa mkono)\b/i.test(intakeState.checkInstruction ?? '')) {
