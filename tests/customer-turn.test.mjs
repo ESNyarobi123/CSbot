@@ -507,6 +507,35 @@ test('an unauthorized wallet transaction interrupts routine withdrawal and suppo
   }
 });
 
+test('wallet discrepancy guidance diagnoses the balance before gathering payment review evidence', async () => {
+  const report = 'Mbona kama Balancy yangu haiko sawa? Unadhani nini shida?';
+  const unknown = await say(report);
+  assert.match(unknown.body, /Salio.*WoteFy au LubFy/);
+  assert.equal(unknown.memory.paymentHelp.kind, 'balance');
+  const lubfy = await say('LubFy', unknown.memory);
+  assert.match(lubfy.body, /LubFy.*Withdraw.*Transactions/);
+  assert.match(lubfy.body, /muamala mmoja au kwenye salio la jumla/);
+  assert.equal(lubfy.handoff, undefined);
+  const one = await say('Ni muamala mmoja', lubfy.memory);
+  assert.equal(one.memory.dashboardQuestion, 'pending_balance_details');
+  assert.match(one.body, /tarehe na kiasi.*PIN na OTP/);
+  const transaction = await say('2026-12-01, TZS 20,000', one.memory);
+  assert.equal(transaction.supportAlert, 'payment_review');
+  assert.match(transaction.memory.lastSupport.problem, /tofauti ya salio/);
+  assert.doesNotMatch(transaction.memory.lastSupport.problem, /Pending/);
+  assert.equal(transaction.memory.lastSupport.system, 'lubfy');
+  const wotefy = await say('My wallet balance does not add up', { language: 'en', systemInUse: 'wotefy' });
+  assert.match(wotefy.body, /WoteFy.*Withdrawals.*Available/);
+  const totals = await say('The overall balance', wotefy.memory);
+  assert.equal(totals.memory.dashboardQuestion, 'pending_balance_overview');
+  const balance = await say('Shown balance TZS 12,000; expected balance TZS 15,000. OTP 123456', totals.memory);
+  assert.equal(balance.supportAlert, 'payment_review');
+  assert.match(balance.memory.lastSupport.checkResult, /12,000.*15,000/);
+  assert.doesNotMatch(balance.memory.lastSupport.checkResult, /123456/);
+  const unauthorized = await say('My wallet balance is wrong. I did not authorize this withdrawal.', lubfy.memory);
+  assert.equal(unauthorized.supportAlert, 'payment_dispute');
+});
+
 test('a short Pending reply during a portal check clarifies the screen and follows either answer', async () => {
   const support = { problem: 'Inachelewa kufunguka portal kwa mteja tatizo nini', system: 'wotefy', waitingFor: 'check', evidenceMediaId: '44' };
   const first = await say('Pending naona', { language: 'sw', support });

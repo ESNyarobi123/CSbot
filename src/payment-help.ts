@@ -103,7 +103,13 @@ export function paymentDisputeDetails(text: string) {
 }
 
 export function paymentDetailsForReview(text: string, question?: string) {
-  if (question !== 'pending_withdrawal_details' && question !== 'pending_payment_details') return;
+  if (question === 'pending_balance_overview') {
+    const actual = /\b(?:salio (?:linaloonekana|la sasa)|(?:shown|current) balance)\s*[:=]?\s*((?:TZS|TSH)\s*\d[\d,.]*\b|\d[\d,.]*\s*(?:TZS|TSH)\b)/i.exec(text)?.[1];
+    const expected = /\b(?:nilitarajia|salio (?:nililotarajia|linalotarajiwa)|expected(?: balance)?)\s*[:=]?\s*((?:TZS|TSH)\s*\d[\d,.]*\b|\d[\d,.]*\s*(?:TZS|TSH)\b)/i.exec(text)?.[1];
+    if (actual && expected) return `Salio linaloonekana ${actual} · Salio lililotarajiwa ${expected}`;
+    return;
+  }
+  if (question !== 'pending_withdrawal_details' && question !== 'pending_payment_details' && question !== 'pending_balance_details') return;
   const details = paymentDisputeDetails(text);
   if (/\bTarehe\b.*\bKiasi\b/.test(details)) return details;
   const shortReply = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4})[, ]+((?:TZS|TSH|USD|KES|UGX)\s*\d[\d,.]*|\d[\d,.]*\s*(?:TZS|TSH|USD|KES|UGX))\s*[.!]?\s*$/i.exec(text);
@@ -149,13 +155,40 @@ export function withdrawalScreenshotReply(memory: Conversation['memory'], eviden
   };
 }
 
-export type PaymentHelpContext = { kind: 'destination' | 'withdrawal'; system: ReturnType<typeof systemFrom> };
+export type PaymentHelpContext = { kind: 'destination' | 'withdrawal' | 'balance'; system: ReturnType<typeof systemFrom> };
 
 /** Explain collection and payout from the customer's point in the payment flow. */
 export function paymentHelp(text: string, previousReply: string, system: ReturnType<typeof systemFrom>, say: Say, pending?: PaymentHelpContext) {
-  if (supportQuestion(text) || reportedIssue.test(text) || reportsUnauthorizedPayment(text)) return;
-  const answer = (body: string, kind: PaymentHelpContext['kind']): { body: string; pending: PaymentHelpContext } =>
-    ({ body, pending: { kind, system } });
+  if (reportsUnauthorizedPayment(text)) return;
+  type BalanceReview = 'pending_balance_details' | 'pending_balance_overview';
+  const answer = (body: string, kind: PaymentHelpContext['kind'], review?: BalanceReview):
+    { body: string; pending: PaymentHelpContext; review?: BalanceReview } =>
+    ({ body, pending: { kind, system }, review });
+  const balanceProblem = /\b(?:salio|balan[cs](?:e|y)|wallet balance)\b/i.test(text) &&
+    /\b(?:haliko sawa|haiko sawa|sio sawa|si sawa|halilingani|haifanani|limepungua|imepungua|tofauti|(?:is|looks|seems) (?:wrong|off|incorrect)|does(?:n.t| not) (?:add up|match)|missing|lower than expected)\b/i.test(text);
+  if (!withdrawal.test(text) && !/\b(?:vocha|voucher|bundle|subscription|invoice)\b/i.test(text) &&
+      (balanceProblem || pending?.kind === 'balance' && supportSystemAnswer(text))) {
+    if (!system) return answer(say(
+      'Salio hilo unaliona kwenye WoteFy au LubFy? Nikijua mfumo nitakuonyesha sehemu ya kulinganisha salio na miamala.',
+      'Are you seeing this balance in WoteFy or LubFy? I can show you where to compare it with your transactions.'), 'balance');
+    const where = system === 'wotefy' ? say(
+      'Kwenye WoteFy, fungua *Withdrawals* na angalia *Available* pamoja na historia ya maombi ya kutoa fedha. Ombi la kutoa fedha linaweza kushikilia sehemu ya salio.',
+      'In WoteFy, open *Withdrawals* and compare *Available* with the withdrawal history. A withdrawal request can reserve part of your balance.')
+      : say(
+        'Kwenye LubFy, linganisha salio la kutoa fedha kwenye *Withdraw* na miamala kwenye *Transactions*. Tumia tarehe zinazolingana unapokagua mauzo na miamala.',
+        'In LubFy, compare the available balance under *Withdraw* with the entries in *Transactions*. Use the same dates when checking sales and transactions.');
+    return answer(where + '\n\n' + say('Tofauti ni kwenye muamala mmoja au kwenye salio la jumla?',
+      'Is the difference from one transaction or in the overall balance?'), 'balance');
+  }
+  if (pending?.kind === 'balance' && system && !withdrawal.test(text) &&
+      /^(?:(?:ni|kwenye|ni kwenye|it.s|it is|in|on)\s+)*(?:muamala (?:mmoja|fulani)|(?:one|a single) transaction|salio (?:la )?jumla|(?:the )?(?:overall|total) balance)(?:\s+(?:mkuu|boss))?[.!? ]*$/i.test(text.trim())) {
+    if (/\b(?:jumla|overall|total)\b/i.test(text)) return answer(say(
+      'Niandikie “Salio linaloonekana” na “Nilitarajia”, pamoja na kiasi na sarafu ya kila kimoja. Ficha PIN na OTP.',
+      'Send the “Shown balance” and “Expected balance”, each with the amount and currency. Keep PINs and one-time codes private.'), 'balance', 'pending_balance_overview');
+    return answer(say('Niandikie tarehe na kiasi cha muamala huo kama vinavyoonekana kwenye dashboard. Ficha PIN na OTP.',
+      'Send the date and amount of that transaction as shown in your dashboard. Keep PINs and one-time codes private.'), 'balance', 'pending_balance_details');
+  }
+  if (supportQuestion(text) || reportedIssue.test(text)) return;
   const answeringPlatform = system && supportSystemAnswer(text) &&
     (pending?.kind === 'withdrawal' && !pending.system ||
       previousReply === withdrawalPlatform.sw || previousReply === withdrawalPlatform.en);

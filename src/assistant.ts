@@ -1389,7 +1389,11 @@ async function answer(
           ? completedWithdrawal ? say('Mteja anaripoti ombi linaonyesha Completed lakini fedha hazijafika.',
             'Customer reports the withdrawal shows Completed but funds have not arrived.')
             : say('Mteja anaomba kufuatilia ombi la kutoa pesa.', 'Customer requests a withdrawal status check.')
-          : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.')),
+          : pendingDashboard === 'pending_balance_details'
+            ? say('Mteja anaripoti tofauti ya salio inayohusu muamala huu.', 'Customer reports a balance discrepancy related to this transaction.')
+            : pendingDashboard === 'pending_balance_overview'
+              ? say('Mteja anaripoti tofauti kwenye salio la jumla.', 'Customer reports a discrepancy in the overall balance.')
+              : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.')),
         system: systemFrom(newest) || voucher?.system || memory.system || memory.systemInUse,
         email: voucher?.email,
         checkResult: reportedStatus && !/\bHali\b/i.test(paymentDetails)
@@ -1402,9 +1406,18 @@ async function answer(
       delete memory.supportUpdate;
       delete memory.diagnosticRequest;
       delete memory.dashboardQuestion;
-      return { body: say('Nimepokea tarehe na kiasi. Taarifa hizi zinasaidia timu kufuatilia muamala.',
-        'I have the date and amount. The team can use these details to trace the transaction.'),
+      return { body: pendingDashboard === 'pending_balance_overview'
+        ? say('Nimepokea kiasi kinachoonekana na kiasi ulichotarajia. Timu itatumia taarifa hizo kukagua tofauti ya salio.',
+          'I have the shown and expected balances. The team will use these amounts to review the discrepancy.')
+        : say('Nimepokea tarehe na kiasi. Taarifa hizi zinasaidia timu kufuatilia muamala.',
+          'I have the date and amount. The team can use these details to trace the transaction.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_review' };
+    }
+    if (pendingDashboard === 'pending_balance_overview' &&
+        /^(?:salio (?:linaloonekana|la sasa)|(?:shown|current) balance|nilitarajia|expected(?: balance)?)\b/i.test(newest.trim())) {
+      return { body: say('Niandikie kiasi cha salio kinachoonekana na kiasi ulichotarajia kwenye ujumbe mmoja, pamoja na sarafu ya kila kimoja.',
+        'Send both the shown balance and the expected balance in one message, with the currency for each.'),
+      memory: { ...memory, language, paymentHelp: pendingPaymentHelp } };
     }
     const checkout = !photo && !newSite && !quotationWords.test(newest) && voucherCheckoutObservation(newest, memory);
     if (checkout === 'charged' || checkout === 'status') {
@@ -1602,7 +1615,13 @@ async function answer(
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(newest, previousReply,
       systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '', say, pendingPaymentHelp);
-    if (paymentAnswer) return { body: paymentAnswer.body, memory: { ...memory, language, paymentHelp: paymentAnswer.pending } };
+    if (paymentAnswer) {
+      if (paymentAnswer.review) {
+        memory.dashboardQuestion = paymentAnswer.review;
+        if (paymentAnswer.pending.system) memory.system = paymentAnswer.pending.system;
+      }
+      return { body: paymentAnswer.body, memory: { ...memory, language, paymentHelp: paymentAnswer.pending } };
+    }
     if (inUse && !supportQuestion(newest) && !memory.support && !priceWords.test(newest) && !quotationWords.test(newest) &&
         !deviceQuery(newest) && !modelQuery(newest) && !asksForExplanation(newest) &&
         !/\b(?:naomba|nahitaji|nataka|msaada|ila|lakini|but|want|need|help|how|show)\b/i.test(newest)) {
