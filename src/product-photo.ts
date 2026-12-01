@@ -64,6 +64,18 @@ export function asksWhereOnDevice(text: string) {
     /\b(?:lebo|stika|label|modeli?|model no)\b.{0,35}\b(?:wapi|wap|where)\b|\b(?:wapi|wap|where)\b.{0,35}\b(?:lebo|stika|label|modeli?|model no)\b/i.test(text);
 }
 
+export function asksModelInSettings(text: string) {
+  const settings = /\b(?:app|application|settings|mipangilio|dashboard|controller)\b/i.test(text);
+  const find = /\b(?:wapi|naiona(?:je)?|naipata(?:je)?|kuiona|kuipata|where|find|locate|see|check)\b/i.test(text);
+  return settings && find && /\b(?:modeli?|lebo|stika|label|boksi|box|naiona|naipata|it)\b/i.test(text);
+}
+
+export function modelInSettings(say: Say) {
+  return say(
+    'Kama kifaa kiko kwenye Omada Controller, fungua *Devices*, chagua kifaa hicho na angalia sehemu ya *Model*. Kwa app nyingine, fungua taarifa za kifaa kwenye orodha ya vifaa. Ukiiona *Model* au *Model No.*, niandikie ilivyo.',
+    'If the device is managed in Omada Controller, open *Devices*, select it, and look for *Model*. In another app, open the device details. If you see *Model* or *Model No.*, type what it says.');
+}
+
 const speedClass = /\b(?:(?:AC|AXE?|BE|N)[ -]?\d{2,5}|WI[ -]?FI[ -]?(?:6E|[4-7]))\b/i;
 export function wifiSpeedClassOnLabel(text?: string) {
   return text?.match(speedClass)?.[0];

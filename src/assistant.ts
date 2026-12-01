@@ -10,7 +10,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, passwordRecoveryHelp, p
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
+import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -1586,28 +1586,39 @@ async function answer(
     const priorDeviceContext = deviceIdentificationFromReply(previousReply);
     const identification = memory.deviceIdentification ?? priorDeviceContext ??
       (memory.setup && !memory.setup.model ? { purpose: 'help' as const } : undefined);
-    if (identification && !photo && asksWhereOnDevice(newest) && !supportQuestion(newest) &&
+    if (identification && !photo && !supportQuestion(newest) &&
         !purchaseWords.test(newest) && !quotationWords.test(newest)) {
-      return { body: deviceLabelLocation(say), memory: { ...memory, language, deviceIdentification: identification } };
+      const instructions = asksModelInSettings(newest) ? modelInSettings(say) :
+        asksWhereOnDevice(newest) ? deviceLabelLocation(say) : undefined;
+      if (instructions) return { body: instructions, memory: { ...memory, language, deviceIdentification: identification } };
     }
     if (identification && !photo && (!memory.setup || identification.purpose === 'catalog') && !supportQuestion(newest) &&
         !purchaseWords.test(newest) && !quotationWords.test(newest)) {
       const brand = requestedBrand(newest);
+      const reportedBrand = brand?.exec(newest)?.[0];
       const name = newest.trim().replace(/^(?:ni|chapa ni|natumia|i use|it is|it's)\s+/i, '')
         .replace(/[.!?]+$/, '').replace(/\s+(?:mkuu|kaka|boss|ndugu)$/i, '').trim();
       const brandOnly = brand && !name.replace(new RegExp(brand.source, 'gi'), ' ').replace(/[\s-]/g, '');
-      if (brandOnly) {
-        return { body: say(`Nimepata chapa ${name}. `, `I have the brand, ${name}. `) + deviceLabelLocation(say),
-          memory: { ...memory, language, deviceIdentification: { ...identification, brand: name } } };
-      }
       const typedModel = labelModel(newest);
-      const confirmsLabel = typedModel && newest.trim().split(/\s+/).length <= 6 && !/[?]/.test(newest) &&
+      const describesLabel = /\b(?:kwenye (?:lebo|stika|boksi)|inaandikwa|imeandikwa|on the (?:label|sticker|box)|(?:the )?(?:label|sticker|box) (?:says|reads)|hardware version)\b/i.test(newest);
+      if (brandOnly || (reportedBrand && describesLabel && !typedModel && !wifiSpeedClassOnLabel(newest) && !/[?？]/.test(newest))) {
+        const identifiedBrand = brandOnly ? name : reportedBrand;
+        return { body: say(`Nimepata chapa ${identifiedBrand}. `, `I have the brand, ${identifiedBrand}. `) + deviceLabelLocation(say),
+          memory: { ...memory, language, deviceIdentification: { ...identification, brand: identifiedBrand } } };
+      }
+      const confirmsLabel = typedModel && (newest.trim().split(/\s+/).length <= 6 || describesLabel) && !/[?？]/.test(newest) &&
         !/\b(?:linganisha|tofauti|compare|versus|vs|ni nini|inafanya|inatumia|works?|supports?|how|what|which|je)\b/i.test(newest);
-      if (confirmsLabel || isWifiSpeedClass(newest)) {
-        const device = { model: typedModel ?? newest.trim(), source: 'customer' as const };
-        const confirmed = { ...identification, brand: brand?.exec(newest)?.[0] ?? identification.brand };
+      const speed = !typedModel && !/[?？]/.test(newest) && (describesLabel || isWifiSpeedClass(newest)) ? wifiSpeedClassOnLabel(newest) : undefined;
+      if (confirmsLabel || speed) {
+        const device = { model: confirmsLabel ? typedModel : speed, source: 'customer' as const };
+        const confirmed = { ...identification, brand: reportedBrand ?? identification.brand };
         const context = { ...memory, language, deviceIdentification: confirmed };
         return identification.purpose === 'catalog' ? await photoReply(device, context, say) : identifiedDeviceReply(device, context, say);
+      }
+      if (!typedModel && /^(?:(?:ni|it's|it is)\s+)?(?:v(?:er)?\.?\s*)?\d+(?:\.\d+)?\s+(?:kwenye (?:lebo|stika)|on the (?:label|sticker))[.! ]*$/i.test(newest.trim())) {
+        return { body: say('Hilo linaonekana kuwa toleo la kifaa. Tafuta mstari ulioandikwa *Model* au *Model No.* kwenye lebo hiyo.',
+          'That looks like the hardware version. Look for the separate *Model* or *Model No.* line on that label.'),
+        memory: { ...memory, language, deviceIdentification: identification } };
       }
     }
     const deviceCaption = photo ? newest.replaceAll('[WhatsApp image]', '')
@@ -2809,6 +2820,10 @@ async function answer(
     const speed = identifyForHelp && wifiSpeedClassOnLabel(visible);
     if (speed && (!read || ['device', 'other', 'document'].includes(read.kind))) {
       return identifiedDeviceReply({ model: speed }, memory, say);
+    }
+    if (!identifyForHelp && (read?.kind === 'device' && read.confidence >= 0.75 ||
+        wifiSpeedClassOnLabel(visible) && (!read || read.kind === 'other' || read.kind === 'document'))) {
+      return photoReply({}, memory, say);
     }
     if (read && read.confidence >= 0.75) return understoodReply(read, memory, say, newest, photo.mediaId);
     if (identifyForHelp) return identifiedDeviceReply({}, memory, say);

@@ -359,6 +359,27 @@ test('a model supplied for personal-device help is read literally in text and ph
   assert.match(captioned.body,/AC1200 kwa kawaida ni daraja la Wi-Fi/);
 });
 
+test('a photographed device with no legible model opens catalog identification', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const payload = JSON.parse(options.body);
+    const vision = payload.messages[0].content.includes('Decide "kind"');
+    const answer = vision ? { kind:'device', summary:'Omada device box', model:'', brand:'TP-Link', confidence:0.92 }
+      : { intent:'general', language:'sw', query:'' };
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]});
+  });
+  const client = { query: async () => ({ rows: [] }) };
+  const chat = { id:'playground',stage:'inquiry',memory:{language:'sw',product:{id:'old',name:'Earlier product'}} };
+  const photo = {base64:Buffer.from('unreadable OCR').toString('base64'),mimetype:'image/png'};
+  const first = await customerTurn(client,chat,'[WhatsApp image]',[],false,photo);
+  assert.match(first.body,/modeli iliyo kwenye lebo/);
+  assert.equal(first.memory.deviceIdentification.purpose,'catalog');
+  assert.equal(first.memory.product,undefined);
+  const next = await customerTurn(client,{...chat,memory:first.memory},'Wap ten',[]);
+  assert.match(next.body,/stika iliyo chini au nyuma/);
+  assert.equal(next.memory.deviceIdentification.purpose,'catalog');
+});
+
 test('support guidance selects a short verified step in the customer language', async (t) => {
   const { customerTurn } = await import('../dist/assistant.js');
   const article = { id:'portal-check',system:'wotefy',title:'Portal troubleshooting',

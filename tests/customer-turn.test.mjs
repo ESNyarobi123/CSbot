@@ -1136,6 +1136,10 @@ test('brand and model replies after an existing-device question continue identif
   const recovered = await say('Wap ten', {}, oldPrompt);
   assert.match(recovered.body, /Model No\./);
   assert.equal(recovered.memory.deviceIdentification.purpose, 'catalog');
+  const app = await say('Sina boksi, naiona wapi kwenye app?', recovered.memory);
+  assert.match(app.body, /Omada Controller.*Devices.*Model/);
+  assert.equal(app.memory.deviceIdentification.purpose, 'catalog');
+  assert.equal(app.handoff, undefined);
 });
 
 test('a brand answers the pending photo identification instead of opening a product list', async () => {
@@ -1151,6 +1155,17 @@ test('a brand answers the pending photo identification instead of opening a prod
   const className = await say('AC1200',where.memory);
   assert.match(className.body,/daraja la Wi-Fi/);
   assert.equal(className.memory.deviceIdentification.brand,'Tp link');
+  const printedBrand = await say('TP Link pembeni imeandikwa tu',where.memory);
+  assert.equal(printedBrand.memory.deviceIdentification.brand,'TP Link');
+  const withVersion = await say('Ni AC1200 na hardware version V2',printedBrand.memory);
+  assert.match(withVersion.body,/AC1200.*daraja la Wi-Fi/);
+  assert.equal(withVersion.memory.deviceIdentification.brand,'TP Link');
+  const version = await say('V3 kwenye stika',withVersion.memory);
+  assert.match(version.body,/toleo la kifaa.*Model No/);
+  assert.equal(version.memory.deviceIdentification.model,undefined);
+  const confirmed = await say('I can see Archer C6 V3 on the label',{...version.memory,language:'en'});
+  assert.match(confirmed.body,/ARCHER C6/);
+  assert.doesNotMatch(confirmed.body,/price.*in stock/);
   const switched = await say('Kazi ya router ni nini?',brand.memory);
   assert.match(switched.body,/Router inaunganisha/);
 });
