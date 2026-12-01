@@ -327,6 +327,14 @@ test('a payment gateway follow-up distinguishes where revenue goes from the with
   assert.match(named.body, /LubFy.*Wallet.*Ada ya Muamala/);
   const fault = await say('WoteFy nimetoa pesa lakini bado sijapokea M-Pesa, muamala umekwama', memory);
   assert.doesNotMatch(fault.body, /Total from wallet|gateway na mipangilio/);
+  for (const report of [
+    'WoteFy nimetoa pesa lakini bado sijapokea M-Pesa, muamala uko Pending',
+    'Nilitoa salio jana lakini sijapokea',
+  ]) {
+    const pending = await say(report, withdrawal.memory);
+    assert.match(pending.body, /Withdrawals.*Tarehe.*Kiasi/);
+    assert.equal(pending.memory.dashboardQuestion, 'pending_withdrawal_details');
+  }
 });
 
 test('an unauthorized wallet transaction interrupts routine withdrawal and support flows', async () => {
