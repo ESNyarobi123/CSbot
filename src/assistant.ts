@@ -1447,12 +1447,13 @@ async function answer(
       'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
     memory: { ...memory, language } };
     if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
-      const extension = !supportQuestion(newest) && !cableWords.test(newest) && extendCoverage(newest, memory.coverageExtension, say);
+      const extension = !supportQuestion(newest) && !/\b(?:nunua|kuagiza|nauza|mnauza|buy|sell|order|stock)\b/i.test(newest) &&
+        extendCoverage(newest, memory.coverageExtension, say);
       if (extension) {
         if (extension.pending?.unitRange) {
           if (previousFacts.coverage_m && !newSite) memory.facts.coverage_m = previousFacts.coverage_m;
           else delete memory.facts.coverage_m;
-        } else if (memory.coverageExtension?.unitRange && extension.pending?.distance) {
+        } else if (extension.pending?.distance) {
           memory.facts.coverage_m = String(extension.pending.distance);
         }
         return { body: extension.body, memory: { ...memory, language, coverageExtension: extension.pending } };

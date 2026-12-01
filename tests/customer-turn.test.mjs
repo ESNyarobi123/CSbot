@@ -1135,14 +1135,32 @@ test('extending a network continues through a short yes, distance, and building 
   assert.doesNotMatch(acknowledgement.body, /HAP AX2|stock/);
   const distance = await say('Kama mita 80', acknowledgement.memory);
   assert.match(distance.body, /mita 80.*jengo hilohilo au jengo lingine/);
+  const bare = await say('80', acknowledgement.memory);
+  assert.match(bare.body, /mita 80.*jengo hilohilo au jengo lingine/);
+  assert.equal(bare.memory.facts.coverage_m, '80');
+  const km = await say('Km moja', acknowledgement.memory);
+  assert.match(km.body, /kilomita 1.*maeneo mawili.*eneo lote/);
+  assert.equal(km.memory.facts.coverage_m, '1000');
+  assert.equal((await say('80', memory)).memory.coverageExtension, undefined);
   const bridge = await say('Majengo mawili', distance.memory);
   assert.match(bridge.body, /point-to-point.*access point.*bila kizuizi/);
   assert.match((await say('Hapana', bridge.memory)).body, /imezibwa.*mahali pengine/);
+  assert.match((await say('Kuna miti katikati', bridge.memory)).body, /imezibwa.*mahali pengine/);
+  assert.match((await say('Yanaonana vizuri', bridge.memory)).body, /njia iliyo wazi.*point-to-point/);
   const local = await say('Jengo moja', distance.memory);
   assert.match(local.body, /access point.*waya.*router uliyonayo/);
   assert.match((await say('Ndio mkuu', local.memory)).body, /access point.*waya.*router uliyonayo/);
+  assert.match((await say('Ndio naweza kupitisha waya', local.memory)).body, /access point.*waya.*router uliyonayo/);
+  const wireless = await say('Siwezi kupitisha waya', local.memory);
+  assert.match(wireless.body, /mesh inayooana/);
+  assert.doesNotMatch(wireless.body, /CAT 6|TZS/);
+  const cablePrice = await say('Bei ya waya wa mita 80', local.memory);
+  assert.doesNotMatch(cablePrice.body, /mesh inayooana|Basi unaweza kuunganisha/);
   const english = await say('What can I add to extend my Wi-Fi?', { language: 'en' });
   assert.match(english.body, /access point.*how far/s);
+  const anotherBuilding = await say('Another building', english.memory);
+  const obstruction = await say('There are trees in the way', anotherBuilding.memory);
+  assert.match(obstruction.body, /path is blocked.*mounting points/);
 });
 
 test('rental Wi-Fi advice covers the layout before billing and continues with a building answer', async () => {
