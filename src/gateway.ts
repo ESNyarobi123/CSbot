@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import makeWASocket, { Browsers, DisconnectReason, downloadContentFromMessage, isLidUser, isPnUser,
+import makeWASocket, { Browsers, DisconnectReason, downloadContentFromMessage, fetchLatestWaWebVersion, isLidUser, isPnUser,
   jidNormalizedUser, normalizeMessageContent, proto, type WAMessage } from 'baileys';
 import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
@@ -23,6 +23,27 @@ interface Account {
   pending_pairing_id: string | null;
 }
 type Socket = ReturnType<typeof makeWASocket>;
+
+let webVersion: Awaited<ReturnType<typeof fetchLatestWaWebVersion>>['version'] | undefined;
+let nextVersionCheck = 0;
+let versionRequest: Promise<void> | undefined;
+
+async function whatsappWebVersion() {
+  if (!versionRequest && Date.now() >= nextVersionCheck) {
+    versionRequest = (async () => {
+      const latest = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(8000) });
+      nextVersionCheck = Date.now() + (latest.isLatest ? 5 * 60_000 : 60_000);
+      if (latest.isLatest) {
+        if (latest.version.join('.') !== webVersion?.join('.')) {
+          log.info({ webVersion: latest.version.join('.') }, 'Resolved WhatsApp Web version');
+        }
+        webVersion = latest.version;
+      }
+    })().finally(() => { versionRequest = undefined; });
+  }
+  await versionRequest;
+  return webVersion;
+}
 
 interface Outbound {
   id: string;
@@ -267,8 +288,10 @@ class Session {
   private async connect() {
     const auth = await whatsappAuth(this.account.id, this.account.session_version);
     await this.status(this.verifying ? 'verifying' : 'connecting');
+    const version = await whatsappWebVersion();
     if (this.stopped) return;
     const socket = makeWASocket({
+      ...(version ? { version } : {}),
       // macOS Chrome is the browser profile WhatsApp expects from a linked device; Desktop can fail to issue a QR.
       auth: auth.state, browser: Browsers.macOS('Chrome'), logger: log.child({}, { level: 'silent' }),
       emitOwnEvents: false, markOnlineOnConnect: false, syncFullHistory: config.SYNC_FULL_HISTORY,
@@ -326,6 +349,8 @@ class Session {
           this.qrOffered = false;
           const error = update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined;
           const code = error?.output?.statusCode;
+          // Refresh sooner when WhatsApp rejects this client version.
+          if (code === 405) nextVersionCheck = Math.min(nextVersionCheck, Date.now() + 60_000);
           // A restart request is normal: WhatsApp wants the client to reopen, so reconnect without backoff.
           this.verifying = this.verifying && code === DisconnectReason.restartRequired;
           this.retry(code === DisconnectReason.restartRequired);
