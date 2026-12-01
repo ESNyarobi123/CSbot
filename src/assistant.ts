@@ -129,6 +129,7 @@ const purchaseWords = /\b(bei|price|cost|stock|picha|photo|image|availability|ip
 // Only an explicit price, stock or photo word makes a message a product enquiry.
 const strongPurchaseWords = /\b(bei|price|cost|stock|picha|photo|image|nunua|order|buy|available)\b/i;
 const imageWords = /\b(picha|photos?|images?|pictures?)\b/i;
+const otherEquipmentPhoto = /\b(?:picha nyingine ya (?:ap|access point|router|switch|modeli?|vifaa|kifaa)|picha za (?:ap|access point|router|switch|modeli?|vifaa) (?:nyingine|vingine|zingine)|(?:photo|picture|image)s? of (?:another|other) (?:ap|access point|router|switch|model|device)s?)\b/i;
 const surveySite = /^(?:ni |kwenye |eneo la |ni eneo la )?(hostel|hosteli|bweni|soko|sokoni|makazi|nyumba|shule|hoteli|hostels?|market|school|hotel|jengo moja|majengo (?:mawili|matatu|tofauti|kadhaa)|one building|(?:two|three|several|separate) buildings)[.! ]*$/i;
 function asksForProductPhoto(text: string) {
   const request = /\b(?:naomba|nahitaji|nataka|nitumie|unitumie|mnitumie|tuma|nionyeshe|nioneshe|nipe|niletee|nipatie|send(?: me)?|show(?: me)?|share|can i see|may i see)\s+(?:(?:bei|price)\s+(?:na|and)\s+|(?:na|the|a|some)\s+)?(?:picha|photos?|images?|pictures?)\b/i;
@@ -136,7 +137,7 @@ function asksForProductPhoto(text: string) {
   const named = /^(?:picha|photos?|images?|pictures?)\s+(?:ya|of)\s+[^.!?\n]{2,50}[.!? ]*$/i;
   const refersToSeenPhoto = /\b(?:nimeona|niliona|ulionyesha|kwenye|instagram|tangazo|i saw|i saw it)\b/i.test(text);
   return !/\b(?:usitume|sitaki|bila|no need for|no|without|don.t send)\s+(?:the\s+|a\s+)?(?:picha|photos?|images?|pictures?)\b/i.test(text)
-    && (request.test(text) || bare.test(text.trim()) || (named.test(text.trim()) && !refersToSeenPhoto)
+    && (request.test(text) || bare.test(text.trim()) || ((named.test(text.trim()) || otherEquipmentPhoto.test(text)) && !refersToSeenPhoto)
       || /\bpicha (?:yake )?(?:ipo|unayo|mnayo|mnao)\b/i.test(text));
 }
 
@@ -1148,6 +1149,7 @@ async function answer(
     delete memory.deviceIdentification;
     delete memory.commissionCheck;
     delete memory.optionPhotosRequested;
+    delete memory.alternativePhotos;
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
@@ -1912,7 +1914,7 @@ async function answer(
     (namesEquipment || /^(?:(?:na )?aina (?:nyingine|zingine)(?: je)?|nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
   const browsingAlternatives = !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
     !serviceQuestion(newest) && !modelQuery(newest) &&
-    (otherDevices || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
+    (otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
     (memory.product || memory.optionQuery || namesEquipment);
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
@@ -2151,8 +2153,26 @@ async function answer(
       return commercialUnavailable(error, 'Sijaweza kukagua chaguo nyingine kwa sasa.', 'I couldn’t check other choices right now.');
     }
     const seen = new Set([memory.product?.id, ...(memory.productOptions ?? []).map(item => item.id)]);
-    const fresh = search.items
-      .filter(item => !seen.has(item.id) && soldAsDevice(item) && item.available !== false && item.available_to_sell !== 0).slice(0, 6);
+    const available = search.items.filter(item => (category === 'access point' ? soldAsAccessPoint(item) : soldAsDevice(item)) &&
+      (!statedBrand || statedBrand.test(`${item.name} ${item.brand ?? ''}`)) &&
+      item.available !== false && item.available_to_sell !== 0);
+    if (decision.sendImage) {
+      const prior = memory.alternativePhotos;
+      const shownPhotos = prior?.category === category && prior.previousProductId === memory.product?.id ? prior.shownIds : [];
+      const byId = new Map(available.map(item => [item.id, item]));
+      const ordered = [...(memory.lastOptionIds ?? []).map(id => byId.get(id)), ...available];
+      for (const item of ordered) {
+        if (!item || item.id === memory.product?.id || shownPhotos.includes(item.id)) continue;
+        const imageUrl = (item.images.find(image => image.primary) ?? item.images[0])?.url;
+        if (!imageUrl) continue;
+        memory.alternativePhotos = { category, previousProductId: memory.product?.id, shownIds: [...shownPhotos, item.id].slice(-60) };
+        return result(say(`Hii ni picha ya chaguo jingine, *${item.name}*.`,
+          `Here’s a photo of another option, *${item.name}*.`), { imageUrl });
+      }
+      return result(say('Sijapata picha nyingine ya modeli hizo kwenye katalogi kwa sasa. Unaweza kutaja modeli ili nikague bei au vipimo vyake.',
+        'I couldn’t find another photo of those models in the catalog. Name a model and I can check its price or specifications.'));
+    }
+    const fresh = available.filter(item => !seen.has(item.id)).slice(0, 6);
     // The widened list carries the same facts as the first one, so a model that
     // was missing from page one still shows how far it reaches.
     const sheets = await specsForMany(fresh, client).catch(() => new Map());

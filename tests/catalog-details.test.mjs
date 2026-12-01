@@ -129,6 +129,28 @@ test('plural photos after a numbered list use the listed models rather than the 
   assert.equal(selected.additionalImages.length, 2);
 });
 
+test('an alternate AP photo uses the existing choices and never changes the device on the quote', async () => {
+  const current = await customerTurn(client, conversation({}), 'Bei ya EAP 650 ni ngapi?', []);
+  const alternatives = await customerTurn(client, conversation(current.memory), 'Na aina nyingine je', []);
+  assert.match(alternatives.body, /model zingine/);
+  assert.equal(alternatives.imageUrl, undefined);
+  const history = [{ direction: 'outbound', body: alternatives.body }];
+  const picture = await customerTurn(client, conversation(alternatives.memory), 'Picha nyingine ya AP', history);
+  assert.match(picture.body, /picha ya chaguo jingine.*EAP 610/);
+  assert.equal(picture.imageUrl, 'https://assets.example.test/eap610.jpg');
+  assert.equal(picture.memory.product.id, 'ap6');
+  assert.deepEqual(picture.memory.lastOptionIds, alternatives.memory.lastOptionIds);
+  assert.deepEqual(picture.memory.installationQuote, current.memory.installationQuote);
+  const another = await customerTurn(client, conversation(picture.memory), 'Picha nyingine ya AP', []);
+  assert.match(another.body, /Sijapata picha nyingine/);
+  assert.equal(another.imageUrl, undefined);
+  const english = await customerTurn(client, conversation({ ...current.memory, language: 'en' }), 'Photo of another access point', []);
+  assert.match(english.body, /photo of another option.*EAP 610/);
+  assert.equal(english.imageUrl, picture.imageUrl);
+  const original = await customerTurn(client, conversation(picture.memory), 'Naomba picha ya EAP 650', []);
+  assert.equal(original.imageUrl, 'https://assets.example.test/eap650.jpg');
+});
+
 test('a short brand reference keeps the access-point category and subsequent distance filter', async () => {
   const initial = await respond(client, conversation({}), 'Access point', []);
   const branded = await respond(client, conversation(initial.memory), 'Za to Link', []);
