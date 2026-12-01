@@ -59,7 +59,9 @@ const sheet = { model_key: 'CUDYAP3000', brand: 'CUDY', model: 'Cudy AP 3000', d
   wifi: '802.11ax (Wi-Fi 6, AX3000)', bands: '2.4 GHz + 5 GHz', ports: '1× 10/100/1000 Mbps',
   poe: '802.3af/at PoE', coverage_m: 320, users: 200, notes: null, source_url: null, verified: true };
 // Only the datasheet lookup answers; the code under test must not depend on the DB.
-const client = { query: async (sql) => ({ rows: /device_specs/.test(sql) ? [sheet] : [] }) };
+const client = { query: async (sql, params) => ({
+  rows: /device_specs/.test(sql) && params?.[0]?.includes(sheet.model_key) ? [sheet] : [],
+}) };
 
 after(() => server.close());
 
@@ -120,8 +122,10 @@ test('a cable order keeps its metre price', async () => {
 test('the answer about obstacles moves a remembered coverage enquiry forward', async () => {
   const product = { id: 'cf', name: 'COMFAST CF-WA 933' };
   const previous = { product, language: 'sw', installationQuote: { productId: 'cf', wantsCable: true, cableMeters: 30 } };
-  const distance = await respond(client, conversation(previous), 'Mita 300', [
-    { direction: 'outbound', body: 'Unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa?' },
+  const reach = await respond(client, conversation(previous), 'Inaenda umbali gani', []);
+  assert.match(reach.body, /COMFAST CF-WA 933.*sina idadi ya mita iliyothibitishwa.*umbali gani/);
+  const distance = await respond(client, conversation(reach.memory), 'Mita 300', [
+    { direction: 'outbound', body: reach.body },
   ]);
   assert.equal(distance.memory.requirements.coverageMeters, 300);
   const open = await respond(client, conversation(distance.memory), 'Ni eneo la wazi', []);

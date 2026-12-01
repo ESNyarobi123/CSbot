@@ -441,6 +441,22 @@ function soldAsAccessPoint(item: { name: string; type?: string; unit?: string; c
 
 /** The customer asks how far a device reaches, not what it costs. */
 const rangeWords = /\b(umbali|mbali gani|coverage|range|inafikia|inaenda (?:mita|meters?|metres?)|kufikia|reach|distance|how far|radius|eneo gani|eneo kubwa)\b/i;
+const asksReach = /\b(?:inaenda (?:mita ngapi|umbali gani)|inafika mita ngapi|how far does (?:it|this (?:ap|device)) reach)\b/i;
+
+async function productRange(client: PoolClient, id: string, say: (sw: string, en: string) => string) {
+  try {
+    const { product } = await readProduct(id);
+    const sheet = await specsFor(product, client);
+    const recorded = sheet?.verified ? sheet.coverage_m : undefined;
+    return recorded
+      ? say(`${product.name} ina rekodi ya hadi mita ${recorded} kwenye eneo la wazi. Kuta na vizuizi vinaweza kupunguza umbali huo.`,
+        `${product.name} is rated up to ${recorded} metres in an open area. Walls and obstacles can reduce that range.`)
+      : say(`Kwa ${product.name}, sina idadi ya mita iliyothibitishwa. Kuta na mahali kifaa kitakapowekwa huathiri Wi-Fi. Unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa?`,
+        `I don’t have a verified range in metres for ${product.name}. Walls and placement affect Wi-Fi. How far from the device do you need coverage?`);
+  } catch {
+    // An unavailable catalog can still be handled by the normal guidance path.
+  }
+}
 
 /**
  * The customer asks what a device can do — how far it reaches, which band it
@@ -1677,6 +1693,11 @@ async function answer(
       });
       return { body: lines.join('\n'), additionalImages, memory: { ...memory, language } };
     }
+    if (!photo && !supportQuestion(newest) && !quotationWords.test(newest) && !cableWords.test(newest) &&
+        !installationWords.test(newest) && memory.product && asksReach.test(newest) && !namesNewDevice(newest)) {
+      const body = await productRange(client, memory.product.id, say);
+      if (body) return { body, memory: { ...memory, language } };
+    }
     if (!photo && memory.product && /^(?:karibu\s+|kama\s+)?(?:mita|met(?:re|er)s?)\s*\d{1,4}[.!? ]*$/i.test(newest.trim()) &&
       /(?:unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa|how far from the device do you need coverage)/i.test(previousReply)) {
       const meters = siteDistance(newest);
@@ -2800,19 +2821,9 @@ async function answer(
       target = undefined;
     }
     if (target) {
-      if (/\binaenda (?:mita ngapi|umbali gani)\b/i.test(newest)) {
-        try {
-          const { product } = await readProduct(target);
-          const sheet = await specsFor(product, client);
-          const recorded = sheet?.verified && sheet.coverage_m;
-          return result(recorded
-            ? say(`${product.name} ina rekodi ya hadi mita ${recorded} kwenye eneo la wazi. Kuta na vizuizi vinaweza kupunguza umbali huo.`,
-              `${product.name} is rated up to ${recorded} metres in an open area. Walls and obstacles can reduce that range.`)
-            : say(`Kwa ${product.name}, sina idadi ya mita iliyothibitishwa. Kuta na mahali kifaa kitakapowekwa huathiri Wi-Fi. Unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa?`,
-              `I don’t have a verified range in metres for ${product.name}. Walls and placement affect Wi-Fi. How far from the device do you need coverage?`));
-        } catch {
-          // The general capability path below can still use approved guidance.
-        }
+      if (asksReach.test(newest)) {
+        const body = await productRange(client, target, say);
+        if (body) return result(body);
       }
       // The datasheet plus the customer's own site facts, written as one answer.
       // When the composer is offline or strays from the facts, the recorded
