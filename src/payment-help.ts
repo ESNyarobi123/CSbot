@@ -31,7 +31,8 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
   if (supportSystemAnswer(text) || /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|it says|i see)\s+)?pending(?:\s+(?:naona|mkuu|kaka|boss))?[.! ]*$/i.test(text.trim())) return 'report';
-  if (photo && /^\s*(?:\[WhatsApp (?:image|album)\]\s*)+$/i.test(text)) return 'screenshot';
+  if (photo && (/^\s*(?:\[WhatsApp (?:image|album)\]\s*)+$/i.test(text) ||
+    (pendingFunds.test(text) && !/\b(?:vocha|voucher|wifi|wi-fi|payment|malipo|checkout)\b/i.test(text)))) return 'screenshot';
 }
 
 export function pendingStatusScreen(text: string, memory: Conversation['memory']) {
@@ -114,6 +115,17 @@ const withdrawalPlatform = {
   sw: 'Unatumia WoteFy au LubFy? Nitakuonyesha sehemu ya kutoa pesa na mahali pa kuhakiki ada kabla ya kuthibitisha.',
   en: 'Are you using WoteFy or LubFy? I can show you where to withdraw and where to check the fee before confirming.',
 };
+
+export function withdrawalScreenshotReply(memory: Conversation['memory'], evidenceMediaId: string | undefined, say: Say) {
+  return {
+    body: evidenceMediaId ? say(
+      'Nimepokea picha ya ombi la kutoa pesa. Ili timu ikague ombi sahihi, niandikie tarehe na kiasi cha ombi unalofuatilia.',
+      'I received the withdrawal screenshot. Please type the date and amount of the request you’re following up on so the team reviews the correct one.') : say(
+      'Sijaweza kufungua picha hapa. Niandikie tarehe na kiasi cha ombi unalofuatilia.',
+      'I couldn’t open the screenshot here. Please type the date and amount of the withdrawal you’re following up on.'),
+    memory: { ...memory, dashboardQuestion: 'pending_withdrawal_details' as const, withdrawalEvidenceMediaId: evidenceMediaId },
+  };
+}
 
 export type PaymentHelpContext = { kind: 'destination' | 'withdrawal'; system: ReturnType<typeof systemFrom> };
 

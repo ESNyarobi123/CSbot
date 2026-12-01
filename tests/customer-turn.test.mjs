@@ -403,9 +403,13 @@ test('a delayed withdrawal keeps its meaning through a correction and an uncapta
   const screenshot = await customerTurn(client, chat(corrected.memory), '[WhatsApp image]', [], false, photo);
   assert.match(screenshot.body, /picha ya ombi la kutoa pesa.*tarehe na kiasi/);
   assert.equal(screenshot.memory.withdrawalEvidenceMediaId, '44');
-  const review = await say('22 Nov 2026, TZS 20,000', screenshot.memory);
+  const newerPhoto = { count: 1, images: [{ mediaId: '45', base64: '', mimetype: 'image/png' }] };
+  const caption = await customerTurn(client, chat(screenshot.memory), 'Ela yangu ip pending mbn', [], false, newerPhoto);
+  assert.match(caption.body, /picha ya ombi la kutoa pesa.*tarehe na kiasi/);
+  assert.equal(caption.memory.dashboardQuestion, 'pending_withdrawal_details');
+  const review = await say('22 Nov 2026, TZS 20,000', caption.memory);
   assert.equal(review.supportAlert, 'payment_review');
-  assert.equal(review.memory.lastSupport.evidenceMediaId, '44');
+  assert.equal(review.memory.lastSupport.evidenceMediaId, '45');
   assert.equal(review.memory.lastSupport.system, 'wotefy');
   assert.match(review.memory.lastSupport.checkResult, /22 Nov 2026.*TZS 20,000/);
   assert.equal(review.memory.withdrawalEvidenceMediaId, undefined);

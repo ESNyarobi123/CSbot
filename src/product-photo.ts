@@ -161,6 +161,17 @@ export function readPhotoText(base64: string) {
   return readLabel(Buffer.from(base64, 'base64')).catch(() => undefined);
 }
 
+export function withdrawalPendingScreen(text?: string) {
+  if (!text) return false;
+  const line = text.replace(/\s+/g, ' ');
+  const pending = /\b(?:pending|inachakatwa|inasubiri)\b/i.test(line);
+  const payoutSummary = /\b(?:you receive|utapokea)\b/i.test(line) &&
+    /\b(?:total from wallet|wallet debit|jumla.*?wallet)\b/i.test(line) &&
+    /\b(?:history|historia|submit request)\b/i.test(line);
+  const payoutHistory = /\b(?:withdrawal history|payout history|historia ya kutoa (?:pesa|fedha))\b/i.test(line);
+  return pending && (payoutSummary || payoutHistory);
+}
+
 export function errorFromScreenText(text: string | undefined): UnderstoodImage | undefined {
   if (!text) return;
   const line = text.replace(/\s+/g, ' ');

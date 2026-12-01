@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel } = await import('../dist/product-photo.js');
+const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen } = await import('../dist/product-photo.js');
 
 test('OCR matches gateway settings from visible controls and a provider', () => {
   assert.equal(supportScreenFromText('Payments\nAdd Gateway\nSnippe').kind,'payment_settings');
   assert.equal(supportScreenFromText('Payment complete\nProvider M-Pesa\nTransaction reference'),undefined);
   assert.equal(supportScreenFromText('Network gateway\nConfigure router'),undefined);
   assert.equal(supportScreenFromText('WoteFy\nAccess point Offline\nPayment gateways\nSnippe').screenProblem,'device_offline');
+});
+
+test('a Pending screen requires withdrawal evidence before it is treated as a payout', () => {
+  assert.equal(withdrawalPendingScreen('You receive\nPlatform fee\nTotal from wallet\nHISTORY\nPENDING'),true);
+  assert.equal(withdrawalPendingScreen('Withdrawal history\nPending'),true);
+  assert.equal(withdrawalPendingScreen('Historia ya kutoa fedha\nInasubiri'),true);
+  assert.equal(withdrawalPendingScreen('You receive\nTotal from wallet\nHISTORY\nCompleted'),false);
+  assert.equal(withdrawalPendingScreen('Device details\nPending\nRetry\nPortal\nForget'),false);
+  assert.equal(withdrawalPendingScreen('Payment history\nGateway\nFee\nWallet\nPending'),false);
 });
 
 test('a photo can identify one printed model; two different models require clarification', () => {

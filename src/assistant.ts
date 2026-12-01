@@ -10,7 +10,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, passwordRecoveryHelp, p
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, type IncomingPhoto } from './product-photo.js';
+import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -23,7 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1242,6 +1242,17 @@ async function answer(
         `Since you can’t access the email on your ${systemLabel(system)} account, our support team will guide you through proving account ownership. I’ve sent them your request. Keep passwords and verification codes out of this chat.`),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
+    const withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo));
+    if (photo && !withdrawalStatus && !quotationWords.test(newest) &&
+        /\b(?:pending|inachakatwa|inasubiri)\b/i.test(newest) &&
+        !/\b(?:vocha|voucher|checkout|router|kifaa|device|invoice|receipt|risiti|paid|nimelipa)\b/i.test(newest)) {
+      const images = 'count' in photo ? photo.images?.slice(0, 2) ?? [] : [photo];
+      for (const image of images) {
+        if (!withdrawalPendingScreen(await readPhotoText(image.base64))) continue;
+        const system = systemFrom(newest) || memory.systemInUse || memory.system;
+        return withdrawalScreenshotReply({ ...memory, language, system }, image.mediaId, say);
+      }
+    }
     const pendingScreen = !newSite && pendingStatusScreen(newest, memory);
     if (!newSite && memory.support && confirmsActivePlanDuringDeviceCheck(newest, memory.support)) {
       const step = firstSupportStep(memory.support, say);
@@ -1319,7 +1330,6 @@ async function answer(
         'In the portal, check that the number entered is the one used for payment. I’ve asked our team to check why the payment prompt is not reaching the phone for this package. If you see an error, send the text here.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
-    const withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo));
     if (withdrawalStatus || asksAboutPendingFunds(newest, pendingDashboard === 'pending_payment_type')) {
       const system = systemFrom(newest) || (withdrawalStatus && pendingDashboard === 'pending_withdrawal_details' ? memory.system : undefined) ||
         memory.systemInUse || memory.support?.system || memory.system ||
@@ -1331,11 +1341,7 @@ async function answer(
       if (help.withdrawal) {
         const evidenceMediaId = screenshotMediaId(photo) ?? withdrawalEvidenceMediaId;
         if (evidenceMediaId) memory.withdrawalEvidenceMediaId = evidenceMediaId;
-        if (withdrawalStatus === 'screenshot') return { body: evidenceMediaId ? say(
-          'Nimepokea picha ya ombi la kutoa pesa. Ili timu ikague ombi sahihi, niandikie tarehe na kiasi cha ombi unalofuatilia.',
-          'I received the withdrawal screenshot. Please type the date and amount of the request you’re following up on so the team reviews the correct one.') : say(
-          'Sijaweza kufungua picha hapa. Niandikie tarehe na kiasi cha ombi unalofuatilia.',
-          'I couldn’t open the screenshot here. Please type the date and amount of the request you’re following up on.'), memory: { ...memory, language } };
+        if (withdrawalStatus === 'screenshot') return withdrawalScreenshotReply({ ...memory, language }, evidenceMediaId, say);
       }
       return { body: help.body, memory: { ...memory, language } };
     }
@@ -1669,7 +1675,11 @@ async function answer(
       // OCR processes compete for CPU under the worker's container limit.
       // Stop when we can read a screen, starting with the newest attachment.
       for (const image of images) {
-        const screen = supportScreenFromText(await readPhotoText(image.base64));
+        const visible = await readPhotoText(image.base64);
+        if (isCaseScreenshot(newest) && withdrawalPendingScreen(visible)) {
+          return withdrawalScreenshotReply({ ...memory, language }, image.mediaId, say);
+        }
+        const screen = supportScreenFromText(visible);
         if (screen) return understoodReply(screen, { ...memory, language }, say, newest, image.mediaId);
       }
       const read = 'count' in photo ? undefined : await understandImage(photo, language);
@@ -2630,6 +2640,9 @@ async function answer(
       return outcome;
     }
     const visible = await readPhotoText(photo.base64);
+    if (isCaseScreenshot(newest) && withdrawalPendingScreen(visible)) {
+      return withdrawalScreenshotReply(memory, photo.mediaId, say);
+    }
     const screen = supportScreenFromText(visible);
     if (screen) return understoodReply(screen, memory, say, newest, photo.mediaId);
     const model = (identifyForHelp && labelModel(newest)) || (visible ? labelModel(visible) : undefined);
