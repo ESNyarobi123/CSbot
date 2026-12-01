@@ -35,6 +35,10 @@ test('guest payment wording distinguishes checkout failure from a deduction with
   assert.match(unable.body, /selects a package.*Does the payment prompt reach the phone/);
   assert.equal(unable.memory.support.waitingFor, 'check');
   assert.equal(unable.handoff, undefined);
+  const noPrompt = await say('The payment prompt does not reach the phone and no money was deducted', unable.memory);
+  assert.match(noPrompt.body, /payment prompt.*not reaching/);
+  assert.equal(noPrompt.handoff, true);
+  assert.equal(noPrompt.memory.dashboardQuestion, undefined);
   const paid = 'Wanaunga 500 au 1000 hela inaenda haifanya kazi';
   const taken = await say(paid, { language: 'sw', systemInUse: 'lubfy' });
   assert.match(taken.body, /intaneti.*muamala.*kabla ya kulipa tena.*yanasubiri au yamekamilika/);

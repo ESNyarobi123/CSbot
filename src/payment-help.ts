@@ -105,11 +105,11 @@ export function voucherCheckoutObservation(text: string, memory: Conversation['m
       /[?？]|\b(?:withdrawal|payout|kutoa pesa|notification of withdrawal)\b/i.test(text) ||
       /^(?:je|kama|ikiwa|iwapo|if|what if|how|nikisema)\b/i.test(text.trim())) return;
   if (/\b(?:pesa|hela|fedha)\s+(?:(?:tayari|imesha|tayari imesha)\s*)?(?:imekatwa|zimekatwa|katwa)\b|\b(?:nimekatwa|amekatwa|wamenikata|wamemkata|(?:was|were|got) charged|(?:money|amount) (?:was|has been) deducted)\b/i.test(text) &&
-      !/\b(?:sijakatwa|hajakatwa|haijakatwa|hazijakatwa|(?:wasn.t|weren.t|not) charged|(?:wasn.t|not) deducted)\b/i.test(text)) return 'charged';
+      !/\b(?:sijakatwa|hajakatwa|haijakatwa|hazijakatwa|(?:wasn.t|weren.t|not) charged|(?:wasn.t|not) deducted|no (?:money|amount) (?:was|has been) deducted)\b/i.test(text)) return 'charged';
   if (memory.dashboardQuestion === 'pending_payment_details') {
     return voucherPaymentStatus(text) ? 'status' : undefined;
   }
-  if (/\b(?:ombi(?: la malipo)?|sms|ujumbe(?: wa malipo)?|payment prompt|payment request|prompt)\b.{0,30}\b(?:halifiki|haliji|haifiki|haiji|haionekani|hauji|haufiki|never (?:arrives?|shows up)|(?:doesn.t|didn.t) (?:arrive|come|show up)|not (?:arriving|received))\b/i.test(text)) return 'missing_prompt';
+  if (/\b(?:ombi(?: la malipo)?|sms|ujumbe(?: wa malipo)?|payment prompt|payment request|prompt)\b.{0,30}\b(?:halifiki|haliji|haifiki|haiji|haionekani|hauji|haufiki|never (?:arrives?|shows up|reaches?)|(?:doesn.t|didn.t|does not|did not) (?:arrive|come|show up|reach)|not (?:arriving|received))\b/i.test(text)) return 'missing_prompt';
 }
 const withdrawalPlatform = {
   sw: 'Unatumia WoteFy au LubFy? Nitakuonyesha sehemu ya kutoa pesa na mahali pa kuhakiki ada kabla ya kuthibitisha.',
