@@ -1209,6 +1209,8 @@ async function answer(
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
+  const discussedProduct = !newSite ? memory.discussedProduct : undefined;
+  if (!onlyDetect) delete memory.discussedProduct;
   const previousDeviceAddress = !newSite ? memory.deviceAddress : undefined;
   if (!onlyDetect) delete memory.deviceAddress;
   const lastReply = history.at(-1);
@@ -1707,8 +1709,30 @@ async function answer(
     const shown = memory.lastOptionIds ?? memory.productOptions?.map(item => item.id) ?? [];
     const firstListed = memory.productOptions?.find(item => item.id === shown[0]);
     const currentList = lastReplyWasList && firstListed && previousReply.includes(`1. ${firstListed.name}`);
-    const capability = !photo && !supportQuestion(newest) && !priceWords.test(newest) && !quotationWords.test(newest) &&
-      !cableWords.test(newest) && listedCapabilityQuestion(newest);
+    const deviceFollowUp = !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
+      !cableWords.test(newest) && !installationWords.test(newest);
+    const followUp = newest.trim().replace(/^(?:na|and)\s+/i, '').trim();
+    const priceFollowUp = /^(?:(?:hiyo|ile|hicho|it|that)(?:\s+ni)?\s+)?(?:(?:bei|gharama)(?:\s+(?:yake|ya (?:hiyo|ile|hicho)|gani|ngapi))*|(?:what(?:'s| is) )?(?:its|the) (?:price|cost)|how much(?: is (?:it|that))?)(?:\s+(?:mkuu|kaka|boss|please))?[.!? ]*$/i.test(followUp);
+    const justShowedOptions = firstListed && previousReply.includes(`1. ${firstListed.name}`);
+    const priceTarget = discussedProduct ?? (justShowedOptions && shown.length === 1 ? firstListed : undefined);
+    if (deviceFollowUp && priceFollowUp && (priceTarget || justShowedOptions)) {
+      if (!priceTarget) return { body: say('Unauliza bei ya chaguo lipi kwenye orodha?',
+        'Which option on the list would you like me to price?'), memory: { ...memory, language } };
+      memory.discussedProduct = { id: priceTarget.id, name: priceTarget.name };
+      try {
+        const { product, stock } = await readProductRetry(priceTarget.id);
+        const available = stock.available ?? stock.available_to_sell > 0;
+        return { body: `${product.name} — ${money(product.price)}\n` + (available
+          ? say('Ipo stock kwa sasa.', 'It is currently in stock.')
+          : say('Haipo stock kwa sasa.', 'It is currently out of stock.')), memory: { ...memory, language } };
+      } catch {
+        return { body: say(`Sijaweza kuthibitisha bei ya sasa ya ${priceTarget.name}.`,
+          `I couldn’t verify the current price of ${priceTarget.name}.`), memory: { ...memory, language } };
+      }
+    }
+    const ellipticalCapability = discussedProduct && /^(?:ina|have|has|works?\b)/i.test(followUp);
+    const capability = deviceFollowUp && !priceWords.test(newest) &&
+      listedCapabilityQuestion(ellipticalCapability ? `hiyo ${followUp}` : followUp);
     if (capability) {
       const { subject, kind } = capability;
       const index = listedPosition(subject);
@@ -1719,7 +1743,8 @@ async function answer(
         catalogueDeviceCategory(item.name) === namedCategory) : [];
       const selected = index ? listedChoice(subject, memory)
         : candidates.length === 1 ? candidates[0]
-        : pointed && !namedCategory && firstListed && previousReply.includes(`1. ${firstListed.name}`) && shown.length === 1
+        : pointed && !namedCategory && discussedProduct ? discussedProduct
+        : pointed && !namedCategory && justShowedOptions && shown.length === 1
           ? firstListed : undefined;
       if ((index && !selected) || (namedCategory && candidates.length > 1)) return { body: say(
         'Niambie namba sahihi kutoka kwenye orodha ya mwisho au jina la modeli, ili nijibu kuhusu kifaa sahihi.',
@@ -1731,9 +1756,10 @@ async function answer(
           soldAsDevice(item) && specKeys(item).includes(specKey(typedModel))) : undefined;
       const target = selected ?? (typedModel ? (named?.length === 1 ? named[0] : undefined)
         : pointed && (!namedCategory || catalogueDeviceCategory(memory.product?.name ?? '') === namedCategory) &&
-          !(firstListed && previousReply.includes(`1. ${firstListed.name}`) && shown.length > 1) ? memory.product : undefined);
+          !(justShowedOptions && shown.length > 1) ? memory.product : undefined);
       if (target) {
         const body = await answerDeviceSpecification(client, target.id, say, kind);
+        memory.discussedProduct = { id: target.id, name: target.name };
         return { body: body ?? say(`Kwa sasa sijafanikiwa kuhakiki vipimo vya ${target.name}.`,
           `I couldn’t verify the specifications for ${target.name} right now.`), memory: { ...memory, language } };
       }

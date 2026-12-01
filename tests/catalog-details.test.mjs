@@ -304,13 +304,24 @@ test('a capability question resolves the referenced list item without changing t
   }
   const reach = await ask('Ile ya pili inafika mita ngapi?');
   assert.match(reach.body, /EAP 110.*mita 100/);
-  const outdoor = await ask('Ile ya pili inafaa nje?', reach.memory);
+  assert.equal(reach.memory.discussedProduct.id, 'ap3');
+  const outdoor = await ask('Na inafaa nje?', reach.memory);
   assert.match(outdoor.body, /EAP 110.*kutumika nje/);
   assert.equal(outdoor.memory.product.id, 'ap6');
+  const contextualPrice = await ask('Na bei yake?', outdoor.memory);
+  assert.match(contextualPrice.body, /EAP 110 — TZS 95,000/);
+  assert.equal(contextualPrice.memory.product.id, 'ap6');
+  const englishPrice = await ask("And what's its price?", { ...contextualPrice.memory, language: 'en' });
+  assert.match(englishPrice.body, /EAP 110 — TZS 95,000.*stock/s);
+  const freshPrice = await ask('Bei ya EAP 650', contextualPrice.memory);
+  assert.match(freshPrice.body, /EAP 650 — TZS 450,000/);
+  assert.equal(freshPrice.memory.discussedProduct, undefined);
   const english = await ask('How far does option 2 reach?', { ...memory, language: 'en' });
   assert.match(english.body, /EAP 110.*100 metres/);
   const ambiguous = await ask('Hiyo ina Wi-Fi?');
   assert.match(ambiguous.body, /Unamaanisha modeli gani/);
+  const ambiguousPrice = await ask('Na bei yake?');
+  assert.match(ambiguousPrice.body, /bei ya chaguo lipi/);
   const missing = await ask('Ile ya nne ina Wi-Fi?');
   assert.match(missing.body, /namba sahihi kutoka kwenye orodha/);
   const price = await ask('Bei ya ile ya pili');

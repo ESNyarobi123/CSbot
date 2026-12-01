@@ -46,6 +46,8 @@ export interface Conversation {
     withdrawalEvidenceMediaId?: string;
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     product?: { id: string; name: string };
+    /** The device just discussed, which can differ from the one on the quote. */
+    discussedProduct?: { id: string; name: string };
     lastQuote?: string;
     installationQuote?: import('./installation-quote.js').InstallationQuoteContext;
     omadaSubscription?: import('./installation-quote.js').OmadaSubscription;
