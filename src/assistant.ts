@@ -1712,7 +1712,7 @@ async function answer(
     const deviceFollowUp = !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
       !cableWords.test(newest) && !installationWords.test(newest);
     const followUp = newest.trim().replace(/^(?:na|and)\s+/i, '').trim();
-    const priceFollowUp = /^(?:(?:hiyo|ile|hicho|it|that)(?:\s+ni)?\s+)?(?:(?:bei|gharama)(?:\s+(?:yake|ya (?:hiyo|ile|hicho)|gani|ngapi))*|(?:what(?:'s| is) )?(?:its|the) (?:price|cost)|how much(?: is (?:it|that))?)(?:\s+(?:mkuu|kaka|boss|please))?[.!? ]*$/i.test(followUp);
+    const priceFollowUp = /^(?:(?:hiyo|ile|hicho|it|that)\s+)?(?:ni\s+)?(?:(?:bei|gharama)(?:\s+(?:yake|ya (?:hiyo|ile|hicho)|gani|ngapi))*|(?:what(?:'s| is) )?(?:its|the) (?:price|cost)|how much(?: is (?:it|that))?)(?:\s+(?:mkuu|kaka|boss|please))?[.!? ]*$/i.test(followUp);
     const justShowedOptions = firstListed && previousReply.includes(`1. ${firstListed.name}`);
     const priceTarget = discussedProduct ?? (justShowedOptions && shown.length === 1 ? firstListed : undefined);
     if (deviceFollowUp && priceFollowUp && (priceTarget || justShowedOptions)) {

@@ -313,6 +313,7 @@ test('a capability question resolves the referenced list item without changing t
   assert.equal(contextualPrice.memory.product.id, 'ap6');
   const englishPrice = await ask("And what's its price?", { ...contextualPrice.memory, language: 'en' });
   assert.match(englishPrice.body, /EAP 110 — TZS 95,000.*stock/s);
+  assert.match((await ask('Ni bei gani?', outdoor.memory)).body, /EAP 110 — TZS 95,000/);
   const freshPrice = await ask('Bei ya EAP 650', contextualPrice.memory);
   assert.match(freshPrice.body, /EAP 650 — TZS 450,000/);
   assert.equal(freshPrice.memory.discussedProduct, undefined);
