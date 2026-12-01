@@ -212,6 +212,11 @@ export function portalOpenedManually(text: string) {
     /^(?:ndio|ndiyo|yes)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
 }
 
+export function portalPreviewOpened(text: string, support: Intake | undefined) {
+  return support?.waitingFor === 'check' && support.portalPreviewPending &&
+    portalOpenedManually(text.trim().replace(/^(?:hakiki|preview)(?:\s+ya portal)?\s+/i, ''));
+}
+
 export function confirmsActivePlanDuringDeviceCheck(text: string, support: Intake | undefined) {
   const active = /\b(?:active|imewashwa|iko hai|ipo hai|bado inatumika)\b/i;
   const paid = /\b(?:nime(?:sha)?lip(?:a|ia)|paid|subscription|mpango|plan)\b/i;

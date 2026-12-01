@@ -10,7 +10,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, passwordRecoveryHelp, p
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
+import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
@@ -1667,9 +1667,34 @@ async function answer(
     const openCase = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const caseSystem = systemFrom(newest);
     const portalCheck = memory.support?.waitingFor === 'check' ? memory.support : !memory.support ? openCase : undefined;
-    if (portalCheck?.problem && symptomOf(portalCheck.problem) === 'redirect' &&
-        asksHowToCheck(newest) && !symptomOf(newest) && !priceWords.test(newest) && !quotationWords.test(newest) &&
-        (!caseSystem || caseSystem === portalCheck.system)) {
+    const navigationQuestion = asksHowToCheck(newest) && !symptomOf(newest) &&
+      !priceWords.test(newest) && !quotationWords.test(newest);
+    const checkingGuestPortal = portalCheck?.problem && symptomOf(portalCheck.problem) === 'redirect' &&
+      (!caseSystem || !portalCheck.system || caseSystem === portalCheck.system);
+    if (photo && navigationQuestion) {
+      const images = 'count' in photo ? photo.images?.slice(0, 2) ?? [] : [photo];
+      for (const image of images) {
+        const control = portalPreviewControl(await readPhotoText(image.base64));
+        if (!control) continue;
+        const body = say(
+          `Kwenye picha hii, bonyeza *${control}* kuona muonekano wa ukurasa wa wageni kwenye dashboard.`,
+          `In this screenshot, tap *${control}* to preview the guest page in the dashboard.`) +
+          (checkingGuestPortal ? say(' Je, hakikisho linafunguka?', ' Does the preview open?') : '');
+        if (checkingGuestPortal && portalCheck) {
+          memory.support = { ...portalCheck, waitingFor: 'check', checkInstruction: body,
+            evidenceMediaId: image.mediaId ?? portalCheck.evidenceMediaId, portalPreviewPending: true };
+        }
+        return { body, memory: { ...memory, language } };
+      }
+    }
+    if (!photo && checkingGuestPortal && memory.support && portalPreviewOpened(newest, memory.support)) {
+      const instruction = supportCheckHelp(memory.support, say);
+      memory.support = { ...memory.support, portalPreviewPending: undefined, checkInstruction: instruction };
+      return { body: say('Sawa, hakikisho limefunguka. Sasa tujaribu muunganisho wa mgeni kwenye Wi-Fi yenyewe.',
+        'The preview opened. Now let’s test what a guest sees when joining the Wi-Fi.') + '\n\n' + instruction,
+      memory: { ...memory, language } };
+    }
+    if (checkingGuestPortal && portalCheck && navigationQuestion) {
       const instruction = supportCheckHelp(portalCheck, say);
       memory.support = { problem: portalCheck.problem, system: portalCheck.system, email: portalCheck.email,
         sameEmail: portalCheck.sameEmail, waitingFor: 'check', checkInstruction: instruction,

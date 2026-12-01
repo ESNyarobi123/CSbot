@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen } = await import('../dist/product-photo.js');
+const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen } = await import('../dist/product-photo.js');
 
 test('OCR matches gateway settings from visible controls and a provider', () => {
   assert.equal(supportScreenFromText('Payments\nAdd Gateway\nSnippe').kind,'payment_settings');
@@ -17,6 +17,14 @@ test('a Pending screen requires withdrawal evidence before it is treated as a pa
   assert.equal(withdrawalPendingScreen('You receive\nTotal from wallet\nHISTORY\nCompleted'),false);
   assert.equal(withdrawalPendingScreen('Device details\nPending\nRetry\nPortal\nForget'),false);
   assert.equal(withdrawalPendingScreen('Payment history\nGateway\nFee\nWallet\nPending'),false);
+});
+
+test('portal preview navigation requires a visible control on a portal management screen', () => {
+  assert.equal(portalPreviewControl('Portal ya wageni\nKiungo\nVifurushi kwenye portal\nHakiki'), 'Hakiki');
+  assert.equal(portalPreviewControl('Captive portal\nCopy link\nPreview'), 'Preview');
+  assert.equal(portalPreviewControl('Enter voucher\nConnect\nGuest portal'), undefined);
+  assert.equal(portalPreviewControl('Portal ya wageni\nKiungo\nHakiki hai'), undefined);
+  assert.equal(portalPreviewControl('Payment gateways\nLink\nPreview'), undefined);
 });
 
 test('a photo can identify one printed model; two different models require clarification', () => {

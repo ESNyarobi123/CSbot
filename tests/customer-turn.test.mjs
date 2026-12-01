@@ -245,6 +245,16 @@ test('a screenshot asking where to tap gets navigation while retaining the open 
   const english = await customerTurn(client, chat({ language: 'en', support: { ...lastSupport, waitingFor: 'check' } }),
     'Where should I tap in this screenshot?', [], false, photo);
   assert.match(english.body, /Settings.*tap the site.*browser/);
+  const previewed = await say('Hakiki imefunguka', { language: 'sw', support: {
+    ...lastSupport, waitingFor: 'check', portalPreviewPending: true, evidenceMediaId: '44',
+  } });
+  assert.match(previewed.body, /hakikisho limefunguka.*muunganisho wa mgeni.*Settings.*browser/s);
+  assert.equal(previewed.confirmedSupportCheck, undefined);
+  assert.equal(previewed.memory.support.portalPreviewPending, undefined);
+  assert.equal(previewed.memory.support.evidenceMediaId, '44');
+  const guest = await say('Hata kwenye browser bado inagoma', previewed.memory);
+  assert.equal(guest.supportAlert, 'handoff');
+  assert.equal(guest.memory.lastSupport.evidenceMediaId, '44');
 });
 
 test('a voucher screenshot clarification distinguishes opening the portal from entering the code', async () => {

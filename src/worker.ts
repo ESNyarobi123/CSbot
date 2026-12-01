@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, handoffPrompt, pendingDeviceReply, supportIntroductionOnly, supportProgress } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -285,7 +285,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const previousTurn = history.at(-1);
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
       const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));
-      const asksForInstructions = asksHowToCheck(newest) || !hasPhoto && pendingDeviceReply(newest, conversation.memory.support, sw => sw);
+      const asksForInstructions = asksHowToCheck(newest) || !hasPhoto &&
+        (pendingDeviceReply(newest, conversation.memory.support, sw => sw) || portalPreviewOpened(newest, conversation.memory.support));
       const passwordRecovery = !hasPhoto && passwordRecoveryIssue(newest, conversation.memory.passwordRecoverySystem);
       const commercialQuestion = asksNewCommercialQuestion(newest) ||
         !hasPhoto && Boolean(conversation.memory.documentRequest?.order) &&

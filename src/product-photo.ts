@@ -161,6 +161,15 @@ export function readPhotoText(base64: string) {
   return readLabel(Buffer.from(base64, 'base64')).catch(() => undefined);
 }
 
+export function portalPreviewControl(text?: string) {
+  if (!text) return;
+  const line = text.replace(/\s+/g, ' ');
+  if (!/\bportal\b/i.test(line) || !/\b(?:kiungo|link|url|vifurushi|packages on portal|packages on this portal)\b/i.test(line)) return;
+  const control = text.split(/\r?\n/).map(value => value.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
+    .find(value => /^(?:hakiki|preview)$/i.test(value));
+  return control && (/^hakiki$/i.test(control) ? 'Hakiki' : 'Preview');
+}
+
 export function withdrawalPendingScreen(text?: string) {
   if (!text) return false;
   const line = text.replace(/\s+/g, ' ');
