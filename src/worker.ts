@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, handoffPrompt, supportIntroductionOnly, supportProgress } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, handoffPrompt, supportIntroductionOnly, supportProgress } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -287,6 +287,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
+        confirmsActivePlanDuringDeviceCheck(newest, conversation.memory.support) ||
         pendingWithdrawalTurn(newest, conversation.memory.dashboardQuestion, hasPhoto) ||
         pendingStatusScreen(newest, conversation.memory) ||
         asksAboutPendingFunds(newest, conversation.memory.dashboardQuestion === 'pending_payment_type') ||

@@ -8,6 +8,7 @@ delete process.env.POS_BASE_URL;
 delete process.env.CSOLUTION_POS_DB_URL;
 delete process.env.LUBFY_PLANS_URL;
 const { customerTurn } = await import('../dist/assistant.js');
+const { supportScreenFromText, understoodReply } = await import('../dist/product-photo.js');
 const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
@@ -359,6 +360,26 @@ test('a delayed withdrawal keeps its meaning through a correction and an uncapta
   assert.equal(review.memory.withdrawalEvidenceMediaId, undefined);
   const english = await say('My withdrawal from LubFy is taking too long', { language: 'en' });
   assert.match(english.body, /withdrawal history under \*Wallet\*/);
+});
+
+test('a Pending device screen remains a device check when the customer confirms the plan is active', async () => {
+  const screen = supportScreenFromText('Pending\nRetry Portal Forget Delete\nConnected clients');
+  assert.equal(screen.screenProblem, 'device_pending');
+  assert.equal(supportScreenFromText('Withdrawal Pending\nPayment details\nAmount TZS 20,000'), undefined);
+  const image = understoodReply(screen, { language: 'sw' }, sw => sw, '', '44');
+  assert.match(image.body, /kifaa kiko.*Pending.*WoteFy au LubFy/);
+  const pending = await say('Bado iko pending muda mrefu', image.memory);
+  assert.equal(pending.memory.support.waitingFor, 'system');
+  const known = await say('Wotefy', pending.memory);
+  assert.match(known.body, /Devices.*Omada Controller/);
+  const active = await say('Hapana iko active nimelipia', known.memory);
+  assert.match(active.body, /mpango wako uko \*Active\*.*Devices.*Omada Controller/s);
+  assert.equal(active.memory.support.evidenceMediaId, '44');
+  assert.equal(active.memory.support.waitingFor, 'check');
+  assert.equal(active.stage, undefined);
+  assert.equal(active.handoff, undefined);
+  const other = await say('My LubFy device still shows Pending', { language: 'en' });
+  assert.match(other.body, /LubFy.*model.*Pending/);
 });
 
 test('a pending funds caption keeps its payment meaning when an image is attached', async () => {

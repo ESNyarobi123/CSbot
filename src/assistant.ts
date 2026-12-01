@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
@@ -1207,6 +1207,14 @@ async function answer(
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_dispute' };
     }
     const pendingScreen = !newSite && pendingStatusScreen(newest, memory);
+    if (!newSite && memory.support && confirmsActivePlanDuringDeviceCheck(newest, memory.support)) {
+      const step = firstSupportStep(memory.support, say);
+      if (step) {
+        memory.support = { ...memory.support, checkInstruction: step };
+        return { body: say('Nimeelewa kuwa mpango wako uko *Active* kwa maelezo uliyotoa.',
+          'I understand you’re seeing an *Active* plan.') + '\n\n' + step, memory: { ...memory, language } };
+      }
+    }
     if (pendingScreen && memory.support) {
       const evidenceMediaId = screenshotMediaId(photo);
       if (evidenceMediaId) memory.support = { ...memory.support, evidenceMediaId };

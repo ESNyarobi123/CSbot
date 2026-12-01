@@ -167,6 +167,8 @@ export function errorFromScreenText(text: string | undefined): UnderstoodImage |
   const screenSystem = systemFrom(line) || undefined;
   const screenProblem = /\b(?:portal|hotspot|wi-?fi login)\b.{0,50}\b(?:error|hitilafu|failed|haifunguki)\b/i.test(line) ? 'portal_error'
     : /\b(?:invalid credentials|incorrect password|(?:login|sign.in|authentication) failed|siwezi kuingia|nenosiri si sahihi)\b/i.test(line) ? 'login_error'
+    : /\bpending\b/i.test(line) && /\b(?:connected clients|device details|access point)\b/i.test(line) &&
+      /\bretry\b/i.test(line) && /\b(?:adopt|forget|reboot)\b/i.test(line) ? 'device_pending'
     : screenSystem && /\b(?:device|router|access point|kifaa)\b.{0,55}\boffline\b/i.test(line) ? 'device_offline' : undefined;
   if (screenProblem) return { kind: 'error', screenSystem, screenProblem, summary: '', brand: '', model: '', confidence: 1 };
 }
@@ -232,17 +234,21 @@ export function understoodReply(
   };
   if (read.kind === 'error' && read.confidence >= 0.75) {
     const support = { ...memory.support, evidenceMediaId: evidenceMediaId ?? memory.support?.evidenceMediaId };
-    const platform = systemFrom(caption) || read.screenSystem || support.system;
+    const platform = systemFrom(caption) || read.screenSystem || support.system || memory.systemInUse;
     support.system = platform || undefined;
     const observed = read.screenProblem === 'login_error' ? say('Siwezi kuingia kwenye akaunti', 'Account login failed')
       : read.screenProblem === 'portal_error' ? say('Portal ya Wi-Fi inaonyesha hitilafu', 'The Wi-Fi portal shows an error')
-      : read.screenProblem === 'device_offline' ? say('Kifaa kinaonekana Offline', 'The device shows Offline') : undefined;
-    support.problem ??= observed;
+      : read.screenProblem === 'device_offline' ? say('Kifaa kinaonekana Offline', 'The device shows Offline')
+      : read.screenProblem === 'device_pending' ? say('Kifaa kinaonyesha Pending', 'The device shows Pending') : undefined;
+    if (read.screenProblem === 'device_pending') support.problem = observed;
+    else support.problem ??= observed;
     if (support.problem && !support.system) {
       support.waitingFor = 'system';
-      return { memory: { ...memory, support }, body: say(
-        'Nimeona ujumbe wa hitilafu kwenye picha. Ulikuwa unatumia WoteFy au LubFy?',
-        'I can see an error on the screenshot. Were you using WoteFy or LubFy?') };
+      return { memory: { ...memory, support }, body: read.screenProblem === 'device_pending'
+        ? say('Picha inaonyesha kifaa kiko *Pending*. Huo ni uunganishaji wa kifaa. Je, picha ni ya WoteFy au LubFy?',
+          'The screenshot shows the device is *Pending*. That is the device enrollment state. Is this on WoteFy or LubFy?')
+        : say('Nimeona ujumbe wa hitilafu kwenye picha. Ulikuwa unatumia WoteFy au LubFy?',
+          'I can see an error on the screenshot. Were you using WoteFy or LubFy?') };
     }
     const step = read.screenProblem === 'login_error' && support.system && support.problem === observed
       ? say('Ukurasa unaonyesha kuwa kuingia kumekataliwa. Hakikisha umefungua akaunti uliyokusudia, kisha jaribu tena. Je, ujumbe huo bado unaonekana?',
@@ -252,7 +258,8 @@ export function understoodReply(
       support.waitingFor = 'check';
       support.checkInstruction = step;
       const label = support.system ? ' ' + systemLabel(support.system) : '';
-      const lead = observed ? say(`Nimeona hitilafu kwenye picha ya${label || ' mfumo'}.`, `I can see the error in your${label} screenshot.`)
+      const lead = read.screenProblem === 'device_pending' ? say('Picha inaonyesha kifaa kiko *Pending*.', 'The screenshot shows the device is *Pending*.')
+        : observed ? say(`Nimeona hitilafu kwenye picha ya${label || ' mfumo'}.`, `I can see the error in your${label} screenshot.`)
         : say('Nimeona picha ya hitilafu.', 'I can see the screenshot.');
       return { memory: { ...memory, support }, body: lead + '\n\n' + step };
     }

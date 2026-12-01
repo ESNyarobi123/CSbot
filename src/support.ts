@@ -212,8 +212,18 @@ export function portalOpenedManually(text: string) {
     /^(?:ndio|ndiyo|yes)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
 }
 
-export function supportCheckHelp(support: Intake, say: Say) {
+export function confirmsActivePlanDuringDeviceCheck(text: string, support: Intake | undefined) {
+  const active = /\b(?:active|imewashwa|iko hai|ipo hai|bado inatumika)\b/i;
+  const paid = /\b(?:nime(?:sha)?lip(?:a|ia)|paid|subscription|mpango|plan)\b/i;
+  return support?.waitingFor === 'check' && symptomOf(support.problem ?? '') === 'device_pending' &&
+    active.test(text) && paid.test(text) && !/[?]|\b(?:not active|haiko active|haipo active|inactive|will it|itawezekana)\b/i.test(text);
+}
+
+export function supportCheckHelp(support: Intake, say: Say): string {
   switch (symptomOf(support.problem ?? '')) {
+    case 'device_pending': return firstSupportStep(support, say) ?? say(
+      'Fungua orodha ya vifaa kwenye site husika. Ni mfumo gani unaotumia kuona hali ya kifaa?',
+      'Open the device list for the affected site. Which platform are you viewing the device status in?');
     case 'device_enrollment': return say(
       'Fungua site unayojaribu kutumia kisha angalia orodha ya vifaa. Kifaa kinaonekana hapo, au ujumbe unatokea unapobonyeza kuongeza?',
       'Open the site you are trying to use and check its device list. Is the device already listed, or does a message appear when you try to add it?');
@@ -293,7 +303,7 @@ function needsAccountCheck(problem: string) {
 export function firstSupportStep(
   support: NonNullable<Conversation['memory']['support']>,
   say: (sw: string, en: string) => string,
-) {
+): string | undefined {
   const symptom = symptomOf(support.problem ?? '');
   if (symptom === 'omada_portal_bypass') return say(
     'Kwenye site husika ya Omada, angalia kama portal profile imewashwa na kama imechagua SSID ileile ambayo wageni wanatumia. Kifaa kinaweza kuonekana Online wakati SSID bado haijahusishwa na portal. SSID hiyo imechaguliwa kwenye profile?',
@@ -318,6 +328,11 @@ export function firstSupportStep(
     'Kwenye simu iliyoathirika, angalia kinachotokea baada ya mteja kuchagua kifurushi na kuanza malipo. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Je, ombi la kuthibitisha malipo linafika kwenye simu?',
     'On the affected phone, check what happens after the customer selects a package and starts checkout. If they were charged, wait for the transaction to be checked before paying again. Does the payment prompt reach the phone?');
   if (!support.system) return;
+  if (symptom === 'device_pending') return support.system === 'wotefy' ? say(
+    'Kwenye WoteFy, *Pending* kwenye orodha ya vifaa inahusu kuunganishwa kwa kifaa na Controller. Fungua *Devices* kwenye site husika ya Omada Controller. Kifaa hicho kinaonekana kwenye orodha? Kinaonyesha hali gani hapo?',
+    'In WoteFy, *Pending* in the device list refers to device enrollment with the controller. Open *Devices* for the affected site in Omada Controller. Is the device listed, and what status does it show there?') : say(
+    'Kwenye LubFy, fungua site husika na angalia hali ya kifaa kwenye orodha ya vifaa. Ni modeli gani ya kifaa kilicho *Pending*?',
+    'In LubFy, open the affected site and check the device status in its device list. What model is the device showing *Pending*?');
   if (symptom === 'checkout_failure') return say(
     `Kwenye ${systemLabel(support.system)}, angalia ujumbe unaotokea baada ya kuchagua kifurushi na kujaribu kulipa. Kama pesa imekatwa, subiri uthibitisho kabla ya kulipa tena. Ni ujumbe gani unaoonekana?`,
     `On ${systemLabel(support.system)}, check the message after choosing a package and trying to pay. If money was deducted, wait for confirmation before paying again. What message do you see?`);
