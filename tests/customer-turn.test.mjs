@@ -508,6 +508,25 @@ test('router explanations, shared Wi-Fi names and portal bypass keep distinct in
   assert.match(where.body,/Portal.*SSID & Network/);
 });
 
+test('a request for one Wi-Fi name retains its purpose while asking for the router model', async () => {
+  const initial = await say('Natak router isome jn Moja', { language: 'sw', product: { id: 'old', name: 'Cudy WR3000' } });
+  assert.match(initial.body, /Jina moja la Wi-Fi.*modeli gani/);
+  assert.equal(initial.memory.omadaBandChoicePending, 'model');
+  assert.equal(initial.stage, undefined);
+  assert.doesNotMatch(initial.body, /POS|stock|Cudy WR3000/);
+  const omada = await say('Omada', initial.memory);
+  assert.match(omada.body, /WLAN.*SSID.*portal profile/);
+  assert.equal(omada.memory.omadaBandChoicePending, undefined);
+  const shorthand = await say('Nina omada natk 5g na 4g zote ziwe znasoma jn moja', initial.memory);
+  assert.equal(shorthand.memory.omadaBandChoicePending, true);
+  assert.match(shorthand.body, /2\.4 GHz na 5 GHz.*laini/);
+  const other = await say('Cudy WR3000', initial.memory);
+  assert.match(other.body, /2\.4 GHz na 5 GHz.*jina lilelile/);
+  assert.equal(other.memory.omadaBandChoicePending, undefined);
+  const en = await say('Can my router use the same Wi-Fi name?', { language: 'en' });
+  assert.match(en.body, /One Wi-Fi name.*model/);
+});
+
 test('an ambiguous SSID request clarifies whether to hide or disconnect the network', async () => {
   const history = [
     {direction:'inbound',body:'Nina omada natk 5g na 4g zote ziwe znasoma jn moja'},

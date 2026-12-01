@@ -44,12 +44,13 @@ export function ssidControls(text: string, recent: string[], say: Say, pending?:
     'To stop the network on one Omada AP, open *Devices*, select that AP, and go to *Config → Wireless → WLANs*. Turn off *Enable* on that SSID’s row and click *Apply*. To switch it off for a period across its WLAN group, use the SSID’s *WLAN Schedule* with *Radio Off*. Connected clients will disconnect where you turn it off.') };
 }
 
-export function sharedOmadaNetwork(text: string, say: Say, awaitingBandChoice = false) {
+export function sharedOmadaNetwork(text: string, say: Say, pending?: true | 'model') {
   if (supportQuestion(text)) return;
+  const awaitingBandChoice = pending === true;
   const five = /\b5\s*(?:g|ghz)\b/i.test(text);
   const two = /\b2[.,]4(?:\s*(?:g|ghz))?\b/i.test(text);
-  const sharedName = families[0][1].test(text) &&
-    /\b(?:ssid moja|j(?:ina|n) moja|same (?:wi-?fi |network )?name|(?:one|single) ssid)\b/i.test(text);
+  const oneName = /\b(?:ssid moja|j(?:ina|n) moja|same (?:wi-?fi |network )?name|(?:one|single) ssid)\b/i.test(text);
+  const sharedName = familyOf(text) === 'omada' && oneName;
   const mobile = /\b(?:laini(?: ya simu)?|sim card|sim|mobile (?:data|internet|network)|cellular)\b/i.test(text);
   if (awaitingBandChoice && mobile && !two) return { body: say(
     'Nimekupata, unauliza kuhusu intaneti ya laini ya simu. Ni modeli gani ya router inayopokea laini hiyo?',
@@ -63,6 +64,21 @@ export function sharedOmadaNetwork(text: string, say: Say, awaitingBandChoice = 
   if (sharedName && five && /\b4\s*g\b/i.test(text)) return { pending: true as const, body: say(
     'Unamaanisha bendi za Wi-Fi za Omada, 2.4 GHz na 5 GHz, zionekane kwa jina moja? Hilo linawezekana kwenye AP inayotumia bendi zote mbili. Kama unamaanisha intaneti ya laini ya simu ya 4G na 5G, niambie modeli ya router unayotumia.',
     'Do you mean showing Omada’s 2.4 GHz and 5 GHz Wi-Fi bands under one name? That’s possible on an AP that supports both bands. If you mean 4G and 5G mobile internet, what router model are you using?') };
+  const requestingName = oneName && /\b(?:router|aps?|omada|access points?|wi[ -]?fi|ssid)\b/i.test(text) &&
+    /\b(?:natak[ai]?|nahitaji|isome|zisome|zitangaze|itambue|tumia|wants?|need|use|set|combine|share|make|broadcast|can)\b/i.test(text);
+  const suppliedModel = pending === 'model' && text.trim().split(/\s+/).length <= 7 &&
+    !/\b(?:wifi|wi-fi|mpango|vocha|kifurushi|namba|akaunti|account|pending|password)\b/i.test(text) &&
+    (modelOf(text) || familyOf(text));
+  if (!requestingName && !suppliedModel) return;
+  if (sharedName || suppliedModel && familyOf(text) === 'omada') return { body: say(
+    'Kwenye Omada Controller, fungua *WLAN* ya site husika. Tumia SSID ileile kwa bendi zote ambazo AP inatumia. Kama unataka AP kadhaa zitangaze jina hilo, angalia kama ziko kwenye kundi sahihi la WLAN. Kwa SSID ya wageni, hakikisha bado imechaguliwa kwenye portal profile.',
+    'In Omada Controller, open *WLAN* for the affected site. Use the same SSID across the bands your AP supports. If several APs should broadcast it, check their WLAN group. For a guest SSID, confirm the portal profile still includes it.') };
+  if (suppliedModel && modelOf(text)) return { body: say(
+    'Kwenye mipangilio ya Wi-Fi, angalia kama router ina bendi za 2.4 GHz na 5 GHz. Ikiwa zipo na kila bendi ina mipangilio yake, tumia jina lilelile na mipangilio ileile ya usalama kwenye zote ili zionekane kwa jina moja.',
+    'In Wi-Fi settings, check whether the router has 2.4 GHz and 5 GHz bands. If both are available and configured separately, use the same network name and security settings on both to show one name.') };
+  return { pending: 'model' as const, body: say(
+    'Jina moja la Wi-Fi linawezekana kwenye bendi mbili ikiwa router inaziunga mkono. Ni modeli gani ya router au access point uliyonayo? Hapo tutaangalia mipangilio yake.',
+    'One Wi-Fi name can be used across both bands if your router supports them. What router or access point model do you have? The settings depend on the device.') };
 }
 
 const guides: Record<Family, readonly [string, string]> = {
