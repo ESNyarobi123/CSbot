@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestPortalNavigation, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -12,7 +12,7 @@ import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { beat } from './heartbeat.js';
 import { advanceSale, currentSale, withoutQuote } from './sales.js';
-import { conversationalReaction, latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripRideShare } from './customer-text.js';
+import { conversationalReaction, latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripRideShare, symptomOf } from './customer-text.js';
 import {
   alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue, handleHandoffFeedback,
   markFollowUpSent, recipient, scheduleFollowUp, setCustomerOptedOut, setMode, type Conversation,
@@ -285,8 +285,12 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const previousTurn = history.at(-1);
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
       const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));
+      const portalIssue = conversation.memory.support?.waitingFor === 'check' ? conversation.memory.support.problem
+        : !conversation.memory.support && conversation.memory.handoffPending && update?.status !== 'resolved'
+          ? conversation.memory.lastSupport?.problem : undefined;
       const asksForInstructions = asksHowToCheck(newest) || !hasPhoto &&
-        (pendingDeviceReply(newest, conversation.memory.support, sw => sw) || portalPreviewOpened(newest, conversation.memory.support));
+        (pendingDeviceReply(newest, conversation.memory.support, sw => sw) || portalPreviewOpened(newest, conversation.memory.support) ||
+          portalIssue && symptomOf(portalIssue) === 'redirect' && guestPortalNavigation(newest, undefined, sw => sw));
       const passwordRecovery = !hasPhoto && passwordRecoveryIssue(newest, conversation.memory.passwordRecoverySystem);
       const commercialQuestion = asksNewCommercialQuestion(newest) ||
         !hasPhoto && Boolean(conversation.memory.documentRequest?.order) &&

@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1867,6 +1867,16 @@ async function answer(
       !priceWords.test(newest) && !quotationWords.test(newest);
     const checkingGuestPortal = portalCheck?.problem && symptomOf(portalCheck.problem) === 'redirect' &&
       (!caseSystem || !portalCheck.system || caseSystem === portalCheck.system);
+    if (!photo && checkingGuestPortal && portalCheck && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const findingLink = Boolean(memory.support?.portalLinkPending && caseSystem && supportSystemAnswer(newest));
+      const system = caseSystem || portalCheck.system || memory.systemInUse;
+      const guidance = guestPortalNavigation(newest, system, say, findingLink);
+      if (guidance) {
+        memory.support = { ...portalCheck, system, waitingFor: 'check', checkInstruction: guidance.body,
+          portalPreviewPending: undefined, portalLinkPending: guidance.askedLink && !system ? true : undefined };
+        return { body: guidance.body, memory: { ...memory, language } };
+      }
+    }
     if (photo && navigationQuestion) {
       const images = 'count' in photo ? photo.images?.slice(0, 2) ?? [] : [photo];
       for (const image of images) {
@@ -2672,7 +2682,9 @@ async function answer(
           evidenceMediaId: screenshotMediaId(photo) ?? details.evidenceMediaId };
         return result(instruction);
       }
-      if (!photo && previousSymptom === 'redirect' && /\b(?:browser|manually|kwa mkono)\b/i.test(intakeState.checkInstruction ?? '')) {
+      const networkPromptCheck = /\bSign in to network\b/i.test(intakeState.checkInstruction ?? '');
+      if (!photo && previousSymptom === 'redirect' && (networkPromptCheck ||
+          /\b(?:browser|manually|kwa mkono)\b/i.test(intakeState.checkInstruction ?? ''))) {
         if (somePhonesAffected(newest) && !somePhonesAffected(intakeState.problem ?? '') &&
             !/\b(?:browser|manually|kwa mkono)\b/i.test(newest)) {
           const instruction = say(
@@ -2684,10 +2696,16 @@ async function answer(
         }
         if (portalOpenedManually(newest)) {
           const { waitingFor: _waiting, checkInstruction: _instruction, ...issue } = details;
-          memory.lastSupport = { ...issue, checkResult: say('Portal inafunguka kwa mkono kwenye browser.', 'The portal opens manually in a browser.') };
+          memory.lastSupport = { ...issue, checkResult: networkPromptCheck
+            ? say('Portal inafunguka baada ya kubonyeza Sign in to network.', 'The portal opens after tapping Sign in to network.')
+            : say('Portal inafunguka kwa mkono kwenye browser.', 'The portal opens manually in a browser.') };
           delete memory.support;
-          return result(say('Asante. Portal inafunguka kwenye browser. Mteja anaweza kutumia njia hiyo kwa sasa wakati timu inakagua kwa nini ukurasa haufunguki wenyewe.',
-            'Thanks. The portal opens in a browser. Guests can use that for now while the team checks why it doesn’t open automatically.'), { handoff: true, supportAlert: 'handoff' });
+          const body = networkPromptCheck ? say(
+            'Asante. Mteja anaweza kutumia *Sign in to network* kufungua portal kwa sasa. Timu itaangalia kwa nini ukurasa haufunguki wenyewe.',
+            'Thanks. Guests can use *Sign in to network* to open the portal for now. The team will check why it doesn’t open automatically.')
+            : say('Asante. Portal inafunguka kwenye browser. Mteja anaweza kutumia njia hiyo kwa sasa wakati timu inakagua kwa nini ukurasa haufunguki wenyewe.',
+              'Thanks. The portal opens in a browser. Guests can use that for now while the team checks why it doesn’t open automatically.');
+          return result(body, { handoff: true, supportAlert: 'handoff' });
         }
         if (restatesPortalProblem(newest)) {
           if (!intakeState.portalCheckClarified) {

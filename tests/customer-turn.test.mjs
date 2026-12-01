@@ -142,6 +142,37 @@ test('repeating a slow portal report does not record a browser test or lose the 
   assert.equal(followUp.handoff, undefined);
 });
 
+test('portal link and phone sign-in questions continue the guest connection check', async () => {
+  const report = 'Portal haifunguki nikijiunga na Wi-Fi';
+  const wotefy = await say(report, { language: 'sw', systemInUse: 'wotefy' });
+  for (const question of ['Sijui link ya portal', 'Link ya portal naipata wapi?']) {
+    const a = await say(question, wotefy.memory);
+    assert.match(a.body, /WoteFy.*Profile.*Guest WiFi link.*Open portal/);
+    assert.equal(a.memory.support.problem, report);
+    assert.equal(a.memory.support.waitingFor, 'check');
+    assert.equal(a.handoff, undefined);
+  }
+  const prompt = await say('Inaonyesha sign in to network', wotefy.memory);
+  assert.match(prompt.body, /Bonyeza.*Sign in to network.*ukurasa wa vocha/);
+  assert.equal(prompt.handoff, undefined);
+  const opened = await say('Imefunguka', prompt.memory);
+  assert.match(opened.body, /Sign in to network.*Timu itaangalia/);
+  assert.equal(opened.handoff, true);
+  assert.equal(opened.confirmedSupportCheck, undefined);
+  assert.match(opened.memory.lastSupport.checkResult, /baada ya kubonyeza Sign in to network/);
+  const noPrompt = await say('Sioni Sign in to network', wotefy.memory);
+  assert.doesNotMatch(noPrompt.body, /Bonyeza \*Sign in/);
+  const lubfy = await say('Where is the guest portal link?', {
+    language: 'en', support: { problem: report, system: 'lubfy', waitingFor: 'check' },
+  });
+  assert.match(lubfy.body, /LubFy.*select that site.*Open live portal/);
+  const unknown = await say('Sijui link ya portal', { language: 'sw', support: { problem: report, waitingFor: 'check' } });
+  assert.match(unknown.body, /WoteFy au LubFy/);
+  const platform = await say('LubFy', unknown.memory);
+  assert.match(platform.body, /LubFy.*chagua site.*Open live portal/);
+  assert.equal(platform.memory.support.portalLinkPending, undefined);
+});
+
 test('priced guest vouchers are not confused with hardware or the reseller subscription', async () => {
   const memory = {language:'sw',systemInUse:'wotefy',product:{id:'old',name:'Cudy AP 3000'}};
   for (const text of [

@@ -218,6 +218,30 @@ export function portalOpenedManually(text: string) {
     /^(?:ndio|ndiyo|yes)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
 }
 
+export function guestPortalNavigation(text: string, system: Intake['system'], say: Say, resumingLink = false) {
+  const publicLink = /\b(?:link|kiungo|url|anwani)\b/i.test(text) && /\b(?:portal|vocha|voucher|guest wi-?fi)\b/i.test(text) &&
+    /\b(?:sijui|sina|sipati|wapi|naipataje|nahitaji|where|how|don.t know|don.t have|can.t find)\b/i.test(text) &&
+    !/\b(?:admin|dashboard login|inform url)\b/i.test(text);
+  if (resumingLink || publicLink) {
+    const place = system === 'wotefy' ? say(
+      'Kwenye WoteFy, fungua *Profile*. Chini ya *Guest WiFi link*, nakili kiungo kilicho hapo au bonyeza *Open portal*.',
+      'In WoteFy, open *Profile*. Under *Guest WiFi link*, copy the link shown there or tap *Open portal*.')
+      : system === 'lubfy' ? say(
+        'Kwenye LubFy, fungua *Portal*, chagua site hiyo na bonyeza *Open live portal* ikiwa portal imechapishwa.',
+        'In LubFy, open *Portal*, select that site, and tap *Open live portal* if it has been published.')
+        : say('Kiungo kinategemea mfumo unaotumia. Ni WoteFy au LubFy?',
+          'The link location depends on your platform. Is it WoteFy or LubFy?');
+    const check = system ? say(
+      '\n\nKwenye simu iliyounganishwa na Wi-Fi ya site, fungua kiungo cha wageni kwenye browser. Niambie kama ukurasa wa kuingiza vocha unaonekana.',
+      '\n\nOpen the guest link in a browser on a phone connected to the site’s Wi-Fi. Does the voucher page appear?') : '';
+    return { body: place + check, askedLink: true };
+  }
+  if (/\b(?:sign in to (?:wi-?fi )?network|sign in to wi-?fi|ingia kwenye mtandao)\b/i.test(text) &&
+      !/\b(?:haionyeshi|haileti|haionekani|sioni|hakuna|doesn.t show|don.t see|no prompt|never shows)\b/i.test(text)) return { body: say(
+    'Bonyeza *Sign in to network* kwenye simu hiyo. Je, inafungua ukurasa wa vocha au inaonyesha ujumbe mwingine?',
+    'Tap *Sign in to network* on that phone. Does it open the voucher page or show another message?') };
+}
+
 export function portalPreviewOpened(text: string, support: Intake | undefined) {
   return support?.waitingFor === 'check' && support.portalPreviewPending &&
     portalOpenedManually(text.trim().replace(/^(?:hakiki|preview)(?:\s+ya portal)?\s+/i, ''));
