@@ -412,8 +412,10 @@ test('a paraphrased document request and contextual reply go through the same ve
   const replies = [
     { intent: 'document_preview', language: 'sw', query: '' },
     { intent: 'order_question' },
+    { intent: 'waiting' },
     { intent: 'unclear' },
     { intent: 'approve' },
+    { intent: 'hold' },
   ];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url !== 'https://api.deepseek.com/chat/completions') return originalFetch(url, options);
@@ -434,10 +436,20 @@ test('a paraphrased document request and contextual reply go through the same ve
   const question = await send('Hizo gharama za mwanzo zinajumuisha nini?');
   assert.match(question.body, /CAT 6 CABLE, mita 30/);
   assert.ok(chat.memory.documentRequest?.order);
+  const waiting = await send('Bado sijaona ile karatasi mnayotaka kunitumia');
+  assert.match(waiting.body, /Oda hii ikiwa sawa/);
+  assert.equal(waiting.document, undefined);
+  assert.ok(chat.memory.documentRequest?.order);
+  const beforeApproval = structuredClone(chat.memory);
   assert.equal((await send('Ngoja nione kwanza inakuwaje')).document, undefined);
   const confirmation = 'Hiyo hesabu imenikaa vizuri, iweke hapa niwe nayo';
   assert.equal(confirmsProforma(confirmation), false);
   assert.ok((await send(confirmation)).document);
+  assert.equal(chat.memory.documentRequest, undefined);
+  chat.memory = beforeApproval;
+  const hold = await send('Subiri kwanza, usitume hiyo PDF');
+  assert.match(hold.body, /nimeweka proforma pembeni/);
+  assert.equal(hold.document, undefined);
   assert.equal(chat.memory.documentRequest, undefined);
   assert.deepEqual(replies, []);
 });
@@ -545,9 +557,20 @@ test('mixed-language wire enquiry keeps device, total, invoice and Wi-Fi range s
   assert.match(combo.body, /487,500/);
   assert.match((await turn('Na wire mita 15?')).body, /487,500/);
   assert.match((await turn('Kwaio Jumla ni bei gani')).body, /487,500/);
-  const invoice = await turn('Nahitaji invoice ya 650 na waya meter 15');
+  const invoice = await turn('Naomba invoice ya malipo');
   assert.match(invoice.body, /487,500/);
   assert.equal(invoice.memory.documentRequest.order.lines.length, 2);
+  for (const text of ['Nasubiria', 'Bado nangoja ile PDF mkuu', 'I’m still waiting for the PDF']) {
+    const waiting = await turn(text);
+    assert.match(waiting.body, /Oda hii ikiwa sawa|If the order above looks right/);
+    assert.equal(waiting.document, undefined);
+    assert.deepEqual(waiting.memory.documentRequest.order, invoice.memory.documentRequest.order);
+  }
+  const confirmed = await turn('Ndiyo mkuu');
+  assert.match(confirmed.body, /Oda imethibitishwa|Order confirmed/);
+  assert.equal(confirmed.memory.documentRequest, undefined);
+  const revised = await turn('Nahitaji invoice ya 650 na waya meter 15');
+  assert.equal(revised.memory.documentRequest.order.lines.length, 2);
   assert.equal(chat.memory.facts.coverage_m, undefined);
   const range = await turn('Inaenda mita ngapi');
   assert.match(range.body, /Wi-Fi.*umbali|umbali.*Wi-Fi/);

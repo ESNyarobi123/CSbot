@@ -6,7 +6,7 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { customerTurn as respond, type Outcome } from './assistant.js';
 import { replyEligible } from './reply-policy.js';
-import { requestsOrderPdf } from './quotation.js';
+import { awaitsProforma, confirmsProforma, requestsOrderPdf } from './quotation.js';
 import { config } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
@@ -286,6 +286,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));
       const asksForInstructions = asksHowToCheck(newest);
       const commercialQuestion = asksNewCommercialQuestion(newest) ||
+        !hasPhoto && Boolean(conversation.memory.documentRequest?.order) &&
+          (awaitsProforma(newest) || confirmsProforma(newest)) ||
         Boolean(conversation.memory.installationQuote?.order || conversation.memory.documentReviewPending) && requestsOrderPdf(newest);
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
