@@ -13,7 +13,7 @@ const families = [
   ['cambium', /\b(?:cambium|cnmaestro)\b/i],
 ] as const;
 type Family = typeof families[number][0];
-export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string; waitingForOmadaUse?: true };
+export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string; waitingForOmadaUse?: true; waitingForCudyPortal?: true };
 type SsidAction = 'hide' | 'stop';
 export type SsidHelpContext = { omada: boolean; action?: SsidAction };
 export type SharedNetworkContext = true | 'model' | 'mobile_model';
@@ -107,7 +107,7 @@ export function sharedOmadaNetwork(text: string, say: Say, pending?: SharedNetwo
     'One Wi-Fi name can be used across both bands if your router supports them. What router or access point model do you have? The settings depend on the device.') };
 }
 
-const guides: Record<Family, readonly [string, string]> = {
+const guides: Record<Exclude<Family, 'cudy'>, readonly [string, string]> = {
   omada: [
     'Unganisha AP kwenye uplink na chanzo cha umeme kinachoendana na modeli. Kwenye Omada Controller, hakikisha AP inaonekana na ipo kwenye site sahihi. Portal ya wageni inaunganishwa kwa maelekezo ya mfumo uliochagua.',
     'Connect the AP to the uplink and the power source specified for that model. In Omada Controller, confirm the AP appears under the correct site. Use your chosen platform’s instructions to connect the guest portal.',
@@ -115,10 +115,6 @@ const guides: Record<Family, readonly [string, string]> = {
   mikrotik: [
     'Hakikisha MikroTik ina internet kwenye WAN na una nakala ya usanidi wa sasa. Fungua site husika kwenye LubFy, chagua Add Router, kisha linganisha modeli na RouterOS kabla ya kutumia maelekezo ya enrollment yanayotolewa kwenye dashboard.',
     'Check that the MikroTik has WAN internet and back up its current configuration. Open the site in LubFy, choose Add Router, and confirm the model and RouterOS version before following the dashboard’s enrollment instructions.',
-  ],
-  cudy: [
-    'Kwenye Cudy, kagua firmware na uone kama menyu ina External Portal Server. Kisha fungua site kwenye LubFy upate mipangilio ya portal ya site hiyo. Majina ya fields hutegemea firmware ya kifaa.',
-    'Check the Cudy firmware and look for External Portal Server in its menu. Then open the site in LubFy for its portal settings. Field names depend on the device firmware.',
   ],
   ruijie: [
     'Fungua site kwenye LubFy na kagua kama modeli yako ina External Portal au WiFiDog. Hifadhi modeli na firmware za kifaa. Mpangilio wa portal utategemea protocol inayopatikana kwenye modeli hiyo.',
@@ -134,7 +130,7 @@ const guides: Record<Family, readonly [string, string]> = {
   ],
 };
 
-const setupRequest = /\b(?:nafungaje|ninafungaje|nitaifungaje|nafanyaje installation|nasanidi vipi|kuinstall vipi|nataka ku(?:i|ki)?unganisha|namna ya (?:kuinstall|kufunga|kusanidi|kuunganisha)|jinsi ya (?:kuinstall|kufunga|kusanidi|kuunganisha)|hatua za (?:installation|kufunga|kusanidi|kuunganisha)|how (?:to|do i|can i) (?:install|set up|configure|connect)|installation guide|setup guide|setup steps)\b/i;
+const setupRequest = /\b(?:nafungaje|ninafungaje|nitaifungaje|nafanyaje installation|nasanidi vipi|kuinstall vipi|nataka ku(?:i|ki)?unganisha|(?:namna|jinsi) ya (?:kuinstall|kufunga|kusanidi|kuunganisha|kufanya config(?:uration)?|ku[ -]?configure)|hatua za (?:installation|kufunga|kusanidi|kuunganisha)|how (?:to|do i|can i) (?:install|set up|configure|connect)|installation guide|setup guide|setup steps)\b/i;
 const addingDevice = /\b(?:ku[ -]?)?add\s+(?:(?:a|my|another|new|the)\s+){0,2}(?:device|router|access point|AP|kifaa|vifaa)\b|\b(?:kuongeza|kusajili|kuingiza)\s+(?:device|router|access point|AP|kifaa|vifaa)\b/i;
 const pricing = /\b(?:bei|price|gharama|cost|shingapi|how much|quotation|invoice)\b/i;
 const familyOf = (text: string) => families.find(([, pattern]) => pattern.test(text))?.[0];
@@ -227,7 +223,9 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   if (named === 'omada' && asksAdoptionSteps && !pricing.test(text) && !supportQuestion(text)) return omadaAdoptionHelp(say);
   const writtenModel = modelOf(text);
   const writtenFirmware = firmwareOf(text);
-  const followUp = memory.setup && text.trim().split(/\s+/).length <= 5 && (system || named || writtenModel || writtenFirmware);
+  const portalAnswer = memory.setup?.waitingForCudyPortal &&
+    /^(?:ndiyo|ndio|yes|ipo|ninaiona|naiona|i see it|it.s there|hapana|no|haipo|sioni|siioni|i don.t see it)(?:\s+(?:(?:hiyo |the )?external portal server|mkuu|boss))?[.!? ]*$/i.exec(text.trim())?.[0];
+  const followUp = memory.setup && text.trim().split(/\s+/).length <= 7 && (system || named || writtenModel || writtenFirmware || portalAnswer);
   if ((!explicit && !followUp) || pricing.test(text) || supportQuestion(text) || emailOf(text)) return;
   if (!named && /\b(?:ofisi|majengo|nyumba|offices|buildings|houses)\b/i.test(text) &&
       /\b(?:mbili|tatu|two|three|km|kilomet\w*|point.to.point)\b/i.test(text)) return;
@@ -241,7 +239,8 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   const family = named ?? (useIdentified ? identifiedFamily : undefined) ?? familyOf(quoted) ?? previous?.family;
   const selected = system || previous?.system || (explicit ? memory.systemInUse : undefined);
   const model = writtenModel ?? (useIdentified ? identified?.model : undefined) ?? modelOf(quoted) ?? previous?.model;
-  const firmware = writtenFirmware ?? previous?.firmware;
+  const sameModel = model?.replace(/[ -]/g, '').toLowerCase() === previous?.model?.replace(/[ -]/g, '').toLowerCase();
+  const firmware = writtenFirmware ?? (sameModel ? previous?.firmware : undefined);
   const identity = { family, system: selected, model, firmware };
   memory.setup = identity;
 
@@ -263,6 +262,30 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
 
   const target = selected || 'lubfy';
   memory.setup = { ...identity, system: target };
+  if (family === 'cudy') {
+    if (!model) return say(
+      'Ni modeli gani kamili iliyo kwenye lebo ya Cudy? Hatua za kuiunganisha na portal ya LubFy zinategemea modeli na firmware.',
+      'What exact model is printed on the Cudy label? The LubFy portal setup depends on the model and firmware.');
+    if (!firmware) return say(
+      `Nimepata modeli ${model}. Toleo la firmware linaloonekana kwenye ukurasa wa usimamizi wa kifaa ni lipi?`,
+      `I have the model, ${model}. What firmware version is shown on the device’s administration page?`);
+    if (!portalAnswer) {
+      memory.setup.waitingForCudyPortal = true;
+      return say(
+        `Kwa ${model} yenye firmware ${firmware}, fungua *Captive Portal* kwenye Cudy. Kwenye *Authentication*, unaona chaguo la *External Portal Server*?`,
+        `For ${model} with firmware ${firmware}, open *Captive Portal* on the Cudy. Under *Authentication*, do you see *External Portal Server*?`);
+    }
+    if (/^(?:hapana|no|haipo|sioni|siioni|i don.t see it)\b/i.test(portalAnswer)) {
+      memory.setup.waitingForCudyPortal = true;
+      return say(
+        'Hatua za LubFy za portal ya nje zinahitaji chaguo hilo. Tuma majina ya chaguo zilizo chini ya *Authentication* au picha ya menyu ukiwa umeficha taarifa za kuingia.',
+        'LubFy’s external portal setup requires that option. Send the names you see under *Authentication* or a screenshot with any sign-in details hidden.');
+    }
+    delete memory.setup;
+    return say(
+      'Kwenye LubFy, fungua *Routers*, ongeza Cudy kwenye site husika na ufungue maelekezo yatakayoonekana. Kwenye Cudy, chagua *External Portal Server* na *Manual*. Bandika thamani ya *UAM Server* na orodha za *UAM Allowed* na *UAM Domain* zilizoonyeshwa na LubFy kwenye sehemu zinazolingana. Mwongozo huo unaacha *Captive Portal URL* na *UAM Secret* wazi. Ukihifadhi, jaribu simu moja kwenye Wi-Fi ya wageni.',
+      'In LubFy, open *Routers*, add the Cudy to the correct site, and open the setup instructions. On the Cudy, choose *External Portal Server* and *Manual*. Paste the *UAM Server*, *UAM Allowed*, and *UAM Domain* values from LubFy into their matching fields. The guide leaves *Captive Portal URL* and *UAM Secret* blank. After saving, test on one phone connected to the guest Wi-Fi.');
+  }
   const [sw, en] = guides[family];
   const platformStep = family === 'omada' ? target === 'wotefy'
     ? say('Kwenye site ya WoteFy, tumia SSID ya wageni iliyoandaliwa kwa portal ya WoteFy. Kagua kuwa SSID na profile ya portal ni za site moja.',

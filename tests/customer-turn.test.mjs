@@ -1836,6 +1836,30 @@ test('installation advice checks device family and avoids quoting when the custo
   assert.match(unknown.body, /modeli kamili/);
 });
 
+test('Cudy configuration keeps the model and firmware before asking which authentication modes are available', async () => {
+  const start = await say('Helloo chat 😊\nNielekeze namna ya kufanya configuration ya cudy kwenye lubfy', { language: 'sw' });
+  assert.match(start.body, /modeli gani kamili.*Cudy/);
+  assert.doesNotMatch(start.body, /UAM Server|\/go|herufi 51/);
+  assert.equal(start.memory.setup.family, 'cudy');
+  const model = await say('WR3000', start.memory);
+  assert.match(model.body, /WR3000.*firmware/);
+  assert.equal(model.memory.setup.model, 'WR3000');
+  const firmware = await say('2.4.4', model.memory);
+  assert.match(firmware.body, /2\.4\.4.*Authentication.*External Portal Server/);
+  assert.doesNotMatch(firmware.body, /UAM Server/);
+  const missing = await say('Sioni', firmware.memory);
+  assert.match(missing.body, /chaguo.*Authentication.*picha/);
+  assert.equal(missing.memory.setup.waitingForCudyPortal, true);
+  const found = await say('Ipo External Portal Server', firmware.memory);
+  assert.match(found.body, /LubFy.*Routers.*Cudy.*UAM Server.*UAM Allowed.*Captive Portal URL.*wazi/);
+  assert.equal(found.memory.setup, undefined);
+  const different = await say('Cudy WR1500', firmware.memory);
+  assert.match(different.body, /WR1500.*firmware/);
+  assert.equal(different.memory.setup.firmware, undefined);
+  const price = await say('Bei ya Cudy WR3000?', firmware.memory);
+  assert.doesNotMatch(price.body, /Authentication.*External Portal Server/);
+});
+
 test('a generic router or Comfast gets no automatic compatibility recommendation', async () => {
   const { systemFit } = await import('../dist/assistant.js');
   assert.equal(systemFit({ name: 'Generic router', category: 'Router' }), '');

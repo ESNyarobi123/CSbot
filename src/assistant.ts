@@ -1666,6 +1666,10 @@ async function answer(
       return { body: paymentGatewayRole(say, paymentScreenshot), memory: { ...memory, language } };
     }
     const priorDeviceContext = deviceIdentificationFromReply(previousReply);
+    if (!photo && memory.setup?.family === 'cudy' && !purchaseWords.test(newest) && !supportSystemAnswer(newest)) {
+      const cudySetup = installationGuide(newest, memory, say);
+      if (cudySetup) return { body: cudySetup, memory: { ...memory, language } };
+    }
     const identification = memory.deviceIdentification ?? priorDeviceContext ??
       (memory.setup && !memory.setup.model ? { purpose: 'help' as const } : undefined);
     if (identification && !photo && !supportQuestion(newest) &&
