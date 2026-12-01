@@ -39,6 +39,8 @@ const products = [
     price: { amount: 1500, currency: 'TZS' }, images: [] },
   { id: 'svc-a', name: 'AP INSTALLATION TYPE A', sku: 'AP-A', type: 'Service', unit: 'Job',
     brand: null, category: 'SERVICE', description: '', price: { amount: 120000, currency: 'TZS' }, images: [] },
+  { id: 'router', name: 'Cudy WR 3000', sku: 'WR3000', type: 'Stocked', unit: 'pcs',
+    brand: 'CUDY', category: 'ROUTER', price: { amount: 150000, currency: 'TZS' }, images: [] },
 ];
 
 const server = createServer((req, res) => {
@@ -254,6 +256,32 @@ test('a beginner asking how much equipment costs gets examples from POS and can 
   const more = await respond(client, conversation(price.memory), 'Hanna device nyingine?', []);
   assert.match(more.body, /model zingine/);
   assert.doesNotMatch(more.body, /COMFLAST CF-WA 933/);
+});
+
+test('generic inventory questions return live examples without requiring the business intake', async () => {
+  const starting = await customerTurn(client, conversation({}), 'Nahitaji kuanza biashara ya Mfumo wa vocha', []);
+  assert.equal(starting.memory.survey.waitingFor, 'site');
+  for (const [text, memory] of [
+    ['Mna device zipi?', starting.memory],
+    ['Vifaa gani mnauza?', { language: 'sw' }],
+    ['Naomba orodha ya vifaa vya mtandao', { language: 'sw' }],
+    ['What networking equipment do you stock?', { language: 'en' }],
+  ]) {
+    const browse = await customerTurn(client, conversation(memory), text, []);
+    assert.match(browse.body, /Cudy WR 3000.*150,000/);
+    assert.match(browse.body, /COMFLAST CF-WA 933.*120,000/);
+    assert.doesNotMatch(browse.body, /lebo|SKU|CAT 6|INSTALLATION/);
+    assert.equal(browse.imageUrl, undefined);
+    assert.equal(browse.memory.product, undefined);
+    assert.equal(browse.memory.lastOptionIds[0], 'router');
+  }
+  const old = { id: 'ap6', name: 'TP LINK EAP 650' };
+  const browse = await customerTurn(client, conversation({ product: old, lastQuote: 'Old EAP quote' }), 'Mna device zipi?', []);
+  assert.deepEqual(browse.memory.product, old);
+  assert.equal(browse.memory.lastQuote, 'Old EAP quote');
+  const selected = await customerTurn(client, conversation(browse.memory), '1', [{ direction: 'outbound', body: browse.body }]);
+  assert.equal(selected.memory.product.id, 'router');
+  assert.match(selected.body, /Cudy WR 3000.*150,000/);
 });
 
 test('the number on the latest equipment list selects a product, then reads its current price', async () => {

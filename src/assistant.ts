@@ -1087,6 +1087,21 @@ function confirmedSystem(text: string, history: ChatLine[]) {
 }
 
 const wifiBusiness = /\b(?:biashara ya (?:wi-?fi|vocha|hotspot)|(?:kuuza|sell(?:ing)?) (?:wi-?fi|intaneti|internet|vocha|passes)|kuwa wakala|hotspot business|wi-?fi business)\b/i;
+const startsBusiness = (text: string) => /\b(?:wi-?fi|hotspot|intaneti|internet|billing|vocha|vouchers?)\b/i.test(text) &&
+  /\b(?:nianze|kuanza|nianzie|start(?:ing)?|getting started)\b/i.test(text) &&
+  /\b(?:biashara|kuuza|sina vifaa|business|sell(?:ing)?|no equipment)\b/i.test(text);
+
+function asksForEquipmentCatalog(text: string) {
+  const value = text.trim().replace(/^(?:habari|mambo|hi|hey|hello)[,.! ]+/i, '')
+    .replace(/\s+(?:mkuu|boss|please|tafadhali)[.!? ]*$/i, '');
+  return [
+    /^(?:je\s+)?(?:mna(?:zo)?|mnauza|mnazouza)\s+(?:devices?|vifaa|kifaa|hardware|equipment)(?:\s+(?:gani|zipi|vipi|aina gani|mlizonazo|za mtandao))?[.!? ]*$/i,
+    /^(?:ni )?(?:devices?|vifaa|kifaa)\s+(?:gani|zipi|vipi)\s+(?:mnazo|mnauza|mnazouza|mlizonazo|dukani)[.!? ]*$/i,
+    /^(?:naomba|nipe|nitumie|nionyeshe|nioneshe)\s+(?:orodha|list)\s+ya\s+(?:vifaa|devices?|hardware)(?:\s+(?:mlizonazo|mnazouza|vya mtandao))?[.!? ]*$/i,
+    /^(?:what|which)\s+(?:(?:networking|wi-?fi)\s+)?(?:devices?|equipment|hardware)\s+do you\s+(?:sell|have|stock|carry)[.!? ]*$/i,
+    /^show me\s+(?:(?:what )?you (?:stock|sell)|(?:the )?(?:networking |wi-?fi )?(?:equipment|hardware|devices) you (?:stock|sell|have))[.!? ]*$/i,
+  ].some(pattern => pattern.test(value));
+}
 const venueChoice = /\b(?:kutafuta|kuchagua|kijiwe|eneo gani|where|choose|find a(?: good)?|best place|which (?:place|location))\b/i;
 const venueExamples = /\b(?:kijiwe|boda|kahawa|hostel|hosteli|soko|stendi|cafe|market|bus station|busy spot)\b/i;
 
@@ -1955,6 +1970,10 @@ async function answer(
   const askingToPayBeforeApproval = memory.documentRequest?.order &&
     fallback(newest, memory).intent === 'ready_to_pay';
   const asksHuman = fallback(newest, memory).intent === 'human';
+  const inventoryRequest = !onlyDetect && !photo && asksForEquipmentCatalog(newest);
+  const beginnerRequest = !onlyDetect && !photo && startsBusiness(newest) &&
+    !priceWords.test(newest) && !supportQuestion(newest) && !profitQuestion(newest) &&
+    !quotationWords.test(newest) && !serviceQuestion(newest);
   const devicePrice = priceWords.test(newest) && equipmentOnly.test(newest) && !quotationWords.test(newest)
     && !installationWords.test(newest) && !cableWords.test(newest);
   const asksDeviceCapability = memory.documentRequest?.order && coverageQuestion(newest) &&
@@ -2002,7 +2021,7 @@ async function answer(
       (memory.awaitingService && !namesNewDevice(newest) && isAffirmation(newest)));
   const pdfPreview = !photo && !memory.documentRequest && Boolean(bundle?.order) && requestsOrderPdf(newest);
   if (!onlyDetect && (pdfPreview || quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
-      !position && !brandFilter && !devicePrice && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
+      !position && !brandFilter && !devicePrice && !browsingAlternatives && !inventoryRequest && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
       !asksDeviceCapability && !choosingDevice && !installationFollowup) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     // Older chats could retain the bundle while treating the plan capacity as
@@ -2076,7 +2095,7 @@ async function answer(
     !namesNewDevice(newest) && !priceWords.test(newest) && !quotationWords.test(newest);
   const previousQuestion = shortReference ? [...history].reverse().find(line => line.direction === 'inbound')?.body : undefined;
   const knowledgeQuery = previousQuestion ? newest + '\n' + previousQuestion.slice(0, 240) : newest;
-  const knowledge = onlyDetect || knownSymptom ? [] : await retrieveKnowledge(client, knowledgeQuery, systemFrom(newest) || memory.system);
+  const knowledge = onlyDetect || knownSymptom || inventoryRequest || beginnerRequest ? [] : await retrieveKnowledge(client, knowledgeQuery, systemFrom(newest) || memory.system);
   if (reusableKnowledgeQuestion(newest)) {
     const article = relevantKnowledge(newest, knowledge);
     if (article) {
@@ -2100,13 +2119,13 @@ async function answer(
     /\b(?:kutengeneza|kuanzisha|kuweka|kufunga|kuanza|system|mfumo|setup|building|setting up)\b/i.test(newest);
   const generalEquipmentRequest = /^(?:(?:habari|hi|hello)[,.! ]+)?(?:(?:ni\s*na\s*hitaji|tunahitaji|nataka|naomba|(?:i|we) (?:need|want)(?: the)?)\s+)?(?:vifaa vya mfumo|(?:equipment|hardware) for (?:the|this) system)(?:\s+(?:wenu|huu|huo|hapa|mkuu|please))?[.!? ]*$/i.test(newest.trim());
   const asksForSetup = !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !namesNewDevice(newest) &&
-    (equipmentForSystem || generalEquipmentRequest);
+    (equipmentForSystem || generalEquipmentRequest || inventoryRequest);
   const decision = rememberedCoverage ? { ...detected, intent: 'product' as const, query: 'access point' }
     : selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
     : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
     : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
     : browsingAlternatives ? { ...detected, intent: 'product' as const, query: '' }
-    : asksForSetup || knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
+    : asksForSetup || beginnerRequest || knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
     ? detected : await decide(newest, { ...memory, dashboardQuestion: pendingDashboard }, history, knowledge);
   if (decision.intent === 'document_preview') {
     const language = messageLanguage(newest) ?? memory.language ?? decision.language;
@@ -2303,10 +2322,8 @@ async function answer(
   const monthly = !installationWords.test(newest) && /\b(?:mwez\w*|monthly|per month|a month|kwa mwezi)\b/i.test(newest) && /\b(?:mfumo|system|billing|nalipia|nalipa|ada|bei|subscription|fee|malipo)\b/i.test(newest);
   const signup = /\b(?:kujiunga|kusajili|register|sign up|signup)\b/i.test(newest);
   const hardwareSystem = /\b(?:micro(?:tick|tik)|mikrotik|routeros)\b/i.test(newest) ? 'lubfy' : /\b(?:omada|eap)\b/i.test(newest) ? 'wotefy' : undefined;
-  const startsBusiness = /\b(?:wi-?fi|hotspot|intaneti|internet|billing|vocha|vouchers?)\b/i.test(newest) &&
-    /\b(?:nianze|kuanza|nianzie|start(?:ing)?|getting started)\b/i.test(newest) &&
-    /\b(?:biashara|kuuza|sina vifaa|business|sell(?:ing)?|no equipment)\b/i.test(newest);
-  if (!onlyDetect && startsBusiness && !monthly && !priceWords.test(newest) && !supportQuestion(newest) && !asksViability) {
+  if (!onlyDetect && startsBusiness(newest) && !monthly && !priceWords.test(newest) && !supportQuestion(newest) && !asksViability &&
+      !quotationWords.test(newest) && !serviceQuestion(newest)) {
     delete memory.support;
     const town = /\b(?:huku|nipo|niko)\s+([\p{L}]{2,30})\s+mjini\b/iu.exec(newest)?.[1];
     memory.survey = { waitingFor: 'site', town };
@@ -2315,7 +2332,7 @@ async function answer(
       `Kwa kuanza biashara ya Wi-Fi${where}, chagua eneo moja lenye watu wanaohitaji intaneti. Kwanza hakikisha unaweza kupata huduma ya intaneti inayoruhusu matumizi hayo. Kisha tunaangalia ukubwa wa eneo na idadi ya watu ili tuchague vifaa na mfumo wa kupokea malipo. Hapo tunaweza kukadiria gharama. Unafikiria kuanzia kwenye hostel, soko, makazi au eneo gani?`,
       'Start with one location where people need internet. Check that you can get an internet service that allows this use. Then we can size the equipment, choose a billing system and estimate the cost. Are you considering a hostel, market, residential area or somewhere else?'));
   }
-  if (!onlyDetect && memory.survey && !memory.product &&
+  if (!onlyDetect && !inventoryRequest && memory.survey && !memory.product &&
       /^(?:(?:bei|price) (?:ya |of )?|mna\s+)?(?:devices?|kifaa|vifaa|equipment)(?: (?:bei|price))?(?: (?:ni )?(?:gani|ngapi|zipi|vipi|how much))?[?!. ]*$/i.test(newest.trim())) {
     const parts = say('Router huunganisha intaneti, na access point husambaza Wi-Fi kwa wateja.',
       'A router connects the internet and an access point spreads Wi-Fi to customers.');
@@ -2390,6 +2407,8 @@ async function answer(
       if (failed) return commercialUnavailable(failed.reason,
         roles + '\n\nSijaweza kuhakiki bei za vifaa kwa sasa.',
         roles + '\n\nI couldn’t check current equipment prices.');
+      if (inventoryRequest) return result(roles + '\n\n' + say(
+        'Sijathibitisha modeli zilizo dukani kwa sasa.', 'I couldn’t verify which models are currently in stock.') + '\n\n' + question);
       return result(roles + '\n\n' + question);
     }
     memory.productOptions = options;

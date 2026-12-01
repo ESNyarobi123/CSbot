@@ -745,7 +745,7 @@ test('a beginner who says mfumo wa vocha gets guidance and can ask which devices
   const first = await say('Nahitaji kuanza biashara ya Mfumo wa vocha');
   assert.match(first.body, /eneo moja/);
   const choices = await say('Mna device zipi?', first.memory);
-  assert.match(choices.body, /Router.*access point/);
+  assert.match(choices.body, /router.*access point/i);
   assert.equal(choices.memory.product, undefined);
 });
 
