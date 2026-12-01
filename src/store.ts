@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { log, row, transaction } from './db.js';
 import { understandAdminSupportReply } from './admin-support.js';
 import { handoffPrompt, handoffPromptResponse, supportAdminMessage, type SupportAlertStatus } from './support.js';
+import type { SharedNetworkContext } from './installation-guide.js';
 
 export type Stage = 'inquiry' | 'quoted' | 'ready_to_pay' | 'payment_reported' | 'paid' | 'completed';
 export const stages: Stage[] = ['inquiry', 'quoted', 'ready_to_pay', 'payment_reported', 'paid', 'completed'];
@@ -27,7 +28,7 @@ export interface Conversation {
     diagnosticRequest?: { id: string; system: 'wotefy' | 'lubfy'; email: string; problem: string; expiresAt: string };
     onboarding?: boolean;
     setup?: import('./installation-guide.js').SetupContext;
-    omadaBandChoicePending?: true | 'model';
+    omadaBandChoicePending?: SharedNetworkContext;
     eap225MeshLabel?: { model?: 'EAP225' | 'EAP225-Outdoor'; version?: string; awaitingSpacing?: true };
     ssidHelp?: import('./installation-guide.js').SsidHelpContext;
     paymentSettingsPending?: true;

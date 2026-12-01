@@ -1,4 +1,4 @@
-import { extraOmadaAccessPoint, installationGuide, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
+import { extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, updateInstallationQuote,
@@ -1335,12 +1335,8 @@ async function answer(
       if (ssid) return { body: ssid.body, memory: { ...memory, language, ssidHelp: ssid.pending } };
       const wireless = sharedOmadaNetwork(newest, say, pendingOmadaBandChoice);
       if (wireless) return { body: wireless.body, memory: { ...memory, language, omadaBandChoicePending: wireless.pending } };
-      if (!supportQuestion(newest) && /^(?:(?:kwani?|hivi|so)\s+)?(?:kazi? ya router (?:ni\s+|n\s+)?(?:nini|nn)|router (?:inafanya kazi gani|ni ya nini)|what (?:does (?:a |the )?router do|is (?:a |the )?router for))[.!? ]*$/i.test(newest.trim())) {
-        return { body: say(
-          'Router inaunganisha mtandao wa eneo lako na intaneti. Kwenye hotspot, router hushughulikia muunganisho wa intaneti, halafu access point kama Omada EAP husambaza Wi-Fi kwa wateja. Baadhi ya router zina Wi-Fi ndani pia.',
-          'A router connects your local network to the internet. In a hotspot, an access point such as an Omada EAP broadcasts Wi-Fi to customers. Some routers have Wi-Fi built in as well.'),
-        memory: { ...memory, language } };
-      }
+      const roles = !supportQuestion(newest) && networkEquipmentRoles(newest, say);
+      if (roles) return { body: roles, memory: { ...memory, language } };
     }
     delete memory.coverageExtension;
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;

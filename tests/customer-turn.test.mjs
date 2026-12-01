@@ -484,8 +484,16 @@ test('a vague IP request clarifies which address and follows the platform answer
 
 test('router explanations, shared Wi-Fi names and portal bypass keep distinct intents', async () => {
   const router = await say('Kwan Kaz ya router n nn',{product:{id:'1',name:'EAP 650'}});
-  assert.match(router.body,/Router inaunganisha.*access point/);
+  assert.match(router.body,/Router inaunganisha.*Access point/);
   assert.doesNotMatch(router.body,/POS/);
+  for (const text of ['Je access point inafanya nini tofauti na router?', 'Router inanisaidia nini hapa?']) {
+    const explanation = await say(text, {product:{id:'old',name:'EAP 650'}});
+    assert.match(explanation.body, /Router inaunganisha.*Access point.*Wi-Fi/);
+    assert.doesNotMatch(explanation.body, /POS|TZS|EAP 650/);
+    assert.equal(explanation.stage, undefined);
+  }
+  const english = await say('Is a router the same thing as an access point?', {language:'en'});
+  assert.match(english.body, /router connects.*access point.*broadcasts Wi-Fi/);
   const bands = await say('Nina omada natk 5g na 4g zote ziwe znasoma jn moja');
   assert.match(bands.body,/2.4 GHz na 5 GHz.*jina moja.*laini ya simu/);
   assert.equal(bands.memory.omadaBandChoicePending,true);
@@ -494,8 +502,15 @@ test('router explanations, shared Wi-Fi names and portal bypass keep distinct in
   assert.equal(confirmed.memory.omadaBandChoicePending,undefined);
   assert.match((await say('Namaanisha 2.4 na 5',bands.memory)).body,/WLAN.*Band/);
   const mobile = await say('Namaanisha laini ya simu',bands.memory);
-  assert.match(mobile.body,/modeli gani ya router/);
+  assert.match(mobile.body,/4G au 5G.*SSID.*modeli gani ya router/s);
   assert.doesNotMatch(mobile.body,/WLAN/);
+  assert.equal(mobile.memory.omadaBandChoicePending,'mobile_model');
+  const model = await say('Cudy LT500',mobile.memory);
+  assert.match(model.body,/LT500.*Network Mode.*4G\/LTE/);
+  assert.doesNotMatch(model.body,/POS|stock|2\.4 GHz/);
+  assert.equal(model.memory.omadaBandChoicePending,undefined);
+  const purchase = await say('Bei ya Cudy LT500?',mobile.memory);
+  assert.doesNotMatch(purchase.body,/Network Mode/);
   const changedSubject = await say('Kazi ya router ni nini?',bands.memory);
   assert.match(changedSubject.body,/Router inaunganisha/);
   assert.equal(changedSubject.memory.omadaBandChoicePending,undefined);
@@ -525,6 +540,9 @@ test('a request for one Wi-Fi name retains its purpose while asking for the rout
   assert.equal(other.memory.omadaBandChoicePending, undefined);
   const en = await say('Can my router use the same Wi-Fi name?', { language: 'en' });
   assert.match(en.body, /One Wi-Fi name.*model/);
+  const sim = await say('Nataka 4G na 5G ya SIM zitumie jina moja kwenye router');
+  assert.equal(sim.memory.omadaBandChoicePending, 'mobile_model');
+  assert.match(sim.body, /laini ya simu.*SSID.*lilelile/s);
 });
 
 test('an ambiguous SSID request clarifies whether to hide or disconnect the network', async () => {

@@ -15,6 +15,21 @@ type Family = typeof families[number][0];
 export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string; waitingForOmadaUse?: true };
 type SsidAction = 'hide' | 'stop';
 export type SsidHelpContext = { omada: boolean; action?: SsidAction };
+export type SharedNetworkContext = true | 'model' | 'mobile_model';
+
+export function networkEquipmentRoles(text: string, say: Say) {
+  const router = /\brouter\b/i.test(text);
+  const accessPoint = /\b(?:access[ -]?points?|aps?|omada eap)\b/i.test(text);
+  const comparison = router && accessPoint &&
+    /\b(?:tofauti|difference|differ|same thing|the same as|ni kitu kimoja)\b/i.test(text);
+  const roleQuestion = /\b(?:kazi? ya|inafanya(?:je)? kazi|inafanya nini|inanisaidia nini|ni ya nini|hutumika kwa nini)\b/i.test(text) ||
+    /\bwhat (?:(?:is|does) (?:(?:a|an|the|my) )?(?:router|access[ -]?point|ap)(?: used for| for| do)?)[?.! ]*$/i.test(text);
+  if (!comparison && (!roleQuestion || (!router && !accessPoint))) return;
+  if (/\b(?:bora|best|recommend|pendekeza|unashauri|nichague|which (?:one|should)|ninunue|nunua|buy|stock|inapatikana|in stock)\b/i.test(text)) return;
+  return say(
+    'Router inaunganisha mtandao wako na intaneti. Access point kama Omada EAP inatangaza Wi-Fi ili simu na vifaa vingine viunganishwe kwenye mtandao huo. Baadhi ya router zinatangaza Wi-Fi pia, kwa hiyo zinaweza kufanya kazi zote mbili.',
+    'A router connects your local network to the internet. An access point such as an Omada EAP broadcasts Wi-Fi so phones and other devices can join that network. Some routers also have Wi-Fi built in, so they can do both jobs.');
+}
 
 export function ssidControls(text: string, recent: string[], say: Say, pending?: SsidHelpContext) {
   if (supportQuestion(text)) return;
@@ -44,7 +59,7 @@ export function ssidControls(text: string, recent: string[], say: Say, pending?:
     'To stop the network on one Omada AP, open *Devices*, select that AP, and go to *Config → Wireless → WLANs*. Turn off *Enable* on that SSID’s row and click *Apply*. To switch it off for a period across its WLAN group, use the SSID’s *WLAN Schedule* with *Radio Off*. Connected clients will disconnect where you turn it off.') };
 }
 
-export function sharedOmadaNetwork(text: string, say: Say, pending?: true | 'model') {
+export function sharedOmadaNetwork(text: string, say: Say, pending?: SharedNetworkContext) {
   if (supportQuestion(text)) return;
   const awaitingBandChoice = pending === true;
   const five = /\b5\s*(?:g|ghz)\b/i.test(text);
@@ -52,9 +67,22 @@ export function sharedOmadaNetwork(text: string, say: Say, pending?: true | 'mod
   const oneName = /\b(?:ssid moja|j(?:ina|n) moja|same (?:wi-?fi |network )?name|(?:one|single) ssid)\b/i.test(text);
   const sharedName = familyOf(text) === 'omada' && oneName;
   const mobile = /\b(?:laini(?: ya simu)?|sim card|sim|mobile (?:data|internet|network)|cellular)\b/i.test(text);
-  if (awaitingBandChoice && mobile && !two) return { body: say(
-    'Nimekupata, unauliza kuhusu intaneti ya laini ya simu. Ni modeli gani ya router inayopokea laini hiyo?',
-    'Got it, you mean mobile internet. What is the model of the router that takes the SIM?') };
+  const requestingName = oneName && /\b(?:router|aps?|omada|access points?|wi[ -]?fi|ssid)\b/i.test(text) &&
+    /\b(?:natak[ai]?|nahitaji|isome|zisome|zitangaze|itambue|tumia|wants?|need|use|set|combine|share|make|broadcast|can)\b/i.test(text);
+  const model = modelOf(text);
+  const modelReply = text.trim().split(/\s+/).length <= 7 &&
+    !/[?？]|\b(?:wifi|wi-fi|mpango|vocha|kifurushi|namba|akaunti|account|pending|password|natak[ai]?|nahitaji|naomba|want|need|nunua|buy|order|stock|unayo|mnayo|inapatikana)\b/i.test(text);
+  if ((awaitingBandChoice && mobile && !two) || (mobile && oneName && five && /\b4\s*g\b/i.test(text)) ||
+      (pending === 'mobile_model' && model && modelReply)) {
+    const explanation = say(
+      'Router hupokea intaneti kutoka kwenye laini ya simu kupitia 4G au 5G, kulingana na uwezo wake na mawimbi yaliyopo. Jina la Wi-Fi (SSID) ni mpangilio tofauti. Linaweza kubaki lilelile router ikibadilisha mtandao wa simu.',
+      'The router gets internet from the SIM over 4G or 5G, depending on what the router supports and the signal available. The Wi-Fi name (SSID) is a separate setting. It can stay the same when the router switches mobile networks.');
+    if (model) return { body: explanation + '\n\n' + say(
+      `Kwa ${model}, tafuta sehemu ya *Network Mode* au mipangilio ya mtandao wa simu. Inaonyesha 4G/LTE pekee au kuna chaguo la 5G pia?`,
+      `For ${model}, look for *Network Mode* or the mobile network settings. Does it show 4G/LTE only, or is 5G listed too?`) };
+    return { pending: 'mobile_model' as const, body: explanation + '\n\n' + say(
+      'Ni modeli gani ya router inayopokea laini hiyo?', 'What is the model of the router that takes the SIM?') };
+  }
   const agreed = /^(?:ndio|ndiyo|yes|naam)(?:\s+(?:mkuu|kaka|tafadhali|please))?[.!? ]*$/i.test(text.trim());
   const wifiChoice = /^(?:(?:ndiyo|ndio|yes|ni|za|bendi za|the|i mean|namaanisha)\s+)*wi[ -]?fi[.!? ]*$/i.test(text.trim());
   const bandReply = /^(?:(?:ni|ndio|ndiyo|yes|namaanisha|i mean|the)[, ]+)*2[.,]4\s*(?:ghz?)?\s*(?:na|and|&)\s*5\s*(?:ghz?)?[.!? ]*$/i.test(text.trim());
@@ -64,16 +92,12 @@ export function sharedOmadaNetwork(text: string, say: Say, pending?: true | 'mod
   if (sharedName && five && /\b4\s*g\b/i.test(text)) return { pending: true as const, body: say(
     'Unamaanisha bendi za Wi-Fi za Omada, 2.4 GHz na 5 GHz, zionekane kwa jina moja? Hilo linawezekana kwenye AP inayotumia bendi zote mbili. Kama unamaanisha intaneti ya laini ya simu ya 4G na 5G, niambie modeli ya router unayotumia.',
     'Do you mean showing Omada’s 2.4 GHz and 5 GHz Wi-Fi bands under one name? That’s possible on an AP that supports both bands. If you mean 4G and 5G mobile internet, what router model are you using?') };
-  const requestingName = oneName && /\b(?:router|aps?|omada|access points?|wi[ -]?fi|ssid)\b/i.test(text) &&
-    /\b(?:natak[ai]?|nahitaji|isome|zisome|zitangaze|itambue|tumia|wants?|need|use|set|combine|share|make|broadcast|can)\b/i.test(text);
-  const suppliedModel = pending === 'model' && text.trim().split(/\s+/).length <= 7 &&
-    !/\b(?:wifi|wi-fi|mpango|vocha|kifurushi|namba|akaunti|account|pending|password)\b/i.test(text) &&
-    (modelOf(text) || familyOf(text));
+  const suppliedModel = pending === 'model' && modelReply && (model || familyOf(text));
   if (!requestingName && !suppliedModel) return;
   if (sharedName || suppliedModel && familyOf(text) === 'omada') return { body: say(
     'Kwenye Omada Controller, fungua *WLAN* ya site husika. Tumia SSID ileile kwa bendi zote ambazo AP inatumia. Kama unataka AP kadhaa zitangaze jina hilo, angalia kama ziko kwenye kundi sahihi la WLAN. Kwa SSID ya wageni, hakikisha bado imechaguliwa kwenye portal profile.',
     'In Omada Controller, open *WLAN* for the affected site. Use the same SSID across the bands your AP supports. If several APs should broadcast it, check their WLAN group. For a guest SSID, confirm the portal profile still includes it.') };
-  if (suppliedModel && modelOf(text)) return { body: say(
+  if (suppliedModel && model) return { body: say(
     'Kwenye mipangilio ya Wi-Fi, angalia kama router ina bendi za 2.4 GHz na 5 GHz. Ikiwa zipo na kila bendi ina mipangilio yake, tumia jina lilelile na mipangilio ileile ya usalama kwenye zote ili zionekane kwa jina moja.',
     'In Wi-Fi settings, check whether the router has 2.4 GHz and 5 GHz bands. If both are available and configured separately, use the same network name and security settings on both to show one name.') };
   return { pending: 'model' as const, body: say(
