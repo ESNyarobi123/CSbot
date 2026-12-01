@@ -53,13 +53,17 @@ const joinNetworkName = /\b(?:jina(?:\s+(?:lako|langu|lake))? la (?:site|wi[ -]?
 const issueOnRedirect = /\b(?:tatizo (?:linakuja|linatokea)|shida (?:inakuja|inatokea)|ina(?:kuja|tokea) (?:hivyo|iv[y]?o|vile)|something (?:goes wrong|happens))\b/i;
 const paymentPage = /\b(?:(?:sehemu|ukurasa)\b.{0,24}\b(?:malipo|kulipi[ae])|(?:payment|checkout) (?:page|screen))\b/i;
 const pageBlocked = /\b(?:ha(?:zi|i)fung(?:ui|uki)|haziwezi kufungua|haionekani|hautokei|(?:won.t|doesn.t|don.t|cannot|can.t|does not|do not) (?:open|load|show|see|reach)|not (?:opening|loading|appearing)|never (?:opens?|loads?|appears?))\b/i;
-const unableToPay = /\b(?:(?:wa|a|ni|tu)(?:na|li|me)shindwa|ha(?:wa|tu)?wezi|siwezi)\s+ku(?:lipa|lipia)\b|\b(?:can.t|cannot|couldn.t|could not|unable to|fail(?:s|ed)? to)\s+pay\b/i;
+const unableToPay = /\b(?:(?:wa|a|ni|tu)(?:na|li|me)shindwa|ha(?:wa|tu)?wezi|siwezi)\s+ku(?:lipa|lipia)\b|\b(?:can.t|can not|cannot|couldn.t|could not|unable to|fail(?:s|ed)? to)\s+pay\b/i;
 const hotspotCheckout = /\b(?:wa(?:teja|geni)|mteja|guest(?:s)?|customers?|portal|vocha|voucher(?:s)?|wi-?fi|hotspot)\b/i;
+const clientCurrency = /\bclients?\b/i;
+const checkoutAmount = /\b(?:tzs|tsh|shilingi)\s*\d|\b\d[\d,.]*\s*(?:tzs|tsh|shilingi)\b/i;
 const trialFailure = /\b(?:free[ -]?trial|jaribio la bure)\b/i;
 const failure = /\b(?:haiwa[ -]?connect|hai[ -]?connect|inakuja (?:hivyo|kama)|haifanyi|haifunguki|haitokei|haikubali|haianzi|inagoma|error|failed|unavailable|not working)\b/i;
 const powerCycle = /\b(?:i|ki|vi|zi)na\s*waka\s*(?:(?:na|halafu|kisha)\s+)?(?:ku|(?:i|ki|vi|zi)na\s*)?zima\b/i;
 const reportsPayment = /\b(?:(?:(?:ni|a|wa|tu)(?:me(?:sha)?|sha)|ka)lip(?:a|ia)|malipo|pesa (?:imekatwa|zimekatwa)|paid|payment|charged)\b/i;
 const accessAfterPayment = /\b(?:ha(?:i(?:ja)?|ja|a)unganish\w*|ha(?:i|a)pati (?:intaneti|internet|wi-?fi)|(?:didn.t|did not|can.t|cannot|couldn.t|could not) (?:connect|get online)|no internet(?: access)?|(?:isn.t|is not) connected)\b/i;
+const hotspotPaymentTaken = /\b(?:wanaunga|anaunga|wanaunganishwa|ananunua)\s+(?:(?:vocha|kifurushi)(?:\s+cha)?\s+)?\d[\d,.]*\b/i;
+const fundsLeft = /\b(?:hela|pesa|fedha)\s+(?:inaenda|imeenda|zimeenda|ina(?:katwa|toka)|imekatwa|zimekatwa)\b/i;
 
 export function voucherCheckStage(text: string) {
   const answer = /^(?:ni\s+)?(kabla|baada|before|after)(?:\s+ya)?(?:\s+(?:(?:kuingiza|kuweka) (?:vocha|code)|(?:entering|submitting) (?:the )?(?:voucher|code)))?(?:[,. ]+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
@@ -78,11 +82,15 @@ export function symptomOf(text: string) {
       /\b(?:haihifadhi|havihifadhi|haijasave|nashindwa ku(?:hifadhi|hariri)|siwezi ku(?:hifadhi|hariri)|(?:won.t|doesn.t|can.t|cannot|unable to) (?:save|edit|update)|(?:save|update|edit) (?:fails?|shows an error))\b/i.test(line)) return 'package_edit';
   if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:(?:my|a|the|another|new|omada)\s+){0,3}(?:device|router|access?\s*point|AP|EAP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';
   if (/\b(?:kifaa|device|router|access point|eap)\b.{0,34}\b(?:kinaonyesha|kiko|kipo|shows?|is|stays?|(?:still )?shows)\s+(?:(?:as|hali ya)\s+)?pending\b/i.test(line)) return 'device_pending';
+  if (hotspotPaymentTaken.test(line) && fundsLeft.test(line) &&
+      /\b(?:haifany[ai](?: kazi)?|hazifany[ai](?: kazi)?|haingii|hawajaunganishwa|hawapati (?:intaneti|internet|wi-?fi))\b/i.test(line)) return 'access_payment';
   if (reportsPayment.test(line) && (accessAfterPayment.test(line) ||
       (/\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&
        /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haipati|bado|pending|still|not activated)\b/i.test(line)))) return 'access_payment';
   if (paymentPage.test(line) && pageBlocked.test(line)) return 'checkout_page';
-  if (hotspotCheckout.test(line) && unableToPay.test(line)) return 'guest_checkout_failure';
+  if ((hotspotCheckout.test(line) || clientCurrency.test(line) && checkoutAmount.test(line)) && unableToPay.test(line)) {
+    return 'guest_checkout_failure';
+  }
   if (/\b(?:malipo|payments?|checkout)\b.{0,24}\b(?:yanakwama|yanagoma|yamekwama|hayakamiliki|yanakataliwa|fail(?:s|ed|ing)?|(?:gets?|is) stuck|won.t go through|declined)\b/i.test(line)) return 'checkout_failure';
   if (/\b(?:kununua|anununua|atanunua|buy(?:ing)?|purchas\w*)\b.{0,36}\b(?:kifurushi|vifurushi|vocha|voucher|packages?)\b/i.test(line) &&
       /\b(?:kinakataa|inakataliwa|inakataa|kinagoma|anakosa intaneti|haunganishwi|fails?|can.t connect|doesn.t connect|gets? stuck|declined)\b/i.test(line)) return 'voucher_purchase';

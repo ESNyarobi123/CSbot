@@ -2681,6 +2681,8 @@ async function answer(
     const sameCheck = intakeState.waitingFor === 'check' &&
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
     if (sameCheck) {
+      const askingForHelp = /^(?:m(?:a)?saada(?: (?:wa|kuhusu))?|help(?: with)?) (?:wi[ -]?fi|hotspot|mtandao|intaneti)(?:\s+(?:mkuu|please))?[.!? ]*$/i.test(newest.trim());
+      if (!photo && askingForHelp && intakeState.checkInstruction) return result(intakeState.checkInstruction);
       const voucherStage = !photo && previousSymptom === 'voucher_stage_unknown' && voucherCheckStage(newest);
       if (voucherStage) {
         const before = voucherStage === 'before';

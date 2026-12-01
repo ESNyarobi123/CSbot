@@ -30,6 +30,24 @@ test('paid but still disconnected starts a transaction check, even during an ear
   assert.equal(english.memory.support.waitingFor, 'check');
 });
 
+test('guest payment wording distinguishes checkout failure from a deduction without access', async () => {
+  const unable = await say('My clients can not pay for the 250Tsh, why?', { language: 'en', systemInUse: 'wotefy' });
+  assert.match(unable.body, /selects a package.*Does the payment prompt reach the phone/);
+  assert.equal(unable.memory.support.waitingFor, 'check');
+  assert.equal(unable.handoff, undefined);
+  const paid = 'Wanaunga 500 au 1000 hela inaenda haifanya kazi';
+  const taken = await say(paid, { language: 'sw', systemInUse: 'lubfy' });
+  assert.match(taken.body, /intaneti.*muamala.*kabla ya kulipa tena.*yanasubiri au yamekamilika/);
+  assert.equal(taken.memory.support.problem, paid);
+  assert.equal(taken.memory.support.waitingFor, 'check');
+  const follow = await say('Masaada wifi', taken.memory);
+  assert.match(follow.body, /muamala.*yanasubiri au yamekamilika/);
+  assert.equal(follow.handoff, undefined);
+  const completed = await say('Yamekamilika', follow.memory);
+  assert.equal(completed.handoff, true);
+  assert.equal(completed.memory.lastSupport.checkResult, 'Yamekamilika');
+});
+
 test('an unreadable provider template cannot trigger a previously open support case', async () => {
   const memory = { support: { problem:'Portal haifunguki', waitingFor:'system' } };
   const reply = await say('[WhatsApp template]', memory);
