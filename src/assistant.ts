@@ -24,7 +24,7 @@ import {
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
-import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
+import { extendCoverage, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
 export { customerProfile, emailOf, messageLanguage, smallTalkOnly, supportQuestion } from './customer-text.js';
@@ -1168,6 +1168,7 @@ async function answer(
   const pendingPaymentSettings = !newSite && memory.paymentSettingsPending;
   const pendingPaymentHelp = !newSite ? memory.paymentHelp : undefined;
   const previousSubscription = !newSite ? memory.omadaSubscription : undefined;
+  const comparingEquipment = !newSite && memory.comparingEquipment;
   delete memory.billingChoicePending;
   delete memory.omadaBandChoicePending;
   delete memory.eap225MeshLabel;
@@ -1175,8 +1176,10 @@ async function answer(
   delete memory.paymentSettingsPending;
   delete memory.paymentHelp;
   delete memory.omadaSubscription;
+  delete memory.comparingEquipment;
   const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
+  let menuNumber: string | undefined;
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
@@ -1622,6 +1625,22 @@ async function answer(
       memory: { ...memory, language } };
     }
     const shown = memory.lastOptionIds ?? memory.productOptions?.map(item => item.id) ?? [];
+    const firstListed = memory.productOptions?.find(item => item.id === shown[0]);
+    const currentList = lastReplyWasList && firstListed && previousReply.includes(`1. ${firstListed.name}`);
+    const correctingSelection = firstListed && (previousReply.startsWith(`Orodha ya mwisho ina machaguo ${shown.length}.`) ||
+      previousReply.startsWith(`The last list has ${shown.length} options.`));
+    if (!photo && !memory.documentRequest && !memory.support && (currentList || correctingSelection)) {
+      menuNumber = /^(\d{1,2})[.!? ]*$/.exec(newest.trim())?.[1];
+    }
+    const comparing = /\b(?:kipi|ipi|lipi|which (?:one|of (?:these|those)))\b/i.test(newest) &&
+      /\b(?:kinanifaa|inanifaa|bora|nzuri|nafuu|unashauri|unapendekeza|recommend|suits?|best|cheapest|good fit)\b/i.test(newest);
+    if (!photo && shown.length && (currentList || comparingEquipment) && comparing && !memory.support && memory.optionQuery === 'access point' &&
+      !quotationWords.test(newest) && !supportQuestion(newest) && !labelModel(newest) && !asksForProductPhoto(newest)) {
+      const distance = siteDistance(newest);
+      if (distance) memory.requirements = { ...memory.requirements, coverageMeters: distance };
+      return { body: await recommendListedAccessPoint(client, shown, memory, say, requestedBrand(newest)),
+        memory: { ...memory, language, comparingEquipment: true } };
+    }
     const refersToListedPhotos = lastReplyWasList && /\b(?:picha zake|their photos|their pictures|photos of (?:them|these))\b/i.test(newest);
     const allPhotos = asksForProductPhoto(newest) && (refersToListedPhotos || /\b(?:all|zote|vyote)\b/i.test(newest)) &&
       !requestedBrand(newest) && !modelQuery(newest);
@@ -1897,8 +1916,17 @@ async function answer(
     && !installationWords.test(newest) && !cableWords.test(newest);
   const asksDeviceCapability = memory.documentRequest?.order && coverageQuestion(newest) &&
     !quotationWords.test(newest) && !cableWords.test(newest);
-  const position = !onlyDetect && !photo && memory.productOptions?.length ? listedPosition(newest) : undefined;
-  const selectedOption = position ? listedChoice(newest, memory) : undefined;
+  const selection = menuNumber ? `namba ${menuNumber}` : newest;
+  const position = !onlyDetect && !photo && memory.productOptions?.length ? listedPosition(selection) : undefined;
+  const selectedOption = position ? listedChoice(selection, memory) : undefined;
+  if (position !== undefined && !selectedOption) {
+    const total = memory.lastOptionIds?.length ?? memory.productOptions?.length;
+    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const body = language === 'en'
+      ? `The last list has ${total} options. Tell me the option number, for example “option 1”, or the device name.`
+      : `Orodha ya mwisho ina machaguo ${total}. Niambie namba ya chaguo, kwa mfano “namba 1”, au jina la kifaa.`;
+    return { body, memory: { ...memory, language } };
+  }
   const brandText = memory.productOptions?.length && /^(?:(?:za|ya|by|from)\s+)?to[ -]?link[.!? ]*$/i.test(newest.trim())
     ? 'TP Link' : newest;
   const statedBrand = requestedBrand(brandText);
@@ -2119,11 +2147,6 @@ async function answer(
   }
   if (draftReply && !asksViability && !surveyLocation) return result(say('Nahitaji ufafanuzi kidogo ili nikujibu kwa usahihi. Ni sehemu gani hasa unayotaka nieleze?',
     'I need a little clarification to answer accurately. Which part would you like explained?'));
-  if (position && !selectedOption) {
-    const total = memory.lastOptionIds?.length ?? memory.productOptions?.length;
-    return result(say(`Orodha ya mwisho ina machaguo ${total}. Niambie namba ya chaguo, kwa mfano “namba 1”, au jina la kifaa.`,
-      `The last list has ${total} options. Tell me the option number, for example “option 1”, or the device name.`));
-  }
   const commercialUnavailable = (error: unknown, sw: string, en: string) => {
     if (retryableSourceFailure(error)) return result(say(
       `${sw} Nimeratibu ukaguzi mwingine na nitakujibu hapa.`,

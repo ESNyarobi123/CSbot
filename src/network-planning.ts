@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { siteDistance } from './brain.js';
-import { money, searchProducts } from './pos.js';
-import { specKeys, type DeviceSpec } from './specs.js';
+import { money, readProduct, searchProducts } from './pos.js';
+import { sheetFor, specKeys, specsForMany, type DeviceSpec } from './specs.js';
 import type { Conversation } from './store.js';
 
 type Memory = Conversation['memory'];
@@ -119,6 +119,47 @@ export function listedPositions(text: string, shownCount: number) {
   if (shownCount === 2 && /^(?:both(?: of them)?|zote mbili|vyote viwili)$/i.test(normalized)) return [1, 2];
   if (!/^(?:(?:both|options?|numbers?|namba|chaguo|zote)\s+)?\d{1,2}(?:(?:\s+(?:and|na)\s+|\s*[,/&]\s*)\d{1,2})+$/i.test(normalized)) return [];
   return [...new Set(normalized.match(/\d+/g)!.map(Number))];
+}
+
+export async function recommendListedAccessPoint(client: PoolClient, shown: string[], memory: Memory, say: Say, brand?: RegExp) {
+  const req = memory.requirements;
+  const distance = req?.coverageMeters;
+  if (!distance) return say('Kabla sijapendekeza modeli, unataka Wi-Fi ifike mita ngapi kutoka kwenye AP?',
+    'Before I recommend a model, how far from the AP do you need Wi-Fi to reach?');
+  const results = await Promise.allSettled(shown.slice(0, 6).map(id => readProduct(id)));
+  const products = results.flatMap(result => result.status === 'fulfilled' &&
+      result.value.stock.available !== false && result.value.stock.available_to_sell > 0 ? [result.value.product] : []);
+  const specs = await specsForMany(products, client).catch(() => new Map());
+  const ranked = products.flatMap(product => {
+    const sheet = sheetFor(specs, product);
+    const outdoor = sheet?.verified && sheet.deployment
+      ? ['outdoor', 'both'].includes(sheet.deployment)
+      : /\boutdoor\b/i.test(`${product.name} ${product.category ?? ''} ${cleanSpecs(product.description)}`);
+    const reach = (sheet?.verified ? sheet.coverage_m : undefined) ?? coverageOf(product.description)?.high;
+    if (!reach || reach < distance || (brand && !brand.test(`${product.name} ${product.brand ?? ''}`)) ||
+        (req.environment === 'outdoor' && !outdoor) ||
+        (req.environment === 'indoor' && sheet?.verified && sheet.deployment === 'outdoor') ||
+        (memory.facts?.fleet === 'omada' && !/\beap[ -]?\d/i.test(product.name))) return [];
+    return [{ product, reach }];
+  }).sort((a, b) => a.product.price.amount - b.product.price.amount || b.reach - a.reach);
+  const candidate = ranked[0];
+  if (!candidate) return say(
+    `Kwa mita ${distance}, sijathibitisha modeli iliyo stock kwenye orodha hii inayolingana na mahitaji yako. Tunaweza kuangalia chaguo nyingine au mpangilio wa AP zaidi ya moja.`,
+    `For ${distance} m, I couldn’t verify an in-stock model from this list that fits your requirements. We can check other options or look at a multi-AP layout.`);
+  const { product, reach } = candidate;
+  const price = money(product.price);
+  const budgetText = /^([\d,]+)(?:\s+(k|elfu|milioni|million))?$/i.exec(memory.facts?.budget ?? '');
+  const budget = budgetText ? Number(budgetText[1].replaceAll(',', '')) *
+    (/^m/i.test(budgetText[2] ?? '') ? 1_000_000 : budgetText[2] ? 1000 : 1) : undefined;
+  const description = say(`*${product.name}* — ${price}. Ipo stock na ina umbali uliorekodiwa wa hadi mita ${reach}.`,
+    `*${product.name}* — ${price}. It is in stock and records a range of up to ${reach} m.`);
+  const recommendation = product.price.currency === 'TZS' && budget !== undefined && product.price.amount > budget
+    ? say(`Hakuna chaguo lililothibitishwa ndani ya bajeti hiyo kwa mita ${distance}. Hii ndiyo modeli ya bei ya chini inayolingana kwa vipimo kwenye orodha:`,
+      `I couldn’t verify an option within that budget for ${distance} m. This is the lowest-priced recorded match on your list:`)
+    : say(`Kwa mita ${distance}, ningependekeza hii. Ndiyo ya bei ya chini kwenye orodha inayolingana kwa vipimo:`,
+      `For ${distance} m, I’d recommend this one. It’s the lowest-priced option on your list that meets the recorded requirements:`);
+  return [recommendation, description, say('Umbali wa vitendo hutegemea vizuizi na mahali pa kufunga AP.',
+    'Actual range depends on obstacles and where the AP is mounted.')].join('\n');
 }
 
 async function verifiedSheets(client: PoolClient, items: Item[]) {

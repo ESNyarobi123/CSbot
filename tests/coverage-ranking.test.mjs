@@ -13,13 +13,13 @@ const products = [
     brand: 'RUIJIE', category: 'ACCESS POINT', description: '<p>Outdoor AP, IP65</p>',
     price: { amount: 270000, currency: 'TZS' }, images: [] },
   { id: 'eap110', name: 'TP LINK EAP 110', sku: 'EAP110', type: 'Product', unit: 'pcs',
-    brand: 'TP LINK', category: 'ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING 70-100 METRES',
+    brand: 'TP LINK', category: 'OUTDOOR ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING 70-100 METRES',
     price: { amount: 200000, currency: 'TZS' }, images: [] },
   { id: 'eap225', name: 'TP LINK EAP 225', sku: 'EAP225', type: 'Product', unit: 'pcs',
-    brand: 'TP LINK', category: 'ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING UP TO 120 METRES',
+    brand: 'TP LINK', category: 'OUTDOOR ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING UP TO 120 METRES',
     price: { amount: 300000, currency: 'TZS' }, images: [] },
   { id: 'eap610', name: 'TP LINK EAP 610', sku: 'EAP610', type: 'Product', unit: 'pcs',
-    brand: 'TP LINK', category: 'ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING UP TO 200 METRES',
+    brand: 'TP LINK', category: 'OUTDOOR ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING UP TO 200 METRES',
     price: { amount: 430000, currency: 'TZS' }, images: [] },
   { id: 'eap650', name: 'TP LINK EAP 650', sku: 'EAP650', type: 'Product', unit: 'pcs',
     brand: 'TP LINK', category: 'OUTDOOR ACCESS POINT', description: '',
@@ -32,6 +32,7 @@ const products = [
     price: { amount: 1500, currency: 'TZS' }, images: [] },
 ];
 
+const outOfStock = new Set();
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://fixture');
   const tokens = (url.searchParams.get('search') ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -41,7 +42,7 @@ const server = createServer((req, res) => {
       `${item.name} ${item.sku} ${item.brand ?? ''} ${item.category ?? ''}`.toLowerCase().includes(token))) });
   }
   const availability = /^\/products\/([\w-]+)\/availability$/.exec(url.pathname);
-  if (availability) return reply({ available_to_sell: 5 });
+  if (availability) return reply({ available_to_sell: outOfStock.has(availability[1]) ? 0 : 5 });
   const product = products.find(item => url.pathname === `/products/${item.id}`);
   if (product) return reply(product);
   res.writeHead(404).end('{}');
@@ -113,6 +114,39 @@ test('a cable order keeps its metre price', async () => {
   const outcome = await respond(client, conversation({}), 'Nahitaji waya mita 300', []);
   assert.match(outcome.body, /1,500/);
   assert.doesNotMatch(outcome.body, /hadi mita 320/);
+});
+
+test('a coverage shortlist supports bare positions and compares the same options at live prices', async () => {
+  const list = await respond(client, conversation({ language: 'sw', optionQuery: 'access point',
+    requirements: { environment: 'outdoor' } }), 'Tp link Mita 100', []);
+  const ids = list.memory.lastOptionIds;
+  assert.equal(ids.length, 3);
+  const history = [{ direction: 'outbound', body: list.body }];
+  const outside = await respond(client, conversation(list.memory), '5', history);
+  assert.match(outside.body, /Orodha ya mwisho ina machaguo 3/);
+  assert.deepEqual(outside.memory.lastOptionIds, ids);
+  const selected = await respond(client, conversation(list.memory), '2', history);
+  assert.equal(selected.memory.product.id, ids[1]);
+  assert.equal(selected.memory.installationQuote.quantity, undefined);
+  const corrected = await respond(client, conversation(outside.memory), '2', [{ direction: 'outbound', body: outside.body }]);
+  assert.equal(corrected.memory.product.id, ids[1]);
+  const fit = await respond(client, conversation(list.memory), 'Kipi kati ya hizo kinanifaa zaidi?', history);
+  assert.match(fit.body, /mita 100.*bei ya chini.*\n.*EAP 110.*200,000.*hadi mita 100/);
+  assert.doesNotMatch(fit.body, /Cudy|EAP 610/);
+  assert.deepEqual(fit.memory.lastOptionIds, ids);
+  assert.equal(fit.memory.product, undefined);
+  const budget = await respond(client, conversation(fit.memory), 'Kwa bajeti ya 150,000 ipi nzuri?', []);
+  assert.match(budget.body, /Hakuna chaguo lililothibitishwa ndani ya bajeti.*\n.*EAP 110.*200,000/);
+  const english = await respond(client, conversation({ ...list.memory, language: 'en' }), 'Which one would you recommend for my site?', history);
+  assert.match(english.body, /For 100 m.*recommend.*\n.*EAP 110/);
+  outOfStock.add('eap110');
+  try {
+    const updated = await respond(client, conversation(list.memory), 'Chaguo la bei nafuu ni lipi kwa mita zangu?', history);
+    assert.match(updated.body, /EAP 225.*300,000/);
+    assert.doesNotMatch(updated.body, /EAP 110/);
+  } finally {
+    outOfStock.clear();
+  }
 });
 
 test('a spec question about a new model is not answered with the last device', async () => {
