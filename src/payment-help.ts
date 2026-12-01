@@ -1,5 +1,6 @@
 import { supportQuestion, symptomOf, systemFrom, systemLabel } from './customer-text.js';
 import { supportSystemAnswer } from './support.js';
+import { money } from './pos.js';
 import type { Conversation } from './store.js';
 
 type Say = (sw: string, en: string) => string;
@@ -112,29 +113,62 @@ const withdrawalPlatform = {
   en: 'Are you using WoteFy or LubFy? I can show you where to withdraw and where to check the fee before confirming.',
 };
 
+export type PaymentHelpContext = { kind: 'destination' | 'withdrawal'; system: ReturnType<typeof systemFrom> };
+
 /** Explain collection and payout from the customer's point in the payment flow. */
-export function paymentHelp(text: string, previousReply: string, system: ReturnType<typeof systemFrom>, say: Say) {
+export function paymentHelp(text: string, previousReply: string, system: ReturnType<typeof systemFrom>, say: Say, pending?: PaymentHelpContext) {
   if (supportQuestion(text) || reportedIssue.test(text) || reportsUnauthorizedPayment(text)) return;
+  const answer = (body: string, kind: PaymentHelpContext['kind']): { body: string; pending: PaymentHelpContext } =>
+    ({ body, pending: { kind, system } });
   const answeringPlatform = system && supportSystemAnswer(text) &&
-    (previousReply === withdrawalPlatform.sw || previousReply === withdrawalPlatform.en);
+    (pending?.kind === 'withdrawal' && !pending.system ||
+      previousReply === withdrawalPlatform.sw || previousReply === withdrawalPlatform.en);
   const asksWithdrawalFee = fees.test(text) && (withdrawal.test(text) || withdrawal.test(previousReply) &&
     /\b(?:hiyo|hayo|hivyo|haya|that|those|the fee)\b/i.test(text));
   const asksWithdrawalSteps = withdrawal.test(text) &&
     /\b(?:jinsi|namna|nafanyaje|nawezaje|nitoaje|how (?:do|can|to)|steps to)\b/i.test(text);
-  if (answeringPlatform || asksWithdrawalFee || asksWithdrawalSteps) {
-    if (system === 'wotefy') return say(
-      'Kwenye WoteFy, fungua *Withdrawals* kisha ingiza kiasi unachotaka kupokea. Kabla ya kuthibitisha, angalia *Fee* na *Total from wallet*. Hapo utajua ada na jumla itakayotoka kwenye wallet.',
-      'In WoteFy, open *Withdrawals* and enter the amount you want to receive. Before confirming, check *Fee* and *Total from wallet* for the fee and the total wallet deduction.');
-    if (system === 'lubfy') return say(
-      'Kwenye LubFy, fungua *Wallet*, chagua kutoa fedha kisha ingiza kiasi. Kwenye muhtasari wa muamala, angalia *Ada ya Muamala* na jumla itakayokatwa kabla ya kuthibitisha.',
-      'In LubFy, open *Wallet*, choose to withdraw and enter the amount. The withdrawal preview shows the transaction fee and total wallet deduction before you confirm.');
-    return say(withdrawalPlatform.sw, withdrawalPlatform.en);
+  const minimum = /\b(?:minimum|kiwango cha chini|kiasi (?:cha chini|kidogo zaidi))\b/i.test(text);
+  const asksWithdrawalBreakdown = pending?.kind === 'withdrawal' &&
+    /\b(?:makato|ada|fee|inakatwa|itakatwa|deduct\w*|napokea|nitapokea|receive|debited|wallet debit|minimum|kiwango cha chini|kiasi cha chini)\b/i.test(text) &&
+    !/\b(?:router|wire|cable|waya|access point|plan|subscription|vocha|voucher|order|(?:eap|wr|rb)\s*\d+)\b/i.test(text);
+  if (answeringPlatform || asksWithdrawalFee || asksWithdrawalSteps || asksWithdrawalBreakdown || (minimum && withdrawal.test(text))) {
+    if (!system) return answer(say(withdrawalPlatform.sw, withdrawalPlatform.en), 'withdrawal');
+    if (minimum) return answer(system === 'wotefy' ? say(
+      'Kwenye WoteFy, fungua *Withdrawals* na angalia *Minimum request*. Hapo utaona kiwango cha chini cha kutoa kinachoonyeshwa kwenye akaunti yako.',
+      'In WoteFy, open *Withdrawals* and check *Minimum request* for the minimum shown on your account.') : say(
+      'Kwenye LubFy, fungua *Wallet* kisha sehemu ya kutoa fedha. Angalia kiwango cha chini cha kutoa kinachoonyeshwa kwenye fomu kabla ya kuendelea.',
+      'In LubFy, open *Wallet* and go to withdrawals. Check the minimum shown on the form before continuing.'), 'withdrawal');
+    const statedAmount = /\b(?:nikiandika|nikiingiza|if i enter)\s+(?:(?:tzs|tsh|sh)\s*)?(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?![\d,.\p{L}]|\s*(?:usd|kes|ugx|dollars?|k\b|laki|elfu))/iu.exec(text)?.[1];
+    const amount = statedAmount ? money({ currency: 'TZS', amount: Number(statedAmount.replaceAll(',', '')) }) : undefined;
+    const example = amount ? say(
+      `Ukiingiza ${amount} kwenye fomu, kiasi cha kupokea kinachoonyeshwa kwenye muhtasari kitakuwa ${amount}. `,
+      `If you enter ${amount} on the form, the preview will show ${amount} as the payout amount. `) : '';
+    if (system === 'wotefy') return answer(example + say(
+      'Kwenye *Withdrawals* ya WoteFy, *You receive* ni kiasi utakachopokea. *Fee* ni ada, na *Total from wallet* ni kiasi hicho pamoja na ada. Angalia jumla hiyo kabla ya kuthibitisha.',
+      'In WoteFy’s *Withdrawals*, *You receive* is the payout amount. *Fee* is the charge, and *Total from wallet* is the payout plus that fee. Review the total before confirming.'), 'withdrawal');
+    return answer(example + say(
+      'Kwenye LubFy, fungua *Wallet*, chagua kutoa fedha kisha ingiza kiasi. Kwenye muhtasari, linganisha kiasi utakachopokea, *Ada ya Muamala*, na jumla itakayokatwa kwenye wallet. Jumla ya wallet inajumuisha kiasi utakachopokea pamoja na ada.',
+      'In LubFy, open *Wallet*, choose to withdraw and enter the amount. On the preview, compare *You receive*, the transaction fee, and *Wallet debit*. The wallet debit is the payout amount plus the fees.'), 'withdrawal');
+  }
+  if (pending?.kind === 'destination') {
+    const ownGateway = /^(?:(?:ni|natumia|i use|it.s)\s+)*(?:gateway (?:yangu|yetu|binafsi)(?: mwenyewe)?|(?:my|our) own (?:payment )?gateway)(?:\s+(?:mkuu|boss))?[.! ]*$/i.test(text.trim());
+    if (ownGateway) return answer(say(
+      'Kwa gateway yako mwenyewe, fungua akaunti ya mtoa huduma wa gateway. Tafuta sehemu kama *Settlements* au *Payouts* na uangalie namba au akaunti iliyowekwa kupokea fedha.',
+      'Open your gateway provider account and look for a section such as *Settlements* or *Payouts*. Check the phone number or account set to receive the funds.'), 'destination');
+    const checkWallet = /\b(?:angalia|kuangalia|naangalia|nione|kuona|naona|check|see|view)\b.{0,35}\b(?:salio|wallet|balance|fedha|pesa|malipo)\b/i.test(text);
+    const platformGateway = Boolean(systemFrom(text)) && /^(?:(?:ni|natumia|tunatumia|i use|we use|it.s)\s+)*(?:(?:gateway|njia) (?:ya )?|ya |the )?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?: gateway| mkuu| boss)?[.! ]*$/i.test(text.trim());
+    if (system && (platformGateway || checkWallet)) {
+      const section = system === 'wotefy' ? '*Withdrawals → Available*' : '*Wallet*';
+      return answer(say(
+        `Kwa malipo yanayopitia njia ya ${systemLabel(system)}, angalia salio kwenye ${section}. Ukiamua kuhamisha salio kwenda M‑Pesa, fungua sehemu ya kutoa fedha na kagua ada kabla ya kuthibitisha.`,
+        `For payments processed through ${systemLabel(system)}’s payment method, check your balance under ${section}. If you want to move the balance to mobile money, use withdrawals and review the fee before confirming.`), 'destination');
+    }
   }
   if (destination.test(text) && fundsArrival.test(text) &&
       (payment.test(text) || payment.test(previousReply)) && !withdrawal.test(text) && !fees.test(text)) {
     const label = system ? systemLabel(system) : say('mfumo', 'the platform');
-    return say(
+    return answer(say(
       `Malipo ya mteja yanaingia wapi inategemea gateway na mipangilio yake. Malipo yakipitia njia ya ${label}, angalia salio kwenye wallet. Ukitumia gateway yako mwenyewe, angalia akaunti ya mtoa huduma kujua fedha zinapokelewa wapi. Kwa sasa unatumia njia ya ${label} au gateway yako?`,
-      `Where customer payments arrive depends on the gateway and its settings. If you use ${label}’s payment method, check the platform wallet. If you use your own gateway, check the provider account for its settlement destination. Which payment method are you using?`);
+      `Where customer payments arrive depends on the gateway and its settings. If you use ${label}’s payment method, check the platform wallet. If you use your own gateway, check the provider account for its settlement destination. Which payment method are you using?`), 'destination');
   }
 }

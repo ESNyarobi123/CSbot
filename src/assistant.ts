@@ -1164,12 +1164,14 @@ async function answer(
   const pendingMeshLabel = memory.eap225MeshLabel;
   const pendingSsidHelp = !newSite ? memory.ssidHelp : undefined;
   const pendingPaymentSettings = !newSite && memory.paymentSettingsPending;
+  const pendingPaymentHelp = !newSite ? memory.paymentHelp : undefined;
   const previousSubscription = !newSite ? memory.omadaSubscription : undefined;
   delete memory.billingChoicePending;
   delete memory.omadaBandChoicePending;
   delete memory.eap225MeshLabel;
   delete memory.ssidHelp;
   delete memory.paymentSettingsPending;
+  delete memory.paymentHelp;
   delete memory.omadaSubscription;
   const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
@@ -1471,8 +1473,8 @@ async function answer(
     }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(newest, previousReply,
-      systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system || '', say);
-    if (paymentAnswer) return { body: paymentAnswer, memory: { ...memory, language } };
+      systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '', say, pendingPaymentHelp);
+    if (paymentAnswer) return { body: paymentAnswer.body, memory: { ...memory, language, paymentHelp: paymentAnswer.pending } };
     if (inUse && !supportQuestion(newest) && !memory.support && !priceWords.test(newest) && !quotationWords.test(newest) &&
         !deviceQuery(newest) && !modelQuery(newest) && !asksForExplanation(newest) &&
         !/\b(?:naomba|nahitaji|nataka|msaada|ila|lakini|but|want|need|help|how|show)\b/i.test(newest)) {
