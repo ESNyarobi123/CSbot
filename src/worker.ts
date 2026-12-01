@@ -6,6 +6,7 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { customerTurn as respond, type Outcome } from './assistant.js';
 import { replyEligible } from './reply-policy.js';
+import { requestsOrderPdf } from './quotation.js';
 import { config } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
@@ -284,6 +285,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
       const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));
       const asksForInstructions = asksHowToCheck(newest);
+      const commercialQuestion = asksNewCommercialQuestion(newest) ||
+        Boolean(conversation.memory.installationQuote?.order || conversation.memory.documentReviewPending) && requestsOrderPdf(newest);
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
@@ -296,7 +299,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',
           [update.outboundId, conversationId])) await startSupportConfirmation(client, conversation);
       if (canReply && update?.status === 'awaiting_confirmation' && eligible && !resume &&
-        !paymentQuestion && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest)) {
+        !paymentQuestion && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion) {
         const feedback = await supportConfirmation(newest, conversation.memory.lastSupport?.problem);
         if (feedback === 'confirmed' || feedback === 'still_broken') {
           const fixed = feedback === 'confirmed';
@@ -329,7 +332,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       if (conversation.memory.supportUpdate?.status === 'details' &&
-          eligible && !resume && !paymentQuestion && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !asksNewCommercialQuestion(newest) && !/\?\s*$/.test(newest)) {
+          eligible && !resume && !paymentQuestion && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion && !/\?\s*$/.test(newest)) {
         const memory = { ...conversation.memory };
         delete memory.supportUpdate;
         delete memory.documentSummary;

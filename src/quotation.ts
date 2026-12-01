@@ -52,6 +52,11 @@ const sendDocument = /^(?:(?:naomba\s+)?(?:uitume|unitumie|nitumie|tuma|endelea|
 const courtesy = /\b(?:mkuu|boss|bro|chief|kaka|dada|ndugu|mzee|asante(?: sana)?|tafadhali|please|thanks|thank you)\b/g;
 const urgency = /^(?:kwa haraka|haraka|alaka|sasa hivi|sasa|quickly|right away|asap)\b/;
 
+export function requestsOrderPdf(text: string) {
+  const normalized = text.normalize('NFKC').toLowerCase().replace(courtesy, ' ').trim().replace(/\s+/g, ' ');
+  return /^(?:(?:naomba|nahitaji|nataka|i (?:need|want)|can you|could you)\s+)?(?:nitengenezee|nitumie|unitumie|tuma|andaa|send(?: me)?|prepare|make(?: me)?)\s+(?:a |the |ile |hiyo )?pdf(?:\s+(?:ya (?:hiyo |ile |hii )?oda|for (?:this|the|my) order|of (?:this|the|my) order))?(?:\s+(?:hapa|sasa|sasa hivi|now))?[.!? ]*$/i.test(normalized);
+}
+
 export function confirmsProforma(text: string) {
   if (/[?？]/.test(text)) return false;
   const normalized = text.normalize('NFKC').toLowerCase().replace(/’/g, "'")

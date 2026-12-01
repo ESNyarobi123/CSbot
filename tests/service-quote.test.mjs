@@ -442,6 +442,24 @@ test('a paraphrased document request and contextual reply go through the same ve
   assert.deepEqual(replies, []);
 });
 
+test('a direct PDF request opens a verified preview and respects a newer list under review', async () => {
+  const chat = { id: 'playground', stage: 'quoted', memory: { language: 'sw', product: { id: 'eap650', name: 'EAP 650' } } };
+  const cable = await customerTurn(client, chat, 'Na wire mita 15?', []);
+  const current = { ...chat, memory: cable.memory };
+  for (const text of ['naomba nitengenezee pdf', 'Nitumie PDF ya hiyo oda mkuu']) {
+    const preview = await customerTurn(client, structuredClone(current), text, []);
+    assert.match(preview.body, /EAP 650.*mita 15.*Jumla.*487,500/s);
+    assert.ok(preview.memory.documentRequest?.order);
+    assert.equal(preview.document, undefined);
+  }
+  const review = await customerTurn(client, { ...chat, memory: { ...cable.memory, documentReviewPending: true } },
+    'Nitumie PDF ya hiyo oda', []);
+  assert.match(review.body, /orodha mpya.*timu ya mauzo/);
+  assert.equal(review.memory.documentRequest, undefined);
+  const docs = await customerTurn(client, structuredClone(current), 'Nitumie PDF ya specifications', []);
+  assert.equal(docs.memory.documentRequest, undefined);
+});
+
 test('the confirmed photo model is matched with the brand before using live catalog pricing', async () => {
   const memory = {language:'sw',deviceIdentification:{purpose:'catalog',brand:'Tp link'}};
   const chat = {id:'playground',stage:'inquiry',memory};

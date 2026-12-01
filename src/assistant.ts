@@ -8,7 +8,7 @@ export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
 import { dashboardHelp, dashboardTopic, dashboardTopics, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
-import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, revisesIssuedProforma } from './quotation.js';
+import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
@@ -1438,8 +1438,8 @@ async function answer(
     }
     const reviewingItemList = memory.documentReviewPending || (memory.handoffPending && memory.lastDocument &&
       quotationWords.test(memory.lastDocument) && requestsDocumentItemList(memory.lastDocument));
-    if (!photo && reviewingItemList &&
-      /^(?:(?:sawa|ndio|ndiyo|naomba|tafadhali|please|yes)\s+)*(?:(?:ni(?:tengenezee|tumie)|unitumie|tuma|send(?: me)?|prepare)\s+)?(?:pdf|invoice|proforma|hati|hiyo|ile|it)(?:\s+(?:mkuu|kaka|tafadhali|hapa|please))?[.!? ]*$/i.test(newest.trim())) {
+    if (!photo && reviewingItemList && (requestsOrderPdf(newest) ||
+      /^(?:(?:sawa|ndio|ndiyo|naomba|tafadhali|please|yes)\s+)*(?:(?:ni(?:tengenezee|tumie)|unitumie|tuma|send(?: me)?|prepare)\s+)?(?:pdf|invoice|proforma|hati|hiyo|ile|it)(?:\s+(?:mkuu|kaka|tafadhali|hapa|please))?[.!? ]*$/i.test(newest.trim()))) {
       return { body: say('Ombi la PDF ya orodha mpya lipo kwa timu ya mauzo. Watahakiki vipengele kabla ya kukutumia hati hapa.',
         'Sales has the PDF request for the new list. They’ll verify the items before sending the document here.'), memory: { ...memory, language } };
     }
@@ -1812,7 +1812,8 @@ async function answer(
     !(memory.documentRequest?.order && confirmsProforma(newest)) &&
     (addsSubscriptionToOrder || followsInstallationQuote(newest, bundle) ||
       (memory.awaitingService && !namesNewDevice(newest) && isAffirmation(newest)));
-  if (!onlyDetect && (quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
+  const pdfPreview = !photo && !memory.documentRequest && Boolean(bundle?.order) && requestsOrderPdf(newest);
+  if (!onlyDetect && (pdfPreview || quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
       !position && !brandFilter && !devicePrice && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
       !asksDeviceCapability && !choosingDevice && !installationFollowup) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
@@ -1827,7 +1828,7 @@ async function answer(
       !namesNewDevice(newest) && photoInquiry(newest, conversation.stage) ? await readPhotoModel(photo) : undefined;
     const quoteText = label ? newest.replace('[WhatsApp image]', '').trim() + '\n' + label : newest;
     const outcome = await quotationTurn(quoteText, memory, requestKey,
-      (sw, en) => language === 'en' ? en : sw, planChoice);
+      (sw, en) => language === 'en' ? en : sw, planChoice, pdfPreview);
     if (outcome) {
       delete memory.support;
       memory.language = language;
