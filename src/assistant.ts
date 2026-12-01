@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
@@ -1261,6 +1261,27 @@ async function answer(
         return { body: say('Nimeelewa kuwa mpango wako uko *Active* kwa maelezo uliyotoa.',
           'I understand you’re seeing an *Active* plan.') + '\n\n' + step, memory: { ...memory, language } };
       }
+    }
+    const deviceFollowup = !newSite && !photo && !quotationWords.test(newest) && pendingDeviceReply(newest, memory.support, say);
+    if (deviceFollowup && memory.support) {
+      if (deviceFollowup.body) {
+        if (deviceFollowup.deviceObservation) {
+          memory.support = { ...memory.support, checkInstruction: deviceFollowup.body,
+            deviceObservation: deviceFollowup.deviceObservation };
+        }
+        return { body: deviceFollowup.body, memory: { ...memory, language } };
+      }
+      const { problem, system, email, evidenceMediaId } = memory.support;
+      memory.lastSupport = { problem, system, email, evidenceMediaId,
+        checkResult: deviceFollowup.checkResult ?? newest.slice(0, 280) };
+      delete memory.support;
+      if (deviceFollowup.resolved) {
+        memory.supportUpdate = { status: 'resolved', resolvedAt: new Date().toISOString() };
+        return { body: say('Asante kwa kuthibitisha kuwa kifaa sasa kiko Online kwenye Omada na WoteFy. Nimefunga ukaguzi wa hali ya kifaa.',
+          'Thanks for confirming that the device is now online in both Omada and WoteFy. I’ve closed the device status check.'),
+        memory: { ...memory, language }, confirmedSupportCheck: true };
+      }
+      return { body: supportReceipt(memory.lastSupport, say), memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
     if (pendingScreen && memory.support) {
       const evidenceMediaId = screenshotMediaId(photo);

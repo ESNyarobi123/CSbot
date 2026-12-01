@@ -219,6 +219,53 @@ export function confirmsActivePlanDuringDeviceCheck(text: string, support: Intak
     active.test(text) && paid.test(text) && !/[?]|\b(?:not active|haiko active|haipo active|inactive|will it|itawezekana)\b/i.test(text);
 }
 
+export function pendingDeviceReply(text: string, support: Intake | undefined, say: Say) {
+  if (!support || symptomOf(support.problem ?? '') !== 'device_pending') return;
+  const briefPending = /^(?:(?:bado|iko|kiko|ni|still|it is|it.s)\s+)*pending(?:\s+(?:muda mrefu|for a long time|mkuu|boss))?[.! ]*$/i.test(text.trim());
+  if (support.waitingFor === 'system' && briefPending) return { body: say(
+    'Nimekupata, kifaa bado kiko *Pending*. Unaona hali hiyo kwenye WoteFy au LubFy?',
+    'Got it, the device is still *Pending*. Do you see that in WoteFy or LubFy?') };
+  if (support.waitingFor !== 'check' || support.system !== 'wotefy' || systemFrom(text) === 'lubfy' ||
+      /\b(?:bei|price|stock|nunua|buy|invoice|malipo|payment|wallet|vocha|voucher|subscription|mpango)\b/i.test(text)) return;
+  if (/\b(?:retry|forget|delete|reboot|adopt)\b/i.test(text) &&
+      /[?？]|\b(?:naweza|nibonyeze|bonyeza wapi|should|which button|can i)\b/i.test(text)) return { body: say(
+    'Kwanza fungua *Devices* kwenye site husika ya Omada Controller na angalia hali ya kifaa. Kwenye WoteFy, *Retry* hufungua hatua za kujaribu kuunganisha kifaa tena. *Forget* huondoa kifaa kwenye usimamizi na inaweza kukatiza huduma. Kwenye Omada unaona *Connected*, *Pending*, au kifaa hakionekani?',
+    'First, open *Devices* in the affected Omada Controller site and check the device status. In WoteFy, *Retry* opens the enrollment retry steps. *Forget* removes the device from management and can interrupt service. Does Omada show *Connected*, *Pending*, or no device?') };
+  if (/[?？]/.test(text)) return;
+  const online = /\b(?:online|connected|kimeunganishwa|imeunganishwa)\b/i;
+  const negatedOnline = /\b(?:not (?:connected|online)|(?:haiko|hakiko|haipo|hakipo) (?:connected|online)|offline|disconnected|hakijaunganishwa|haijaunganishwa)\b/i;
+  const stillPending = /\b(?:bado|still) pending\b/i;
+  const both = /\b(?:kwenye (?:zote|zote mbili|pande zote)|in both|on both|both (?:systems|platforms|apps)|omada (?:na|and) wote[ -]?fy|wote[ -]?fy (?:na|and) omada)\b/i;
+  const hypothetical = /\b(?:kama|ikiwa|iwapo|what if|if|when)\b/i.test(text);
+  if (online.test(text) && both.test(text) && !negatedOnline.test(text) && !stillPending.test(text) && !hypothetical) return { resolved: true as const };
+  const checksController = /\b(?:omada|controller)\b/i.test(text) ||
+    /^(?:(?:iko|kiko|ipo|kipo|ni|inaonyesha|it shows|it says)\s+)*(?:connected|online|adopt|hakionekani|haionekani|not listed)(?:\s+(?:mkuu|boss))?[.! ]*$/i.test(text.trim());
+  const missing = /\b(?:haki?onekani|haionekani|sikioni|sioni|missing|not (?:visible|listed)|doesn.t (?:show|appear)|can.t (?:find|see)|cannot (?:find|see))\b/i.test(text);
+  const awaitingAdoption = /\b(?:pending|adopt|awaiting adoption)\b/i;
+  const state: NonNullable<Intake['deviceObservation']>['state'] | undefined = checksController && missing ? 'missing' :
+    checksController && online.test(text) && !negatedOnline.test(text) ? 'online' :
+      checksController && awaitingAdoption.test(text) ? 'adopt' : undefined;
+  const previous = support.deviceObservation;
+  const checkedIdentity = /\b(?:mac (?:inalingana|zinalingana|inafanana|zinafanana|zilezile|ileile)|same mac|mac (?:matches|is the same)|it matches|site sahihi|correct site|right site)\b/i.test(text) ||
+    /^(?:ni (?:hiyo hiyo|ileile)|ndio|ndiyo|yes|same one)(?:\s+(?:mkuu|boss))?[.! ]*$/i.test(text.trim());
+  if (previous && (previous.state === state || checkedIdentity || briefPending)) {
+    return { checkResult: [previous.text, text.trim()].filter((part, index, parts) => parts.indexOf(part) === index).join(' · ').slice(0, 280) };
+  }
+  if (state) {
+    const body = state === 'online' ? say(
+      'Kama Omada inaonyesha *Connected* na WoteFy bado inaonyesha *Pending*, linganisha MAC ya kifaa kwenye *Devices* za Omada na ile kwenye ukurasa wa kifaa cha WoteFy. Je, MAC ni ileile?',
+      'If Omada shows *Connected* while WoteFy still shows *Pending*, compare the MAC under *Devices* in Omada with the one on the WoteFy device page. Do they match?') : state === 'missing' ? say(
+      'Kwa kuwa kifaa hakionekani kwenye Controller, hakiki kwanza kama umefungua site ya Omada inayolingana na site ya kifaa kwenye WoteFy. Je, hicho kifaa kinaonekana kwenye *Devices* za site hiyo?',
+      'Since the device is missing from the controller, first verify that you’re viewing the Omada site linked to the device’s site in WoteFy. Can you find the device under *Devices* there?') : say(
+      'Kwenye Omada, *Pending* au *Adopt* inaonyesha kifaa kinaonekana lakini hatua ya kuunganisha haijakamilika. Linganisha MAC ya kifaa kilicho kwenye orodha ya Omada na MAC iliyo kwenye ukurasa wa WoteFy. Zinalingana?',
+      'In Omada, *Pending* or *Adopt* means the device is visible and enrollment is incomplete. Compare its MAC in Omada with the MAC on its WoteFy device page. Do they match?');
+    return { body, deviceObservation: { state, text: text.trim().slice(0, 180) } };
+  }
+  if (briefPending) return { body: say(
+    'Unaona *Pending* kwenye orodha ya WoteFy, kwenye *Devices* za Omada Controller, au kwenye zote mbili?',
+    'Is *Pending* shown in WoteFy, under *Devices* in Omada Controller, or in both?') };
+}
+
 export function supportCheckHelp(support: Intake, say: Say): string {
   switch (symptomOf(support.problem ?? '')) {
     case 'device_pending': return firstSupportStep(support, say) ?? say(

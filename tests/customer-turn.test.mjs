@@ -425,6 +425,7 @@ test('a Pending device screen remains a device check when the customer confirms 
   assert.match(image.body, /kifaa kiko.*Pending.*WoteFy au LubFy/);
   const pending = await say('Bado iko pending muda mrefu', image.memory);
   assert.equal(pending.memory.support.waitingFor, 'system');
+  assert.match(pending.body, /kifaa bado kiko.*Pending.*WoteFy au LubFy/);
   const known = await say('Wotefy', pending.memory);
   assert.match(known.body, /Devices.*Omada Controller/);
   const active = await say('Hapana iko active nimelipia', known.memory);
@@ -433,6 +434,29 @@ test('a Pending device screen remains a device check when the customer confirms 
   assert.equal(active.memory.support.waitingFor, 'check');
   assert.equal(active.stage, undefined);
   assert.equal(active.handoff, undefined);
+  for (const text of ['Kwenye Omada kiko online ila WoteFy bado pending', 'Ipo connected kwenye controller', 'Connected']) {
+    const comparison = await say(text, active.memory);
+    assert.match(comparison.body, /Connected.*WoteFy.*linganisha MAC/);
+    assert.equal(comparison.memory.support.evidenceMediaId, '44');
+    assert.equal(comparison.handoff, undefined);
+    const matched = await say('MAC inalingana, ila bado Pending', comparison.memory);
+    assert.equal(matched.supportAlert, 'handoff');
+    assert.equal(matched.memory.lastSupport.evidenceMediaId, '44');
+    assert.match(matched.memory.lastSupport.checkResult, /MAC inalingana/);
+  }
+  const missing = await say('Hakionekani kwenye controller kabisa', active.memory);
+  assert.match(missing.body, /hakiki.*site ya Omada/);
+  assert.equal(missing.handoff, undefined);
+  const buttons = await say('Naweza kubonyeza Retry au Forget?', active.memory);
+  assert.match(buttons.body, /Devices.*Retry.*Forget.*kukatiza huduma/);
+  assert.equal(buttons.handoff, undefined);
+  const fixed = await say('Ipo Online kwenye zote sasa', active.memory);
+  assert.equal(fixed.confirmedSupportCheck, true);
+  assert.equal(fixed.memory.supportUpdate.status, 'resolved');
+  const notFixed = await say('Kwenye zote bado haiko online', active.memory);
+  assert.notEqual(notFixed.confirmedSupportCheck, true);
+  const shopping = await say('Bei ya EAP 650?', active.memory);
+  assert.doesNotMatch(shopping.body, /linganisha MAC/);
   const other = await say('My LubFy device still shows Pending', { language: 'en' });
   assert.match(other.body, /LubFy.*model.*Pending/);
 });
