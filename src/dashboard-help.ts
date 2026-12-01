@@ -1,8 +1,8 @@
 import { supportQuestion, symptomOf, systemFrom } from './customer-text.js';
 
-export const dashboardTopics = ['site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_status_screen';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -160,6 +160,11 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   const speed = speedTopic(text, pending);
   if (speed) return speed;
   if (supportQuestion(text)) return;
+  const siteCount = /\bhow many (?:registered |existing )?(?:sites?|hotspots?) (?:do (?:i|we) have|have (?:i|we) (?:added|registered)|are (?:registered |listed )?(?:in|on|under) (?:my|our) account)\b/i.test(text) ||
+    /\b(?:nina|niko na|tuna|tuko na|nimesajili|tumesajili) (?:jumla ya )?(?:sites?|saites?|maeneo|hotspots?) (?:ngapi|mangapi)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu) (?:ni |ziko |yapo |zipo )?(?:ngapi|mangapi)\b/i.test(text);
+  const mySites = /\b(?:my|our) (?:sites|hotspots)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu)\b/i.test(text);
+  const findSites = /\b(?:where (?:can|do) (?:i|we) (?:find|see|view|check)|(?:show|list) (?:me )?)\b|\b(?:naangalia|ninaangalia|naona|naziona|nayaona|nazipata|nayapata|naweza kuona)\b.{0,30}\bwapi\b|\b(?:orodha ya|nionyeshe)\b/i.test(text);
+  if ((pending === 'site_inventory_platform' && platformAnswer.test(trims)) || siteCount || (mySites && findSites)) return 'site_inventory';
   const asksAvailability = /\b(?:kinapatikana|vinapatikana|kilipo|kipo|vipo|available|availability|do you (?:have|offer))\b/i.test(text);
   const pricedVoucher = /\b(?:kifurushi|vifurushi|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
     /\b\d[\d,.]*\s*(?:tzs|shillings?|shilingi)?\s+(?:kifurushi|vocha|vouchers?|guest (?:pass|package))\b/i.test(text);
@@ -245,6 +250,7 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'package_change') return 'package_kind';
   if (topic === 'network_address') return 'network_address';
   if (topic === 'device_address') return 'network_address';
+  if (topic === 'site_inventory' && !system) return 'site_inventory_platform';
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'subscription_renewal' && !system) return 'renewal_platform';
   if (topic === 'account_password' && !system && !namedMailbox.test(text) && !mailboxAnswer.test(text.trim())) return 'password_scope';
@@ -252,6 +258,16 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'site_inventory') {
+    if (system === 'wotefy') return say(
+      'Ingia kwenye dashboard ya WoteFy, kisha fungua *Sites*. Angalia *Total sites* juu ya orodha. Hapo pia utaona majina ya site zilizosajiliwa kwenye akaunti yako.',
+      'Sign in to your WoteFy dashboard and open *Sites*. Check *Total sites* above the list. You’ll also see the names of the sites registered under your account.');
+    if (system === 'lubfy') return say(
+      'Ingia kwenye dashboard ya LubFy, kisha fungua *Maeneo (Sites)*. Idadi ya maeneo yote inaonekana juu, pamoja na orodha ya site za akaunti yako.',
+      'Sign in to your LubFy dashboard and open *Sites*. The total number of sites appears at the top, above the list for your account.');
+    return say('Idadi ya site zako ipo kwenye dashboard ya akaunti yako. Unatumia WoteFy au LubFy?',
+      'Your registered site count is in your account dashboard. Are you using WoteFy or LubFy?');
+  }
   if (topic === 'account_password') {
     if (system) {
       const platform = system === 'wotefy' ? 'WoteFy' : 'LubFy';

@@ -13,6 +13,23 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('registered site count points to the Sites page and remembers a requested platform', async () => {
+  const ask = await say('How many sites do i have', { language: 'en' });
+  assert.match(ask.body, /registered site count.*WoteFy or LubFy/);
+  assert.equal(ask.memory.dashboardQuestion, 'site_inventory_platform');
+  const wotefy = await say('WoteFy', ask.memory);
+  assert.match(wotefy.body, /WoteFy.*\*Sites\*.*\*Total sites\*/);
+  assert.doesNotMatch(wotefy.body, /Analytics|revenue/);
+  assert.equal(wotefy.memory.dashboardQuestion, undefined);
+  const lubfy = await say('Site zangu naziona wapi?', { language: 'sw', systemInUse: 'lubfy' });
+  assert.match(lubfy.body, /LubFy.*Maeneo \(Sites\).*Idadi/);
+  assert.equal(lubfy.handoff, undefined);
+  assert.match((await say('Nina site ngapi?', { systemInUse: 'wotefy' })).body, /Total sites/);
+  const performance = await say('Which of my sites is performing best?', { language: 'en', systemInUse: 'wotefy' });
+  assert.match(performance.body, /Analytics.*revenue/);
+  assert.doesNotMatch((await say('How many sites can I add to my current plan?', { language: 'en' })).body, /registered site count/);
+});
+
 test('paid but still disconnected starts a transaction check, even during an earlier portal case', async () => {
   const problem = 'Mteja kalipia lakini hajaunganishwa';
   const first = await say(problem);
