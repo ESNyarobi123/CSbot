@@ -28,6 +28,7 @@ export interface Conversation {
     onboarding?: boolean;
     setup?: import('./installation-guide.js').SetupContext;
     omadaBandChoicePending?: true | 'model';
+    eap225MeshLabel?: { model?: 'EAP225' | 'EAP225-Outdoor'; version?: string; awaitingSpacing?: true };
     ssidHelp?: import('./installation-guide.js').SsidHelpContext;
     paymentSettingsPending?: true;
     preferredName?: string;

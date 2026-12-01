@@ -979,7 +979,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       .find(line => line.direction === 'outbound')?.body ?? '');
     const openSupport = quote.support || quote.handoffPending && quote.lastSupport;
     const otherPending = quote.awaitingService || quote.installationQuote?.awaiting || quote.documentRequest ||
-      quote.coverageExtension || quote.dashboardQuestion || quote.omadaBandChoicePending || commissionPending;
+      quote.coverageExtension || quote.dashboardQuestion || quote.omadaBandChoicePending || quote.eap225MeshLabel || commissionPending;
     if (!onlyDetect && (reaction === 'hesitation' || reaction === 'receipt' && openSupport && !otherPending)) {
       const body = openSupport
         ? say('Sawa. Ukipata taarifa zaidi kuhusu tatizo, unaweza kuendelea hapa.', 'Okay. If you have more details about the issue, you can continue here.')
@@ -1142,6 +1142,7 @@ async function answer(
     delete memory.systemInUse;
     delete memory.billingChoicePending;
     delete memory.omadaBandChoicePending;
+    delete memory.eap225MeshLabel;
     delete memory.dashboardQuestion;
     delete memory.dashboardPackageSystem;
     delete memory.deviceIdentification;
@@ -1154,11 +1155,13 @@ async function answer(
   delete memory.withdrawalEvidenceMediaId;
   const pendingBillingChoice = memory.billingChoicePending;
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
+  const pendingMeshLabel = memory.eap225MeshLabel;
   const pendingSsidHelp = !newSite ? memory.ssidHelp : undefined;
   const pendingPaymentSettings = !newSite && memory.paymentSettingsPending;
   const previousSubscription = !newSite ? memory.omadaSubscription : undefined;
   delete memory.billingChoicePending;
   delete memory.omadaBandChoicePending;
+  delete memory.eap225MeshLabel;
   delete memory.ssidHelp;
   delete memory.paymentSettingsPending;
   delete memory.omadaSubscription;
@@ -1656,13 +1659,49 @@ async function answer(
     const eap225Mesh = /\bmesh(?:ing)?\b/i.test(newest) && !priceWords.test(newest) && !reusableKnowledgeQuestion(newest) &&
       (existingEap225(newest, memory) || (!namesNewDevice(newest) && previousDevice && existingEap225(previousDevice.body, memory))) &&
       !supportQuestion(newest);
+    const spacing = pendingMeshLabel?.awaitingSpacing && !photo && !priceWords.test(newest) &&
+      !quotationWords.test(newest) && !supportQuestion(newest) && siteDistance(newest);
+    if (spacing) {
+      if (previousFacts.coverage_m) memory.facts.coverage_m = previousFacts.coverage_m;
+      else delete memory.facts.coverage_m;
+      return { body: say(
+        `Kwa nafasi ya takribani mita ${spacing} kati ya AP, hakiki kama kila AP mpya inapata mawimbi mazuri kutoka kwenye AP kuu mahali itakapowekwa. Kuta, miti na majengo vinaweza kudhoofisha kiungo. Ikiwa unaweza kupitisha waya hadi kwenye AP mpya, huo ni mpangilio mzuri wa kuanzia.`,
+        `For roughly ${spacing} m between APs, verify that each new AP receives a strong signal from the root at its planned location. Walls, trees and buildings can weaken the link. If you can run cable to the new APs, start with that layout.`), memory: { ...memory, language } };
+    }
+    const meshLabelReply = pendingMeshLabel && !photo &&
+      /^(?:(?:ni|imeandikwa|it says|kwenye lebo)\s+)?(?:(?:eap[ -]?225(?:[ -]?outdoor)?|outdoor|indoor)(?:\s+(?:(?:hardware\s+)?(?:ver(?:sion)?\.?\s*:?\s*|v\s*)?\d+(?:\.\d+){0,2}))?|(?:hardware\s+)?(?:ver(?:sion)?\.?\s*:?\s*|v\s*)\d+(?:\.\d+){0,2})(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(newest.trim());
+    if (meshLabelReply) {
+      const outdoor = /\boutdoor\b/i.test(newest);
+      const version = /\b(?:ver(?:sion)?\.?\s*:?\s*|v\s*)(\d+(?:\.\d+){0,2})\b/i.exec(newest)?.[1]
+        ?? /\b(?:eap[ -]?225(?:[ -]?outdoor)?|outdoor|indoor)\s+(\d+(?:\.\d+){0,2})\b/i.exec(newest)?.[1] ?? pendingMeshLabel.version;
+      const model = outdoor ? 'EAP225-Outdoor' : /\b(?:eap[ -]?225|indoor)\b/i.test(newest) ? 'EAP225' : pendingMeshLabel.model;
+      if (!model || !version) {
+        memory.eap225MeshLabel = { model, version };
+        const body = model ? say(`Kwa ${model}, hardware version iliyoandikwa karibu na *Ver* kwenye lebo ni ipi?`,
+          `For ${model}, what hardware version is printed next to *Ver* on the label?`) : say(
+          `Nimepata V${version}. Kwenye lebo, modeli imeandikwa *EAP225* au *EAP225-Outdoor*?`,
+          `Got it, V${version}. Does the label say *EAP225* or *EAP225-Outdoor*?`);
+        return { body, memory: { ...memory, language } };
+      }
+      if (model === 'EAP225' && !/^3(?:\.|$)/.test(version)) return { body: say(
+        `Kwa ${model} V${version}, nahitaji kuthibitisha Mesh kwa toleo hilo kabla ya kupendekeza ununue AP nyingine. Kama waya unaweza kupita, unaweza kupanga AP zinazounganishwa kwa waya kwenye site hiyo.`,
+        `For ${model} V${version}, I’d verify mesh support for that revision before recommending a purchase. If you can run cable, you can plan wired access points for the site.`), memory: { ...memory, language } };
+      memory.eap225MeshLabel = { model, version, awaitingSpacing: true };
+      return { body: say(`Kwa ${model} V${version}, hakiki firmware inayolingana na Mesh kwenye Omada. Tumia AP iliyounganishwa kwa waya kama root. Vifaa vipya vitakuwa umbali gani kutoka kwenye AP hiyo?`,
+        `For ${model} V${version}, verify mesh-compatible firmware in Omada. Use a wired AP as the root. How far from that AP will the new units sit?`), memory: { ...memory, language } };
+    }
     if (eap225Mesh) {
       memory.system = systemFrom(newest) || memory.system;
       const variant = newest + ' ' + (previousDevice?.body ?? '');
-      const hasVersion = /\beap[ -]?225[ -]?outdoor\b|\b225\s+(?:outdoor|v3(?:\.\d+)?)\b/i.test(variant);
+      const labelled = /\b(?:eap[ -]?)?225(?:[ -]?(outdoor))?[ ,]+(?:hardware\s+)?(?:ver(?:sion)?\.?\s*:?\s*|v\s*)(\d+(?:\.\d+){0,2})\b/i.exec(variant);
+      const outdoor = /\b225[ -]?outdoor\b/i.test(variant);
+      const hasVersion = Boolean(labelled && (labelled[1] || /^3(?:\.|$)/.test(labelled[2])));
+      if (!hasVersion) memory.eap225MeshLabel = outdoor ? { model: 'EAP225-Outdoor' } : {};
+      if (hasVersion) memory.eap225MeshLabel = { model: outdoor ? 'EAP225-Outdoor' : 'EAP225', version: labelled?.[2], awaitingSpacing: true };
       const next = hasVersion ? say('Vifaa vipya vitawekwa umbali gani kutoka kwenye EAP225 yako?',
         'How far from your existing EAP225 would you place the new units?')
-        : say('Kwenye lebo ya kifaa chako, imeandikwa EAP225 au EAP225‑Outdoor, na hardware version ni ipi?',
+        : outdoor ? say('Hardware version iliyoandikwa karibu na *Ver* kwenye lebo ya EAP225-Outdoor ni ipi?',
+          'What hardware version is shown next to *Ver* on the EAP225-Outdoor label?') : say('Kwenye lebo ya kifaa chako, imeandikwa EAP225 au EAP225‑Outdoor, na hardware version ni ipi?',
           'Does the label say EAP225 or EAP225-Outdoor, and what hardware version is shown?');
       return { body: say(
         'Unaweza kuongeza AP mbili za Omada Mesh kwenye site hiyo ikiwa EAP225 yako na vifaa vipya vinaunga mkono Mesh. TP‑Link inaorodhesha EAP225 V3 na EAP225‑Outdoor zenye firmware inayofaa. Unganisha AP moja kwa waya kama root, kisha weka AP nyingine kwenye site ileile ya Omada na mahali zinapopata signal nzuri.',

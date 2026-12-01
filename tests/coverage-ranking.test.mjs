@@ -145,6 +145,17 @@ test('an unfinished WoteFy setup thought and a bare 225 Mesh question keep their
   assert.match(advice.body, /EAP225 V3.*EAP225.*Outdoor/);
   assert.match(advice.body, /hardware version/);
   assert.doesNotMatch(advice.body, /1000|POS|EAP110|EAP 650|Kigoma/);
+  const version = await customerTurn(client, {...conversation,memory:advice.memory}, 'V3 mkuu', []);
+  assert.match(version.body, /V3.*EAP225.*EAP225-Outdoor/);
+  assert.deepEqual(version.memory.eap225MeshLabel, { model: undefined, version:'3' });
+  const outdoor = await customerTurn(client, {...conversation,memory:version.memory}, 'Outdoor', []);
+  assert.match(outdoor.body, /EAP225-Outdoor V3.*firmware.*umbali gani/);
+  assert.equal(outdoor.memory.eap225MeshLabel.awaitingSpacing, true);
+  const spacing = await customerTurn(client, {...conversation,memory:outdoor.memory}, 'Mita 80', []);
+  assert.match(spacing.body, /mita 80.*mawimbi.*Kuta/);
+  assert.doesNotMatch(spacing.body, /1000|katalogi/);
+  const older = await customerTurn(client, {...conversation,memory:advice.memory}, 'EAP225 v2', []);
+  assert.match(older.body, /EAP225 V2.*kuthibitisha Mesh.*waya/);
   const greeting = await customerTurn(client, conversation, 'habari za mda huu', []);
   assert.doesNotMatch(greeting.body, /mfumo, kifaa/);
 });
