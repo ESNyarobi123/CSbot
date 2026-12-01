@@ -39,7 +39,8 @@ const server = createServer((req, res) => {
   const reply = body => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   if (url.pathname === '/products') {
     return reply({ items: products.filter(item => tokens.every(token =>
-      `${item.name} ${item.sku} ${item.brand ?? ''} ${item.category ?? ''}`.toLowerCase().includes(token))) });
+      `${item.name} ${item.sku} ${item.brand ?? ''} ${item.category ?? ''}`.toLowerCase().includes(token)))
+      .map(item => ({ ...item, available_to_sell: outOfStock.has(item.id) ? 0 : 5 })) });
   }
   const availability = /^\/products\/([\w-]+)\/availability$/.exec(url.pathname);
   if (availability) return reply({ available_to_sell: outOfStock.has(availability[1]) ? 0 : 5 });
@@ -138,8 +139,16 @@ test('the answer about obstacles moves a remembered coverage enquiry forward', a
   assert.equal(next.memory.requirements.environment, 'outdoor');
   assert.equal(next.memory.product.id, product.id);
   const changed = await respond(client, conversation(open.memory), 'Mna kifaa kingine kinachofika 500?', []);
-  assert.match(changed.body, /Kwa mita 500, hakuna modeli iliyorekodiwa/);
+  assert.match(changed.body, /Kwa mita 500, sijathibitisha AP iliyo stock/);
   assert.equal(changed.memory.requirements.coverageMeters, 500);
+  outOfStock.add('cudy');
+  try {
+    const unavailable = await respond(client, conversation(distance.memory), 'Ni eneo la wazi', []);
+    assert.match(unavailable.body, /Kwa mita 300, sijathibitisha AP iliyo stock/);
+    assert.doesNotMatch(unavailable.body, /Cudy AP 3000/);
+  } finally {
+    outOfStock.clear();
+  }
 });
 
 test('a coverage shortlist supports bare positions and compares the same options at live prices', async () => {

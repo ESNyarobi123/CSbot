@@ -3080,8 +3080,11 @@ async function answer(
               say(`Kwa mita ${meters}, hizi zinafikia kulingana na vipimo zilizorekodiwa`,
                 `For ${meters} m, these reach it based on recorded specifications`))
               + '\n' + optionLines(fitting)
-            : say(`Kwa mita ${meters}, hakuna modeli iliyorekodiwa kufikia umbali huo peke yake.`,
-              `For ${meters} m, no model here records that range on its own.`));
+            : rememberedCoverage ? say(
+              `Kwa mita ${meters}, sijathibitisha AP iliyo stock inayofikia umbali huo peke yake.`,
+              `For ${meters} m, I couldn’t verify an in-stock AP with that range on its own.`) :
+              say(`Kwa mita ${meters}, hakuna modeli iliyorekodiwa kufikia umbali huo peke yake.`,
+                `For ${meters} m, no model here records that range on its own.`));
           if (short.length) {
             parts.push(say(`Hizi zinafikia chini ya mita ${meters} peke yake — kwa eneo hilo zitahitaji AP ya pili au kuwekwa karibu zaidi:`,
               `These stop short of ${meters} m on their own — for that area they need a second AP or a closer mounting point:`)
