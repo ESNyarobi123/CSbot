@@ -23,7 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, portalOpenedManually, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1241,13 +1241,19 @@ async function answer(
     }
     const paymentDetails = paymentDetailsForReview(newest, pendingDashboard);
     if (paymentDetails) {
+      const voucher = pendingDashboard === 'pending_payment_details' && voucherCheckoutContext(newest, memory.support)
+        ? memory.support : undefined;
       memory.lastSupport = {
-        problem: pendingDashboard === 'pending_withdrawal_details'
+        problem: voucher?.problem ?? (pendingDashboard === 'pending_withdrawal_details'
           ? say('Ombi la kutoa pesa linaonyesha Pending.', 'Withdrawal is showing Pending.')
-          : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.'),
-        system: systemFrom(newest) || memory.system || memory.systemInUse,
-        checkResult: paymentDetails,
-        evidenceMediaId: pendingDashboard === 'pending_withdrawal_details' ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId : undefined,
+          : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.')),
+        system: systemFrom(newest) || voucher?.system || memory.system || memory.systemInUse,
+        email: voucher?.email,
+        checkResult: voucher?.paymentStatus && !/\bHali\b/i.test(paymentDetails)
+          ? paymentDetails + ' · Hali ' + voucher.paymentStatus : paymentDetails,
+        evidenceMediaId: pendingDashboard === 'pending_withdrawal_details'
+          ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId
+          : voucher && (screenshotMediaId(photo) ?? voucher.evidenceMediaId),
       };
       delete memory.support;
       delete memory.supportUpdate;
@@ -1256,6 +1262,31 @@ async function answer(
       return { body: say('Nimepokea tarehe na kiasi. Taarifa hizi zinasaidia timu kufuatilia muamala.',
         'I have the date and amount. The team can use these details to trace the transaction.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_review' };
+    }
+    const checkout = !photo && !newSite && !quotationWords.test(newest) && voucherCheckoutObservation(newest, memory);
+    if (checkout === 'charged' || checkout === 'status') {
+      memory.dashboardQuestion = 'pending_payment_details';
+      if (checkout === 'status' && memory.support) {
+        memory.support = { ...memory.support, paymentStatus: voucherPaymentStatus(newest) };
+        return { body: say(
+          'Nimeandika hali uliyoiona. Niandikie pia tarehe na kiasi ili timu iweze kufuatilia muamala huo.',
+          'I’ve noted the status you saw. Send the date and amount so the team can trace that transaction.'),
+        memory: { ...memory, language } };
+      }
+      return { body: say(
+        'Subiri muamala ukaguliwe kabla ya kulipa tena. Niandikie tarehe na kiasi kama vinavyoonekana kwenye historia ya malipo. Ukiiona hali ya muamala, iongeze pia. Ficha PIN na OTP.',
+        'Wait for the transaction to be checked before paying again. Send the date and amount shown in the payment history. If you can see the status, include it too. Keep your PIN and one-time codes private.'),
+      memory: { ...memory, language } };
+    }
+    if (checkout === 'missing_prompt') {
+      const { problem, system, email, evidenceMediaId } = memory.support!;
+      memory.lastSupport = { problem, system, email, evidenceMediaId, checkResult: newest.slice(0, 280) };
+      delete memory.support;
+      delete memory.dashboardQuestion;
+      return { body: say(
+        'Kwenye portal, hakiki kama namba iliyoingizwa ni ile inayotumika kulipia. Nimepeleka tatizo kwa timu iangalie kwa nini ombi la kuthibitisha malipo halifiki kwenye simu. Ukiona ujumbe wa hitilafu, niandikie maneno yake hapa.',
+        'In the portal, check that the number entered is the one used for payment. I’ve asked our team to check why the payment prompt is not reaching the phone for this package. If you see an error, send the text here.'),
+      memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
     const withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo));
     if (withdrawalStatus || asksAboutPendingFunds(newest, pendingDashboard === 'pending_payment_type')) {

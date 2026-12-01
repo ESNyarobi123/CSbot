@@ -73,7 +73,7 @@ export interface Conversation {
     /** Set while the bot waits for "yes" to its installation/cable offer. */
     awaitingService?: boolean;
     /** Support intake: the problem, the system, and the login email. */
-    support?: { problem?: string; system?: 'wotefy' | 'lubfy'; email?: string; waitingFor?: 'problem' | 'email' | 'system' | 'device' | 'check'; attempts?: number; sameEmail?: boolean; checkInstruction?: string; evidenceMediaId?: string };
+    support?: { problem?: string; system?: 'wotefy' | 'lubfy'; email?: string; waitingFor?: 'problem' | 'email' | 'system' | 'device' | 'check'; attempts?: number; sameEmail?: boolean; checkInstruction?: string; evidenceMediaId?: string; paymentStatus?: string };
     /** Last completed support intake, kept for the admin alert and audits. */
     lastSupport?: { problem?: string; checkResult?: string; system?: 'wotefy' | 'lubfy'; email?: string; sameEmail?: boolean; evidenceMediaId?: string;
       verifiedCheck?: { summary: string; checkedAt: string } };

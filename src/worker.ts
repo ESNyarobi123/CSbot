@@ -22,7 +22,7 @@ import { offerDiagnostic } from './support-diagnostics.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
 import type { IncomingPhoto } from './product-photo.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
 
 interface Presence { accountId: string; jid: string }
 
@@ -292,6 +292,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
+        (!hasPhoto && voucherCheckoutObservation(newest, conversation.memory)) ||
         confirmsActivePlanDuringDeviceCheck(newest, conversation.memory.support) ||
         pendingWithdrawalTurn(newest, conversation.memory.dashboardQuestion, hasPhoto) ||
         pendingStatusScreen(newest, conversation.memory) ||

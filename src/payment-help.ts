@@ -1,4 +1,4 @@
-import { supportQuestion, symptomOf, systemLabel, type systemFrom } from './customer-text.js';
+import { supportQuestion, symptomOf, systemFrom, systemLabel } from './customer-text.js';
 import { supportSystemAnswer } from './support.js';
 import type { Conversation } from './store.js';
 
@@ -82,6 +82,30 @@ export function paymentDetailsForReview(text: string, question?: string) {
   if (/\bTarehe\b.*\bKiasi\b/.test(details)) return details;
   const shortReply = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4})[, ]+((?:TZS|TSH|USD|KES|UGX)\s*\d[\d,.]*|\d[\d,.]*\s*(?:TZS|TSH|USD|KES|UGX))\s*[.!]?\s*$/i.exec(text);
   if (shortReply) return `Tarehe ${shortReply[1]} · Kiasi ${shortReply[2].replace(/[.!]+$/, '')}`;
+}
+
+export function voucherCheckoutContext(text: string, support: Conversation['memory']['support']) {
+  if (support?.waitingFor !== 'check') return false;
+  const system = systemFrom(text);
+  if (system && support.system && system !== support.system) return false;
+  const symptom = symptomOf(support.problem ?? '');
+  return symptom === 'voucher_purchase' || symptom === 'guest_checkout_failure';
+}
+
+export function voucherPaymentStatus(text: string) {
+  return /^(?:(?:muamala|malipo|hali|naona|inaonyesha|yanaonyesha|status|it shows|it says|payment(?: is)?)[\s:]+)*(pending|completed|successful|failed|declined|imekamilika|yamekamilika|inasubiri|yanasubiri|imefeli|imekataliwa)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
+}
+
+export function voucherCheckoutObservation(text: string, memory: Conversation['memory']) {
+  if (!voucherCheckoutContext(text, memory.support) ||
+      /[?？]|\b(?:withdrawal|payout|kutoa pesa|notification of withdrawal)\b/i.test(text) ||
+      /^(?:je|kama|ikiwa|iwapo|if|what if|how|nikisema)\b/i.test(text.trim())) return;
+  if (/\b(?:pesa|hela|fedha)\s+(?:(?:tayari|imesha|tayari imesha)\s*)?(?:imekatwa|zimekatwa|katwa)\b|\b(?:nimekatwa|amekatwa|wamenikata|wamemkata|(?:was|were|got) charged|(?:money|amount) (?:was|has been) deducted)\b/i.test(text) &&
+      !/\b(?:sijakatwa|hajakatwa|haijakatwa|hazijakatwa|(?:wasn.t|weren.t|not) charged|(?:wasn.t|not) deducted)\b/i.test(text)) return 'charged';
+  if (memory.dashboardQuestion === 'pending_payment_details') {
+    return voucherPaymentStatus(text) ? 'status' : undefined;
+  }
+  if (/\b(?:ombi(?: la malipo)?|sms|ujumbe(?: wa malipo)?|payment prompt|payment request|prompt)\b.{0,30}\b(?:halifiki|haliji|haifiki|haiji|haionekani|hauji|haufiki|never (?:arrives?|shows up)|(?:doesn.t|didn.t) (?:arrive|come|show up)|not (?:arriving|received))\b/i.test(text)) return 'missing_prompt';
 }
 const withdrawalPlatform = {
   sw: 'Unatumia WoteFy au LubFy? Nitakuonyesha sehemu ya kutoa pesa na mahali pa kuhakiki ada kabla ya kuthibitisha.',

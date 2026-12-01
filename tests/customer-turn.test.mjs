@@ -123,6 +123,28 @@ test('priced guest vouchers are not confused with hardware or the reseller subsc
   const issue = await say('Kwanini mteja akijaribu kununua kifurushi cha shilingi200 na 300 kinakataa kuunganishwa tatizo linakuwa nini??',memory);
   assert.match(issue.body,/ombi la malipo halifiki.*pesa inakatwa.*usilipe tena/);
   assert.equal(issue.memory.support.waitingFor,'check');
+  const charged = await say('Pesa imekatwa', issue.memory);
+  assert.match(charged.body, /kabla ya kulipa tena.*tarehe na kiasi/);
+  assert.equal(charged.handoff, undefined);
+  assert.equal(charged.memory.support.problem, issue.memory.support.problem);
+  assert.equal(charged.memory.dashboardQuestion, 'pending_payment_details');
+  const pending = await say('Malipo yanaonyesha Pending', charged.memory);
+  assert.equal(pending.memory.support.paymentStatus, 'Pending');
+  assert.equal(pending.confirmedSupportCheck, undefined);
+  const review = await say('2026-12-01 TZS 300', pending.memory);
+  assert.equal(review.supportAlert, 'payment_review');
+  assert.equal(review.memory.lastSupport.system, 'wotefy');
+  assert.equal(review.memory.lastSupport.problem, issue.memory.support.problem);
+  assert.equal(review.memory.lastSupport.checkResult, 'Tarehe 2026-12-01 · Kiasi TZS 300 · Hali Pending');
+  const missingPrompt = await say('Ombi halifiki kwa simu, pesa haijakatwa', issue.memory);
+  assert.match(missingPrompt.body, /hakiki kama namba.*halifiki kwenye simu/);
+  assert.equal(missingPrompt.supportAlert, 'handoff');
+  assert.equal(missingPrompt.memory.lastSupport.problem, issue.memory.support.problem);
+  assert.equal(missingPrompt.memory.dashboardQuestion, undefined);
+  const englishCharge = await say('The guest was charged but still cannot connect', {
+    ...issue.memory, language: 'en',
+  });
+  assert.match(englishCharge.body, /before paying again.*date and amount/);
   const english = await say('Is a 300 TZS guest pass available?',{language:'en'});
   assert.match(english.body,/availability depends on the site/);
 });
