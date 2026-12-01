@@ -218,6 +218,15 @@ export function portalOpenedManually(text: string) {
     /^(?:ndio|ndiyo|yes)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
 }
 
+export function guestPortalObservation(text: string) {
+  const portalOpened = /\b(?:(?:portal|ukurasa wa vocha) (?:inafunguka|imefunguka|unafunguka|umefunguka)|(?:the )?(?:portal|voucher page) (?:opens|opened|loads|loaded)|imefunguka|it (?:opened|opens))\b/i.test(text);
+  if (portalOpened && /\b(?:vocha|voucher|code)\b.{0,24}\b(?:ina(?:kataa|goma)|haikubali|imekataliwa|invalid|rejected|doesn.t work|fails?)\b/i.test(text)) return 'voucher_rejected';
+  if (portalOpened && /\b(?:browser|kwa mkono|manually)\b/i.test(text) &&
+      /\b(?:popup|pop-up|kiotomatiki|automatically)\b.{0,40}\b(?:bado|haiji|haifunguki|haionekani|doesn.t|won.t|never|still)\b|\b(?:bado|still)\b.{0,30}\b(?:popup|pop-up|kiotomatiki|automatically)\b/i.test(text)) return 'manual_only';
+  if (/\b(?:hakuna|sioni|haionyeshi|haionekani|no|don.t see|doesn.t show)\b.{0,25}\bsign in to (?:wi-?fi )?network\b/i.test(text)) return 'no_prompt';
+  if (/\b(?:connected[,. ]+(?:without|no) internet(?: access)?|connected but no internet|imeunganishwa (?:lakini )?(?:hakuna|haina) intaneti)\b/i.test(text)) return 'connected_no_internet';
+}
+
 export function guestPortalNavigation(text: string, system: Intake['system'], say: Say, resumingLink = false) {
   const publicLink = /\b(?:link|kiungo|url|anwani)\b/i.test(text) && /\b(?:portal|vocha|voucher|guest wi-?fi)\b/i.test(text) &&
     /\b(?:sijui|sina|sipati|wapi|naipataje|nahitaji|where|how|don.t know|don.t have|can.t find)\b/i.test(text) &&

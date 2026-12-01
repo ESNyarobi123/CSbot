@@ -162,6 +162,8 @@ test('portal link and phone sign-in questions continue the guest connection chec
   assert.match(opened.memory.lastSupport.checkResult, /baada ya kubonyeza Sign in to network/);
   const noPrompt = await say('Sioni Sign in to network', wotefy.memory);
   assert.doesNotMatch(noPrompt.body, /Bonyeza \*Sign in/);
+  assert.match(noPrompt.body, /Guest WiFi link.*Open portal/);
+  assert.equal(noPrompt.handoff, undefined);
   const lubfy = await say('Where is the guest portal link?', {
     language: 'en', support: { problem: report, system: 'lubfy', waitingFor: 'check' },
   });
@@ -171,6 +173,33 @@ test('portal link and phone sign-in questions continue the guest connection chec
   const platform = await say('LubFy', unknown.memory);
   assert.match(platform.body, /LubFy.*chagua site.*Open live portal/);
   assert.equal(platform.memory.support.portalLinkPending, undefined);
+});
+
+test('portal diagnostics distinguish limited connectivity, manual access and rejected vouchers', async () => {
+  const support = { problem: 'Portal haifunguki nikijiunga na Wi-Fi', system: 'wotefy',
+    waitingFor: 'check', checkInstruction: 'Jaribu kufungua portal kwenye browser.' };
+  const memory = { language: 'sw', support };
+  const connected = await say('Simu inasema Connected, no internet', memory);
+  assert.match(connected.body, /kabla ya mteja kuingia.*Settings.*Sign in to network/);
+  assert.equal(connected.handoff, undefined);
+  const same = await say('Simu bado inasema Connected, no internet', connected.memory);
+  assert.equal(same.handoff, true);
+  assert.equal(same.memory.lastSupport.checkResult, 'Simu bado inasema Connected, no internet');
+  const manual = await say('Portal inafunguka kwenye browser lakini popup bado haiji', memory);
+  assert.match(manual.body, /Mteja anaweza kutumia njia hiyo/);
+  assert.equal(manual.handoff, true);
+  assert.equal(manual.confirmedSupportCheck, undefined);
+  const browserOnly = await say('Browser inafunguka ila portal haionekani', memory);
+  assert.equal(browserOnly.handoff, true);
+  assert.doesNotMatch(browserOnly.body, /Portal inafunguka kwenye browser/);
+  const voucher = await say('Imefunguka lakini vocha inakataa', memory);
+  assert.match(voucher.body, /Baada ya kuingiza vocha.*bila kutuma namba ya vocha/);
+  assert.match(voucher.memory.support.problem, /vocha inakataliwa/);
+  assert.equal(voucher.handoff, undefined);
+  const message = await say('Ujumbe ni Voucher expired', voucher.memory);
+  assert.equal(message.handoff, true);
+  assert.match(message.memory.lastSupport.problem, /vocha inakataliwa/);
+  assert.match(message.memory.lastSupport.checkResult, /Voucher expired/);
 });
 
 test('priced guest vouchers are not confused with hardware or the reseller subscription', async () => {

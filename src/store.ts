@@ -85,6 +85,7 @@ export interface Conversation {
     support?: { problem?: string; system?: 'wotefy' | 'lubfy'; email?: string; waitingFor?: 'problem' | 'email' | 'system' | 'device' | 'check'; attempts?: number; sameEmail?: boolean; checkInstruction?: string; evidenceMediaId?: string; paymentStatus?: string;
       portalPreviewPending?: true;
       portalLinkPending?: true;
+      portalConnectivityCheck?: true;
       portalCheckClarified?: true;
       deviceObservation?: { state: 'online' | 'missing' | 'adopt'; text: string } };
     /** Last completed support intake, kept for the admin alert and audits. */

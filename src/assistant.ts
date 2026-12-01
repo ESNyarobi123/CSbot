@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1870,11 +1870,37 @@ async function answer(
     if (!photo && checkingGuestPortal && portalCheck && !priceWords.test(newest) && !quotationWords.test(newest)) {
       const findingLink = Boolean(memory.support?.portalLinkPending && caseSystem && supportSystemAnswer(newest));
       const system = caseSystem || portalCheck.system || memory.systemInUse;
+      const symptom = symptomOf(newest);
+      const observation = (!symptom || symptom === 'redirect') && guestPortalObservation(newest);
+      if (observation === 'voucher_rejected') {
+        const instruction = say(
+          'Ukurasa wa vocha umefunguka. Baada ya kuingiza vocha, unaona ujumbe gani? Niandikie ujumbe unaoonekana bila kutuma namba ya vocha.',
+          'The voucher page opened. What message appears after you enter the voucher? Send the error text without sharing the voucher code.');
+        memory.support = { ...portalCheck, system, waitingFor: 'check', checkInstruction: instruction,
+          problem: say('Portal imefunguka, lakini vocha inakataliwa baada ya kuingizwa.',
+            'The portal opens, but the voucher is rejected after submission.') };
+        return { body: instruction, memory: { ...memory, language } };
+      }
+      if (observation === 'connected_no_internet' && !memory.support?.portalConnectivityCheck) {
+        const instruction = say(
+          'Simu inaweza kuonyesha *Connected, no internet* kabla ya mteja kuingia. Kwenye simu hiyo, gusa jina la Wi-Fi ya site kwenye *Settings → Wi‑Fi*. Je, unaona *Sign in to network* au ujumbe mwingine?',
+          'A phone can show *Connected, no internet* before the guest signs in. Tap the site’s Wi-Fi name in *Settings → Wi-Fi* on that phone. Do you see *Sign in to network* or another message?');
+        memory.support = { ...portalCheck, system, waitingFor: 'check', checkInstruction: instruction, portalConnectivityCheck: true };
+        return { body: instruction, memory: { ...memory, language } };
+      }
       const guidance = guestPortalNavigation(newest, system, say, findingLink);
       if (guidance) {
         memory.support = { ...portalCheck, system, waitingFor: 'check', checkInstruction: guidance.body,
           portalPreviewPending: undefined, portalLinkPending: guidance.askedLink && !system ? true : undefined };
         return { body: guidance.body, memory: { ...memory, language } };
+      }
+      if (observation === 'no_prompt') {
+        const link = guestPortalNavigation(newest, system, say, true);
+        if (link) {
+          memory.support = { ...portalCheck, system, waitingFor: 'check', checkInstruction: link.body,
+            portalLinkPending: !system ? true : undefined };
+          return { body: link.body, memory: { ...memory, language } };
+        }
       }
     }
     if (photo && navigationQuestion) {
@@ -2682,8 +2708,9 @@ async function answer(
           evidenceMediaId: screenshotMediaId(photo) ?? details.evidenceMediaId };
         return result(instruction);
       }
-      const networkPromptCheck = /\bSign in to network\b/i.test(intakeState.checkInstruction ?? '');
-      if (!photo && previousSymptom === 'redirect' && (networkPromptCheck ||
+      const networkPromptCheck = /^(?:Bonyeza|Tap) \*Sign in to network\*/i.test(intakeState.checkInstruction ?? '');
+      const manualOnly = !photo && previousSymptom === 'redirect' && guestPortalObservation(newest) === 'manual_only';
+      if (!photo && previousSymptom === 'redirect' && (manualOnly || networkPromptCheck ||
           /\b(?:browser|manually|kwa mkono)\b/i.test(intakeState.checkInstruction ?? ''))) {
         if (somePhonesAffected(newest) && !somePhonesAffected(intakeState.problem ?? '') &&
             !/\b(?:browser|manually|kwa mkono)\b/i.test(newest)) {
@@ -2694,13 +2721,13 @@ async function answer(
           memory.support = { ...intakeState, problem, checkInstruction: instruction };
           return result(instruction);
         }
-        if (portalOpenedManually(newest)) {
+        if (manualOnly || portalOpenedManually(newest)) {
           const { waitingFor: _waiting, checkInstruction: _instruction, ...issue } = details;
-          memory.lastSupport = { ...issue, checkResult: networkPromptCheck
+          memory.lastSupport = { ...issue, checkResult: networkPromptCheck && !manualOnly
             ? say('Portal inafunguka baada ya kubonyeza Sign in to network.', 'The portal opens after tapping Sign in to network.')
             : say('Portal inafunguka kwa mkono kwenye browser.', 'The portal opens manually in a browser.') };
           delete memory.support;
-          const body = networkPromptCheck ? say(
+          const body = networkPromptCheck && !manualOnly ? say(
             'Asante. Mteja anaweza kutumia *Sign in to network* kufungua portal kwa sasa. Timu itaangalia kwa nini ukurasa haufunguki wenyewe.',
             'Thanks. Guests can use *Sign in to network* to open the portal for now. The team will check why it doesn’t open automatically.')
             : say('Asante. Portal inafunguka kwenye browser. Mteja anaweza kutumia njia hiyo kwa sasa wakati timu inakagua kwa nini ukurasa haufunguki wenyewe.',
