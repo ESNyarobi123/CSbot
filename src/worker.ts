@@ -19,6 +19,7 @@ import {
 } from './store.js';
 import { audioAllowed, pendingVoice, transcribe } from './voice.js';
 import { offerDiagnostic } from './support-diagnostics.js';
+import { passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
 import type { IncomingPhoto } from './product-photo.js';
@@ -285,6 +286,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
       const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));
       const asksForInstructions = asksHowToCheck(newest);
+      const passwordRecovery = !hasPhoto && passwordRecoveryIssue(newest, conversation.memory.passwordRecoverySystem);
       const commercialQuestion = asksNewCommercialQuestion(newest) ||
         !hasPhoto && Boolean(conversation.memory.documentRequest?.order) &&
           (awaitsProforma(newest) || confirmsProforma(newest)) ||
@@ -302,7 +304,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',
           [update.outboundId, conversationId])) await startSupportConfirmation(client, conversation);
       if (canReply && update?.status === 'awaiting_confirmation' && eligible && !resume &&
-        !paymentQuestion && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion) {
+        !paymentQuestion && !passwordRecovery && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion) {
         const feedback = await supportConfirmation(newest, conversation.memory.lastSupport?.problem);
         if (feedback === 'confirmed' || feedback === 'still_broken') {
           const fixed = feedback === 'confirmed';
@@ -335,7 +337,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       if (conversation.memory.supportUpdate?.status === 'details' &&
-          eligible && !resume && !paymentQuestion && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion && !/\?\s*$/.test(newest)) {
+          eligible && !resume && !paymentQuestion && !passwordRecovery && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion && !/\?\s*$/.test(newest)) {
         const memory = { ...conversation.memory };
         delete memory.supportUpdate;
         delete memory.documentSummary;

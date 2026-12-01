@@ -23,6 +23,48 @@ const namedMailbox = /\b(?:gmail|outlook|yahoo(?: mail)?|email inbox|akaunti ya 
 const passwordRequest = /\b(?:password|nenosiri|nywila)\b/i;
 const passwordAction = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|nimesahau|nimesaua|sikumbuki|forgot|forgotten|reset|change|update)\b/i;
 const whereToStart = /^(?:sijui pa kuanzia|naanzia wapi|where do i start)[.!? ]*$/i;
+
+export function passwordSystemFor(text: string) {
+  const mailboxPassword = /\b(?:password|nenosiri|nywila) (?:ya|la|for|of) (?:gmail|outlook|yahoo)\b|\b(?:gmail|outlook|yahoo(?: mail)?) (?:password|nenosiri|nywila)\b/i;
+  return mailboxPassword.test(text) ? '' : systemFrom(text);
+}
+
+export function passwordRecoveryIssue(text: string, platform?: Exclude<System, ''>) {
+  if (/\b(?:pin|malipo|payment|checkout|wallet|muamala|transaction|voucher|vocha|invoice)\b/i.test(text) ||
+      (systemFrom(text) && !passwordSystemFor(text))) return;
+  const system = systemFrom(text) || platform;
+  if (!system) return;
+  if (platform && /^(?:(?:(?:hii|hiyo|my|the) )?(?:code|kodi|msimbo|otp)(?: (?:ni|yangu|is))?[ :]+)?\d{6}[.! ]*$/i.test(text.trim())) {
+    return { system, stage: 'private_code' as const };
+  }
+  const email = /\b(?:email|imeli|inbox|barua pepe|gmail)\b/i.test(text);
+  const reset = /\b(?:reset|forgot password|kubadi\w* nenosiri|recovery)\b/i.test(text);
+  const code = /\b(?:code|kodi|msimbo|otp|verification)\b/i.test(text);
+  if (email && /\b(?:sina (?:access|ufikiaji)|siwezi kuingia|siipati tena|siitumii tena|nimepoteza (?:access|uwezo)|no longer (?:have access|use)|(?:can.t|cannot) access|lost access|(?:don.t|do not) have access)(?:\s+(?:ya|wa|kwenye|kwa|hiyo|ile|to|that|the|my|registered|account)){0,5}\s+(?:email|imeli|inbox|barua pepe|gmail)\b/i.test(text)) {
+    return { system, stage: 'no_mailbox' as const };
+  }
+  if ((email || code) && (reset || platform) &&
+      /\b(?:sija(?:ipata|pata|pokea)|haija(?:ja|fika|ingia|tumwa)|ha[iu]fiki|haitumiwi|haiingii|(?:didn.t|did not|haven.t|have not) (?:get|receive|arrive)|(?:never|not) (?:received|arrived|sent|got|getting)|missing)\b/i.test(text)) {
+    return { system, stage: 'missing_code' as const };
+  }
+  if (platform && (/^(?:na)?bonyeza wapi(?: (?:hapo|sasa))?[.!? ]*$/i.test(text.trim()) || whereToStart.test(text.trim()))) {
+    return { system, stage: 'find_reset' as const };
+  }
+}
+
+export function passwordRecoveryHelp(system: Exclude<System, ''>, stage: 'missing_code' | 'find_reset' | 'private_code', say: Say) {
+  if (stage === 'private_code') return say(
+    'Weka code kwenye ukurasa rasmi wa kurejesha nenosiri pekee. Usitume code hapa kwenye WhatsApp.',
+    'Enter the code only on the official password reset page. Keep it out of this WhatsApp chat.');
+  const platform = system === 'wotefy' ? 'WoteFy' : 'LubFy';
+  if (stage === 'find_reset') return say(
+    `Kwenye ukurasa rasmi wa kuingia ${platform}, bonyeza *Forgot password?* kisha andika email uliyotumia kusajili akaunti. Code ikifika, iandike kwenye ukurasa huo.`,
+    `On the official ${platform} sign-in page, choose *Forgot password?* and enter the email you registered with. When the code arrives, enter it on that page.`);
+  return say(
+    `Kagua kama umeandika email uliyosajili nayo ${platform}, kisha angalia *Spam* au *Junk*. Kitufe cha *Resend code* kikipatikana, unaweza kuomba code mpya na kutumia code ya mwisho kwenye ukurasa rasmi pekee.`,
+    `Check that you entered the email registered with ${platform}, then look in *Spam* or *Junk*. If *Resend code* is available, request a new code and enter the latest code only on the official page.`);
+}
+
 const renewalTerms = /\b(?:renew(?:al|ing)?|reactivat\w+|kuhuisha|kuongeza muda|muda (?:wake )?umeisha|imeisha muda|expired|kuendelea kutumia)\b/i;
 const paymentSteps = /\b(?:jinsi (?:ya\s*|yakulipa)|namna (?:ya\s*)?(?:kulipa|kulipia)|nalipa(?:je| vipi)|nilipa(?:je| vipi)|hatua gani|step gani|how (?:to|do i|can i)|what (?:do i|steps?))\b/i;
 const payingPlan = /\b(?:(?:ya)?kulip(?:a|ia)|nalip(?:a|aje|ie)|nilip(?:a|aje)|pay(?:ing|ment)?)\b/i;

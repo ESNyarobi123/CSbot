@@ -6,7 +6,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { dashboardHelp, dashboardTopic, dashboardTopics, pendingDashboardQuestion } from './dashboard-help.js';
+import { dashboardHelp, dashboardTopic, dashboardTopics, passwordRecoveryHelp, passwordRecoveryIssue, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
@@ -1151,6 +1151,12 @@ async function answer(
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
+  const lastReply = history.at(-1);
+  const earlierPasswordSystem = lastReply?.direction === 'outbound' &&
+    /^(?:Ukiwa bado ndani ya|If you’re signed in to) (?:WoteFy|LubFy)\b.*Forgot password\?/i.test(lastReply.body)
+    ? systemFrom(lastReply.body) : undefined;
+  const passwordRecoverySystem = !newSite ? memory.passwordRecoverySystem || earlierPasswordSystem || undefined : undefined;
+  delete memory.passwordRecoverySystem;
   const withdrawalEvidenceMediaId = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalEvidenceMediaId : undefined;
   delete memory.withdrawalEvidenceMediaId;
   const pendingBillingChoice = memory.billingChoicePending;
@@ -1210,6 +1216,29 @@ async function answer(
         'Nimepokea taarifa kwamba hukuidhinisha muamala huo. Unahitaji ukaguzi wa haraka wa timu ya malipo. Kama muamala unaonekana pia kwa mtoa huduma wako wa malipo, uripoti kupitia njia yake rasmi. Ficha PIN, nenosiri na OTP kwenye taarifa utakazotuma hapa.',
         'I’ve received your report that you did not authorize the transaction. Our payments team needs to review it promptly. If it also appears with your payment provider, report it through their official channel. Keep your PIN, password and verification codes private.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_dispute' };
+    }
+    const recovery = !photo && passwordRecoveryIssue(newest, passwordRecoverySystem);
+    if (recovery) {
+      const { system, stage } = recovery;
+      delete memory.dashboardQuestion;
+      if (stage !== 'no_mailbox') return {
+        body: passwordRecoveryHelp(system, stage, say), memory: { ...memory, language, passwordRecoverySystem: system },
+      };
+      const problem = say(
+        'Mteja amesema hana ufikiaji wa email ya akaunti inayotumika kurejesha nenosiri.',
+        'The customer reports losing access to the account email used for password recovery.');
+      if (memory.handoffPending && memory.lastSupport?.system === system && memory.lastSupport.problem === problem) {
+        return { body: say('Timu tayari ina ombi lako la kurejesha akaunti. Watawasiliana nawe hapa.',
+          'Support already has your account recovery request. They’ll follow up here.'), memory: { ...memory, language } };
+      }
+      delete memory.support;
+      delete memory.supportUpdate;
+      delete memory.diagnosticRequest;
+      memory.lastSupport = { system, problem };
+      return { body: say(
+        `Kwa kuwa huna ufikiaji wa email ya akaunti ya ${systemLabel(system)}, timu ya msaada itakuelekeza jinsi ya kuthibitisha umiliki wa akaunti. Nimepeleka ombi lako kwa timu. Ficha nenosiri na code za uthibitisho kwenye chat hii.`,
+        `Since you can’t access the email on your ${systemLabel(system)} account, our support team will guide you through proving account ownership. I’ve sent them your request. Keep passwords and verification codes out of this chat.`),
+      memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
     const pendingScreen = !newSite && pendingStatusScreen(newest, memory);
     if (!newSite && memory.support && confirmsActivePlanDuringDeviceCheck(newest, memory.support)) {
@@ -1408,10 +1437,11 @@ async function answer(
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
       const statedSystem = systemFrom(newest);
-      const system = topic === 'account_password' ? statedSystem :
+      const system = topic === 'account_password' ? passwordSystemFor(newest) :
         statedSystem || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (topic === 'subscription_renewal' && system) memory.system = system;
+      if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
       if ((topic === 'package_change' || topic === 'speed_change') && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
@@ -1998,9 +2028,10 @@ async function answer(
         pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout')) {
     const topic = pendingDashboard === 'sales_step' && decision.dashboardTopic === 'sales_demand'
       ? 'sales_payment' : decision.dashboardTopic;
-    const system = systemFrom(newest) ||
+    const system = topic === 'account_password' ? passwordSystemFor(newest) : systemFrom(newest) ||
       (['package_change', 'portal_packages', 'subscription_change', 'package_speed'].includes(topic) && packageSystem) || memory.systemInUse || memory.system || '';
     memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
+    if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
     if ((topic === 'package_change' || topic === 'speed_change') && system) memory.dashboardPackageSystem = system;
     return result(dashboardHelp(topic, system, say, newest));
   }

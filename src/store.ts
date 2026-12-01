@@ -39,6 +39,7 @@ export interface Conversation {
     systemInUse?: 'wotefy' | 'lubfy';
     billingChoicePending?: true;
     dashboardQuestion?: import('./dashboard-help.js').DashboardQuestion;
+    passwordRecoverySystem?: 'wotefy' | 'lubfy';
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
     withdrawalEvidenceMediaId?: string;
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
