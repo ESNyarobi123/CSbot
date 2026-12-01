@@ -1209,6 +1209,8 @@ async function answer(
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
+  const pendingExpansion = memory.omadaExpansion;
+  if (!onlyDetect) delete memory.omadaExpansion;
   const discussedProduct = !newSite ? memory.discussedProduct : undefined;
   if (!onlyDetect) delete memory.discussedProduct;
   const previousDeviceAddress = !newSite ? memory.deviceAddress : undefined;
@@ -1524,8 +1526,9 @@ async function answer(
       return { body: await omadaSubscriptionAnswer(planCapacity, say), memory: { ...memory, language },
         trace: ['Checked live subscription pricing and Omada capacity'] };
     }
-    const expandedHotspot = !photo && !quotationWords.test(newest) && extraOmadaAccessPoint(newest, memory, say, previousCustomerText);
-    if (expandedHotspot) return { body: expandedHotspot, memory: { ...memory, language } };
+    const expandedHotspot = !photo && !quotationWords.test(newest) &&
+      extraOmadaAccessPoint(newest, memory, say, previousCustomerText, pendingExpansion);
+    if (expandedHotspot) return { body: expandedHotspot.body, memory: { ...memory, language, omadaExpansion: expandedHotspot.context } };
     const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);

@@ -31,6 +31,7 @@ export interface Conversation {
     omadaBandChoicePending?: SharedNetworkContext;
     eap225MeshLabel?: { model?: 'EAP225' | 'EAP225-Outdoor'; version?: string; awaitingSpacing?: true };
     ssidHelp?: import('./installation-guide.js').SsidHelpContext;
+    omadaExpansion?: import('./installation-guide.js').OmadaExpansionContext;
     paymentSettingsPending?: true;
     paymentHelp?: import('./payment-help.js').PaymentHelpContext;
     preferredName?: string;

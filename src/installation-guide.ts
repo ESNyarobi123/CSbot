@@ -1,5 +1,6 @@
 import { emailOf, supportQuestion, systemFrom, systemLabel } from './customer-text.js';
 import type { Conversation } from './store.js';
+import { dashboardHelp } from './dashboard-help.js';
 
 type Say = (sw: string, en: string) => string;
 type System = NonNullable<Conversation['memory']['system']>;
@@ -16,6 +17,7 @@ export type SetupContext = { family?: Family; system?: System; model?: string; f
 type SsidAction = 'hide' | 'stop';
 export type SsidHelpContext = { omada: boolean; action?: SsidAction };
 export type SharedNetworkContext = true | 'model' | 'mobile_model';
+export type OmadaExpansionContext = { site: 'same' | 'different'; system?: System; checkingController?: true };
 
 export function networkEquipmentRoles(text: string, say: Say) {
   const router = /\brouter\b/i.test(text);
@@ -167,24 +169,50 @@ function omadaRequirements(text: string, memory: Conversation['memory'], say: Sa
   return [routerAnswer, !billing || ordinary ? standalone : '', !ordinary || billing ? paid : '', question].filter(Boolean).join('\n\n');
 }
 
-export function extraOmadaAccessPoint(text: string, memory: Conversation['memory'], say: Say, previous?: string) {
-  if (supportQuestion(text) || pricing.test(text)) return;
+function omadaAdoptionHelp(say: Say) {
+  return say(
+    'Fungua site husika kwenye Omada Controller na uangalie *Devices*. Linganisha kifaa na MAC iliyo kwenye lebo. Kikionekana kama *Pending*, chagua *Adopt* kwenye kifaa hicho. Kama hakionekani, niambie kama Controller ipo kwenye mtandao uleule au iko mbali.',
+    'Open the correct site in Omada Controller and check *Devices*. Match the device to the MAC on its label. If it appears as *Pending*, select *Adopt* for that device. If it doesn’t appear, tell me whether the controller is on the same network or remote.');
+}
+
+export function extraOmadaAccessPoint(text: string, memory: Conversation['memory'], say: Say, previous?: string, pending?: OmadaExpansionContext) {
+  if (pricing.test(text)) return;
   const ap = /\b(?:aps?|eap(?:[ -]?\d+)?|access?\s*points?)\b/i;
   const additional = /\b(?:kuongeza|ongeza|nikiongeza|nikitaka kuongeza|nyingine|nyengine|mpya|add(?:ing)?|another|extra|additional|second|new)\b/i;
   const billing = /\b(?:billing|subscription|mfumo|portal)\b/i;
-  if (!ap.test(text) || !additional.test(text) || !billing.test(text)) return;
   const namedFamilies = families.filter(([, pattern]) => pattern.test(text));
   if (namedFamilies.some(([family]) => family !== 'omada')) return;
-  const siteSystem = systemFrom(text) || systemFrom(previous ?? '') || memory.systemInUse || memory.system;
+  const platform = systemFrom(text);
+  const siteSystem = platform || pending?.system || systemFrom(previous ?? '') || memory.systemInUse || memory.system;
   const family = namedFamilies[0]?.[0] ?? familyOf(previous ?? '') ?? memory.setup?.family;
-  if (family ? family !== 'omada' : siteSystem !== 'wotefy') return;
-  const differentSite = /\b(?:site (?:mpya|tofauti|nyingine)|eneo (?:jipya|tofauti|jingine)|(?:new|another|different|separate) site)\b/i.test(text);
-  if (differentSite) return say(
+  const differentSite = /\b(?:site (?:yangu |hiyo )?(?:mpya|tofauti|nyingine)|eneo (?:jipya|tofauti|jingine)|(?:new|another|different|separate) site)\b/i.test(text);
+  const sameSite = /\b(?:site (?:ile ?ile|hiyo ?hiyo|hiyohiyo)|(?:the )?same site)\b/i.test(text);
+  const context: OmadaExpansionContext = { site: differentSite ? 'different' : sameSite ? 'same' : pending?.site ?? 'same', system: siteSystem || undefined };
+  const missingDevice = /\b(?:sioni (?:kifaa|[ae]p)|kifaa hakionekani|[ae]p haionekani|(?:device|ap|eap) (?:isn.t listed|doesn.t show up)|(?:can.t|cannot) see (?:the )?(?:device|ap|eap))\b/i.test(text);
+  const adoptionQuestion = /\b(?:adopt(?:ing|ion)?|adopti|naiadopt|nai-adopt|nitaadopt)\b/i.test(text) &&
+    /\b(?:jinsi|namna|hatua|vipi|vp|nawezaje|how|steps)\b/i.test(text);
+  if (pending && missingDevice) return { context: { ...context, checkingController: true as const }, body: say(
+    'Hakikisha AP ina umeme wa PoE na waya wake umeunganishwa kwenye mtandao wa site. Kwenye *Devices* ya Omada Controller, chagua site husika na utafute kwa MAC iliyo kwenye lebo. Controller ipo kwenye mtandao huo huo au iko mbali?',
+    'Check that the AP has PoE power and that its Ethernet cable connects to the site network. In Omada Controller’s *Devices*, select the correct site and look for the MAC on the label. Is your controller on that network or hosted elsewhere?') };
+  if (pending && adoptionQuestion && !supportQuestion(text)) return { context, body: omadaAdoptionHelp(say) };
+  if (pending?.checkingController && !supportQuestion(text)) {
+    const location = /^(?:(?:controller|iko|ipo|kwenye|it is|it's|on|the|a)\s+)*(mbali|cloud|remote|hosted|mtandao (?:uleule|huo ?huo)|same network|local)(?:\s+(?:mkuu|kaka|boss))?[.!? ]*$/i.exec(text.trim())?.[1];
+    if (location) return { context, body: /^(?:local|same network|mtandao)/i.test(location) ? say(
+      'Kwa Controller ya ndani, angalia kwenye orodha ya DHCP ya router kama AP imepata IP. Kisha hakiki Controller na AP zipo kwenye mtandao unaoruhusu zionane. Ukiona AP kwenye DHCP lakini haionekani kwenye *Devices*, niambie kama AP na Controller ziko kwenye VLAN tofauti.',
+      'For a local controller, check the router’s DHCP list for the AP’s IP. Verify that the controller and AP are on networks that can reach each other. If DHCP lists the AP but Devices doesn’t, are they on different VLANs?')
+      : dashboardHelp('controller_address', siteSystem || '', say) };
+  }
+  const fullRequest = ap.test(text) && additional.test(text) && billing.test(text);
+  const changesPlatform = platform && /^(?:(?:ndio|ndiyo|sawa|ila|na|lakini|kwenye|kwa|ni|ok|yes|but|and|on|with)\s+)*(?:lub[ -]?fy|wote[ -]?fy|ss[ -]?domada)(?:\s+(?:je|mkuu|then|though))?[.!? ]*$/i.test(text.trim());
+  const scopeAnswer = pending && text.trim().split(/\s+/).length <= 10 && (differentSite || sameSite || changesPlatform);
+  if (supportQuestion(text) || (!fullRequest && !scopeAnswer) ||
+      (!pending && (family ? family !== 'omada' : siteSystem !== 'wotefy'))) return;
+  if (context.site === 'different') return { context, body: say(
     'Kwa site mpya, sajili AP kwenye site hiyo ya Omada Controller, kisha hakiki site imeunganishwa na mfumo wa billing na portal yake imewekwa. Angalia kama mpango wako wa sasa una nafasi ya site na AP nyingine kabla ya kubadili mpango.',
-    'For a new site, adopt the AP in that Omada Controller site, then check that the site is linked to billing and has its portal configured. Check your current plan’s site and device limits before changing plans.');
-  return say(
+    'For a new site, adopt the AP in that Omada Controller site, then check that the site is linked to billing and has its portal configured. Check your current plan’s site and device limits before changing plans.') };
+  return { context, body: say(
     'Kwenye site ileile, AP mpya ya Omada inaweza kutumia billing iliyopo. I-adopt kwenye site hiyo katika Omada Controller, hakikisha *WLAN Group* yake inatangaza SSID ya wageni iliyopo, kisha jaribu kwa simu kama portal inafunguka. Angalia pia kama mpango wako una nafasi ya AP nyingine.',
-    'On the same site, another Omada AP can use the existing billing setup. Adopt it in that Omada Controller site, check its *WLAN Group* broadcasts the existing guest SSID, and test that the portal opens on a phone. Check that your current plan has room for another AP.');
+    'On the same site, another Omada AP can use the existing billing setup. Adopt it in that Omada Controller site, check its *WLAN Group* broadcasts the existing guest SSID, and test that the portal opens on a phone. Check that your current plan has room for another AP.') };
 }
 
 export function installationGuide(text: string, memory: Conversation['memory'], say: Say) {
@@ -196,9 +224,7 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   const system = systemFrom(text);
   const named = familyOf(text);
   const asksAdoptionSteps = /\b(?:jinsi ya|namna ya|hatua za|how (?:to|do i|can i|should i))\s+(?:ku[ -]?)?(?:re[ -]?)?adopt\b/i.test(text);
-  if (named === 'omada' && asksAdoptionSteps && !pricing.test(text) && !supportQuestion(text)) return say(
-    'Fungua site husika kwenye Omada Controller na uangalie *Devices*. Linganisha kifaa na MAC iliyo kwenye lebo. Kikionekana kama *Pending*, chagua *Adopt* kwenye kifaa hicho. Kama hakionekani, niambie kama Controller ipo kwenye mtandao uleule au iko mbali.',
-    'Open the correct site in Omada Controller and check *Devices*. Match the device to the MAC on its label. If it appears as *Pending*, select *Adopt* for that device. If it doesn’t appear, tell me whether the controller is on the same network or remote.');
+  if (named === 'omada' && asksAdoptionSteps && !pricing.test(text) && !supportQuestion(text)) return omadaAdoptionHelp(say);
   const writtenModel = modelOf(text);
   const writtenFirmware = firmwareOf(text);
   const followUp = memory.setup && text.trim().split(/\s+/).length <= 5 && (system || named || writtenModel || writtenFirmware);

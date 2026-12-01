@@ -1293,12 +1293,31 @@ test('an additional Omada AP reuses an existing site’s billing with a separate
   assert.match(extra.body,/site ileile.*billing iliyopo.*WLAN Group.*SSID.*portal.*mpango/);
   assert.doesNotMatch(extra.body,/POST |server\.ssdomada|SSID mpya wazi/);
   assert.equal(extra.handoff,undefined);
+  const adoption = await say('Nai adopt vipi?',extra.memory);
+  assert.match(adoption.body,/Devices.*MAC.*Pending.*Adopt/);
+  const another = await say('Kama iko site nyingine je?',adoption.memory);
+  assert.match(another.body,/site mpya.*portal.*mpango/);
+  assert.equal(another.memory.omadaExpansion.site,'different');
+  const missing = await say('Ile site ileile lakini sioni kifaa',another.memory);
+  assert.match(missing.body,/PoE.*Devices.*MAC.*iko mbali/);
+  assert.equal(missing.memory.omadaExpansion.site,'same');
+  assert.equal(missing.handoff,undefined);
+  const local = await say('Mtandao huo huo',missing.memory);
+  assert.match(local.body,/DHCP.*Devices.*VLAN/);
+  const remote = await say('Iko mbali',missing.memory);
+  assert.match(remote.body,/WoteFy.*Devices.*Add device.*Inform URL/);
+  const alternatePlatform = await say('Ndio ila kwenye LubFy je?',another.memory);
+  assert.equal(alternatePlatform.memory.omadaExpansion.system,'lubfy');
+  const unrelated = await say('LubFy ni nini?',extra.memory);
+  assert.equal(unrelated.memory.omadaExpansion,undefined);
   const newSite = await say('Does a second Omada AP for a new site need a separate LubFy subscription?',{language:'en'});
   assert.match(newSite.body,/new site.*linked to billing.*site and device limits/);
   const context = await say('What about adding another access point to the billing system?',{language:'en'},[
     {direction:'inbound',body:'I already have an Omada AP on this site'},
   ]);
   assert.match(context.body,/same site.*existing billing setup/);
+  const englishAdoption = await say('How do I adopt it?',context.memory);
+  assert.match(englishAdoption.body,/Devices.*MAC.*Pending.*Adopt/);
   const failed = await say("I can't add another Omada access point to the billing system on WoteFy",current);
   assert.match(failed.body,/selected the site.*already listed/);
 });
