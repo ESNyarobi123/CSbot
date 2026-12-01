@@ -23,7 +23,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
+import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1224,7 +1224,9 @@ async function answer(
   const passwordRecoverySystem = !newSite ? memory.passwordRecoverySystem || earlierPasswordSystem || undefined : undefined;
   delete memory.passwordRecoverySystem;
   const withdrawalEvidenceMediaId = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalEvidenceMediaId : undefined;
+  const withdrawalReportedStatus = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalReportedStatus : undefined;
   delete memory.withdrawalEvidenceMediaId;
+  delete memory.withdrawalReportedStatus;
   const pendingBillingChoice = memory.billingChoicePending;
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
   const pendingMeshLabel = memory.eap225MeshLabel;
@@ -1313,7 +1315,8 @@ async function answer(
         `Since you can’t access the email on your ${systemLabel(system)} account, our support team will guide you through proving account ownership. I’ve sent them your request. Keep passwords and verification codes out of this chat.`),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
-    const withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo));
+    const withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo),
+      withdrawalReportedStatus === 'Completed' || withdrawalReportedStatus === 'CompletedNotReceived');
     if (photo && !withdrawalStatus && !quotationWords.test(newest) &&
         /\b(?:pending|inachakatwa|inasubiri)\b/i.test(newest) &&
         !/\b(?:vocha|voucher|checkout|router|kifaa|device|invoice|receipt|risiti|paid|nimelipa)\b/i.test(newest)) {
@@ -1377,14 +1380,19 @@ async function answer(
     if (paymentDetails) {
       const voucher = pendingDashboard === 'pending_payment_details' && voucherCheckoutContext(newest, memory.support)
         ? memory.support : undefined;
+      const completedWithdrawal = pendingDashboard === 'pending_withdrawal_details' &&
+        (withdrawalStatus === 'completed_missing' || withdrawalReportedStatus === 'CompletedNotReceived');
+      const reportedStatus = completedWithdrawal ? 'Completed' : withdrawalReportedStatus ?? voucher?.paymentStatus;
       memory.lastSupport = {
         problem: voucher?.problem ?? (pendingDashboard === 'pending_withdrawal_details'
-          ? say('Ombi la kutoa pesa linaonyesha Pending.', 'Withdrawal is showing Pending.')
+          ? completedWithdrawal ? say('Mteja anaripoti ombi linaonyesha Completed lakini fedha hazijafika.',
+            'Customer reports the withdrawal shows Completed but funds have not arrived.')
+            : say('Mteja anaomba kufuatilia ombi la kutoa pesa.', 'Customer requests a withdrawal status check.')
           : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.')),
         system: systemFrom(newest) || voucher?.system || memory.system || memory.systemInUse,
         email: voucher?.email,
-        checkResult: voucher?.paymentStatus && !/\bHali\b/i.test(paymentDetails)
-          ? paymentDetails + ' · Hali ' + voucher.paymentStatus : paymentDetails,
+        checkResult: reportedStatus && !/\bHali\b/i.test(paymentDetails)
+          ? paymentDetails + ' · Hali ' + reportedStatus : paymentDetails,
         evidenceMediaId: pendingDashboard === 'pending_withdrawal_details'
           ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId
           : voucher && (screenshotMediaId(photo) ?? voucher.evidenceMediaId),
@@ -1433,7 +1441,13 @@ async function answer(
       if (help.withdrawal) {
         const evidenceMediaId = screenshotMediaId(photo) ?? withdrawalEvidenceMediaId;
         if (evidenceMediaId) memory.withdrawalEvidenceMediaId = evidenceMediaId;
+        memory.withdrawalReportedStatus = withdrawalStatus === 'completed_missing' ? 'CompletedNotReceived'
+          : withdrawalStatus === 'completed_status' ? 'Completed'
+          : withdrawalStatus === 'pending_status' ? 'Pending' : withdrawalReportedStatus;
         if (withdrawalStatus === 'screenshot') return withdrawalScreenshotReply({ ...memory, language }, evidenceMediaId, say);
+        if (withdrawalStatus === 'timing' || withdrawalStatus === 'completed_missing' || withdrawalStatus === 'completed_status') {
+          return { body: withdrawalTrackingHelp(system, say, withdrawalStatus), memory: { ...memory, language } };
+        }
       }
       return { body: help.body, memory: { ...memory, language } };
     }

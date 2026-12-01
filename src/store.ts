@@ -46,6 +46,7 @@ export interface Conversation {
     passwordRecoverySystem?: 'wotefy' | 'lubfy';
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
     withdrawalEvidenceMediaId?: string;
+    withdrawalReportedStatus?: 'Pending' | 'Completed' | 'CompletedNotReceived';
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     product?: { id: string; name: string };
     /** The device just discussed, which can differ from the one on the quote. */

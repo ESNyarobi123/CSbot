@@ -22,17 +22,39 @@ export function reportsUnauthorizedPayment(text: string) {
 const pendingFunds = /\b(?:pending|inachakatwa|yanasubiri|inasubiri uthibitisho|still processing)\b/i;
 const paymentTypeAnswer = /^(?:(?:ni|ya|ni ya|kuhusu|it.s|it is|a|the)\s+)*(?:kutoa(?: (?:pesa|fedha))?|withdrawal|payout|malipo(?: (?:ya mteja|niliyofanya|niliyopokea))?|payment|transfer)[.! ]*$/i;
 
-export function pendingWithdrawalTurn(text: string, question?: string, photo = false) {
+export function pendingWithdrawalTurn(text: string, question?: string, photo = false, completedPreviously = false) {
   const ongoing = question === 'pending_withdrawal_details';
   const late = /\b(?:inaka(?:wia|chelewa)|inachelewa|inakaa muda|inachukua (?:muda|mda)|haijatoka|haijafika|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
-  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)toa\s+(?:pesa|fedha|salio|hela)\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b/i.test(text);
+  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)(?:toa\s+(?:pesa|fedha|salio|hela)|fanya\s+(?:withdraw(?:al)?|payout)|omba\s+kutoa)\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
+  const notReceived = /\b(?:sijapokea|hajapokea|haija(?:fika|ingia|toka)|(?:haven.t|hasn.t|have not|has not|didn.t|did not) received?|(?:not|never) received|nothing (?:arrived|has arrived))\b/i;
+  if ((ongoing || reportedWithdrawal || withdrawal.test(text)) && notReceived.test(text) &&
+      (completedPreviously && ongoing || /\b(?:completed|successful|imekamilika|yamekamilika)\b/i.test(text)) &&
+      !/\b(?:not completed|haijakamilika|bado pending|still pending)\b/i.test(text)) return 'completed_missing';
+  const timing = /\b(?:naweza kupata|nitapata|nitapokea|inafika lini|itafika|itatoka|itatimia|lini|when (?:will|can|should)|how long|will (?:it|the (?:withdrawal|payout)) (?:arrive|reach|come through)|(?:can|will) i (?:get|receive))\b/i;
+  if ((reportedWithdrawal || ongoing) && timing.test(text) && !correctsPayment.test(text)) return 'timing';
   if (reportedWithdrawal && (late.test(text) || pendingFunds.test(text))) return 'report';
   if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
-  if (supportSystemAnswer(text) || /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|it says|i see)\s+)?pending(?:\s+(?:naona|mkuu|kaka|boss))?[.! ]*$/i.test(text.trim())) return 'report';
+  const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|it says|it shows|i see)\s+)?(pending|completed|imekamilika)(?:\s+(?:naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
+  if (status) return status === 'pending' ? 'pending_status' : 'completed_status';
+  if (supportSystemAnswer(text)) return 'report';
   if (photo && (/^\s*(?:\[WhatsApp (?:image|album)\]\s*)+$/i.test(text) ||
     (pendingFunds.test(text) && !/\b(?:vocha|voucher|wifi|wi-fi|payment|malipo|checkout)\b/i.test(text)))) return 'screenshot';
+}
+
+export function withdrawalTrackingHelp(system: ReturnType<typeof systemFrom>, say: Say, kind: 'timing' | 'completed_missing' | 'completed_status') {
+  const section = system === 'wotefy' ? '*Withdrawals*' : system === 'lubfy' ? say('historia ya kutoa pesa kwenye *Wallet*',
+    'withdrawal history under *Wallet*') : say('historia ya kutoa pesa kwenye akaunti yako', 'your account’s withdrawal history');
+  if (kind === 'completed_missing') return say(
+    'Kwa kuwa ombi linaonyesha *Completed* lakini fedha hazijafika, niandikie tarehe na kiasi kama vinavyoonekana kwenye ombi. Hivyo vitasaidia timu kufuatilia muamala. Ficha PIN na OTP.',
+    'Since the withdrawal shows *Completed* but the funds haven’t arrived, send the date and amount shown on the request. The team can use those details to trace it. Keep your PIN and one-time codes private.');
+  if (kind === 'completed_status') return say(
+    'Umeona *Completed* kwenye ombi. Je, fedha zinaonekana kwenye akaunti au huduma ya simu ulikochagua kuzipokea?',
+    'You’re seeing *Completed* on the request. Are the funds visible in the account or mobile money service you selected?');
+  return say(
+    `Sina muda uliothibitishwa wa fedha hizo kufika. Fungua ${section} na uchague ombi hilo. Linaonyesha *Pending*, *Completed* au hali nyingine?`,
+    `I can’t confirm when those funds will arrive. Open ${section} and select the request. Does it show *Pending*, *Completed*, or another status?`);
 }
 
 export function pendingStatusScreen(text: string, memory: Conversation['memory']) {

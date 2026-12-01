@@ -541,6 +541,36 @@ test('a delayed withdrawal keeps its meaning through a correction and an uncapta
   assert.match(english.body, /withdrawal history under \*Wallet\*/);
 });
 
+test('withdrawal timing checks the request status and retains a completed payout that did not arrive', async () => {
+  const start = await say('nimefanya withdraw, naweza kupata mchana huu, niko na kipengele hapa, nilijua ni auto chap.',
+    { language: 'sw', systemInUse: 'lubfy' });
+  assert.match(start.body, /Sina muda uliothibitishwa.*Wallet.*Pending.*Completed/);
+  assert.equal(start.memory.dashboardQuestion, 'pending_withdrawal_details');
+  assert.equal(start.handoff, undefined);
+  const pending = await say('Inaonyesha Pending', start.memory);
+  assert.match(pending.body, /Wallet.*Tarehe.*Kiasi/);
+  assert.equal(pending.memory.withdrawalReportedStatus, 'Pending');
+  const statusOnly = await say('It shows Completed', { ...start.memory, language: 'en' });
+  assert.match(statusOnly.body, /Completed.*Are the funds visible/);
+  assert.equal(statusOnly.memory.withdrawalReportedStatus, 'Completed');
+  const missing = await say('I haven’t received it', statusOnly.memory);
+  assert.equal(missing.memory.withdrawalReportedStatus, 'CompletedNotReceived');
+  const completed = await say('It shows Completed but I haven’t received it', { ...start.memory, language: 'en' });
+  assert.match(completed.body, /Completed.*funds haven’t arrived.*date and amount/);
+  assert.equal(completed.memory.withdrawalReportedStatus, 'CompletedNotReceived');
+  assert.equal(completed.handoff, undefined);
+  const review = await say('2026-12-01, TZS 20,000', completed.memory);
+  assert.equal(review.supportAlert, 'payment_review');
+  assert.match(review.memory.lastSupport.problem, /Completed.*not arrived/);
+  assert.match(review.memory.lastSupport.checkResult, /2026-12-01.*TZS 20,000.*Completed/);
+  assert.equal(review.memory.withdrawalReportedStatus, undefined);
+  const english = await say('I requested a withdrawal earlier. Will it arrive tonight?',
+    { language: 'en', systemInUse: 'wotefy' });
+  assert.match(english.body, /can’t confirm.*Withdrawals.*Pending.*Completed/);
+  const future = await say('If I withdraw later, will it arrive tonight?', { language: 'en' });
+  assert.doesNotMatch(future.body, /select the request/);
+});
+
 test('a Pending device screen remains a device check when the customer confirms the plan is active', async () => {
   const screen = supportScreenFromText('Pending\nRetry Portal Forget Delete\nConnected clients');
   assert.equal(screen.screenProblem, 'device_pending');

@@ -301,7 +301,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
         (!hasPhoto && voucherCheckoutObservation(newest, conversation.memory)) ||
         confirmsActivePlanDuringDeviceCheck(newest, conversation.memory.support) ||
-        pendingWithdrawalTurn(newest, conversation.memory.dashboardQuestion, hasPhoto) ||
+        pendingWithdrawalTurn(newest, conversation.memory.dashboardQuestion, hasPhoto,
+          conversation.memory.withdrawalReportedStatus === 'Completed' || conversation.memory.withdrawalReportedStatus === 'CompletedNotReceived') ||
         pendingStatusScreen(newest, conversation.memory) ||
         asksAboutPendingFunds(newest, conversation.memory.dashboardQuestion === 'pending_payment_type') ||
         paymentDetailsForReview(newest, conversation.memory.dashboardQuestion);
