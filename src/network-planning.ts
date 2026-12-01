@@ -136,6 +136,16 @@ export function listedPositions(text: string, shownCount: number) {
   return [...new Set(normalized.match(/\d+/g)!.map(Number))];
 }
 
+export function listedCapabilityQuestion(text: string) {
+  const question = text.trim().replace(/^(?:je|does|is|can)\s+/i, '');
+  const howFar = /^how far (?:can|does) (.+?) (?:reach|cover)\b/i.exec(question);
+  if (howFar) return { subject: howFar[1], kind: 'range' as const };
+  const predicate = /\s+(?:(?<range>(?:inafika|inafikia|inaenda) (?:umbali gani|mita ngapi)|(?:range|coverage) (?:yake|ni gani))|(?<wifi>(?:ina(?:toa|weza kutoa)?|has|have|broadcasts?|supports?) (?:built[ -]in )?wi[ -]?fi(?: (?:ndani|yake))?)|(?<deployment>(?:inafaa|inaweza kutumika|izuri|works?|be used|suitable|for) (?:kwa |kutumika )?(?:ndani|nje|indoors?|outdoors?)))\b/i.exec(question);
+  const subject = predicate && question.slice(0, predicate.index).replace(/^[, ]+|[, ]+$/g, '');
+  const kind = predicate?.groups?.range ? 'range' : predicate?.groups?.wifi ? 'wifi' : 'deployment';
+  if (subject) return { subject, kind } as const;
+}
+
 export async function recommendListedAccessPoint(client: PoolClient, shown: string[], memory: Memory, say: Say, brand?: RegExp) {
   const req = memory.requirements;
   const distance = req?.coverageMeters;

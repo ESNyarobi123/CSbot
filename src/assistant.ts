@@ -24,13 +24,13 @@ import {
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
-import { extendCoverage, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
+import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
 export { customerProfile, emailOf, messageLanguage, smallTalkOnly, supportQuestion } from './customer-text.js';
 export { supportIntake, supportSummary } from './support.js';
 import { log, row } from './db.js';
-import { sheetFor, specsFor, specsForMany, specLines } from './specs.js';
+import { sheetFor, specKey, specKeys, specsFor, specsForMany, specLines } from './specs.js';
 import { cableQuote, catalog, isModelReference, modelQuery, money, planKind, readPlans, readProduct, requestedBrand, retryableSourceFailure, searchProducts, systemName } from './pos.js';
 import type { Conversation, Stage } from './store.js';
 
@@ -449,11 +449,30 @@ function catalogueDeviceCategory(name: string, category = '') {
 const rangeWords = /\b(umbali|mbali gani|coverage|range|inafikia|inaenda (?:mita|meters?|metres?)|kufikia|reach|distance|how far|radius|eneo gani|eneo kubwa)\b/i;
 const asksReach = /\b(?:inaenda (?:mita ngapi|umbali gani)|inafika mita ngapi|how far does (?:it|this (?:ap|device)) reach)\b/i;
 
-async function productRange(client: PoolClient, id: string, say: (sw: string, en: string) => string) {
+async function answerDeviceSpecification(client: PoolClient, id: string, say: (sw: string, en: string) => string,
+  kind: 'range' | 'deployment' | 'wifi' = 'range') {
   try {
     const { product } = await readProduct(id);
-    const sheet = await specsFor(product, client);
-    const recorded = sheet?.verified ? sheet.coverage_m : undefined;
+    const spec = await specsFor(product, client);
+    const sheet = spec?.verified ? spec : undefined;
+    if (kind === 'wifi') {
+      const name = sheet?.wifi === 'Wired only' ? sheet.model : product.name;
+      if (sheet?.wifi === 'Wired only') return say(
+        `${name} ni router ya waya. Haina Wi-Fi iliyojengewa ndani. Ili simu ziunganishwe kwa Wi-Fi, ongeza access point inayounganishwa nayo kwa Ethernet.`,
+        `${name} is a wired router without built-in Wi-Fi. To connect phones over Wi-Fi, add an access point connected to it by Ethernet.`);
+      if (sheet?.wifi) return say(`${name} ina Wi-Fi iliyojengewa ndani (${sheet.wifi}).`,
+        `${name} has built-in Wi-Fi (${sheet.wifi}).`);
+      return say(`Kwa ${name}, bado sijathibitisha kama ina Wi-Fi iliyojengewa ndani.`,
+        `I haven’t verified whether ${name} has built-in Wi-Fi.`);
+    }
+    if (kind === 'deployment') {
+      if (!sheet?.deployment) return say(`Kwa ${product.name}, bado sijathibitisha kama inafaa kutumika ndani au nje.`,
+        `I haven’t verified whether ${product.name} is rated for indoor or outdoor use.`);
+      const use = sheet.deployment === 'both' ? 'ndani na nje' : sheet.deployment === 'outdoor' ? 'nje' : 'ndani ya jengo';
+      const useEn = sheet.deployment === 'both' ? 'indoor and outdoor use' : `${sheet.deployment} use`;
+      return say(`${product.name} imeundwa kutumika ${use}.`, `${product.name} is designed for ${useEn}.`);
+    }
+    const recorded = sheet?.coverage_m;
     return recorded
       ? say(`${product.name} ina rekodi ya hadi mita ${recorded} kwenye eneo la wazi. Kuta na vizuizi vinaweza kupunguza umbali huo.`,
         `${product.name} is rated up to ${recorded} metres in an open area. Walls and obstacles can reduce that range.`)
@@ -1688,6 +1707,40 @@ async function answer(
     const shown = memory.lastOptionIds ?? memory.productOptions?.map(item => item.id) ?? [];
     const firstListed = memory.productOptions?.find(item => item.id === shown[0]);
     const currentList = lastReplyWasList && firstListed && previousReply.includes(`1. ${firstListed.name}`);
+    const capability = !photo && !supportQuestion(newest) && !priceWords.test(newest) && !quotationWords.test(newest) &&
+      !cableWords.test(newest) && listedCapabilityQuestion(newest);
+    if (capability) {
+      const { subject, kind } = capability;
+      const index = listedPosition(subject);
+      const pointed = /^(?:hiyo|ile|hicho|hiki|that|this|it)(?:\s|$)/i.test(subject);
+      const namedCategory = pointed && deviceQuery(subject);
+      const visibleOptions = memory.productOptions?.filter(item => shown.includes(item.id)) ?? [];
+      const candidates = namedCategory ? visibleOptions.filter(item =>
+        catalogueDeviceCategory(item.name) === namedCategory) : [];
+      const selected = index ? listedChoice(subject, memory)
+        : candidates.length === 1 ? candidates[0]
+        : pointed && !namedCategory && firstListed && previousReply.includes(`1. ${firstListed.name}`) && shown.length === 1
+          ? firstListed : undefined;
+      if ((index && !selected) || (namedCategory && candidates.length > 1)) return { body: say(
+        'Niambie namba sahihi kutoka kwenye orodha ya mwisho au jina la modeli, ili nijibu kuhusu kifaa sahihi.',
+        'Tell me the option number from the latest list or the model name so I can check the right device.'),
+      memory: { ...memory, language } };
+      const typedModel = labelModel(subject);
+      const named = !selected && typedModel
+        ? (await searchProducts(subject, 10).catch(() => undefined))?.items.filter(item =>
+          soldAsDevice(item) && specKeys(item).includes(specKey(typedModel))) : undefined;
+      const target = selected ?? (typedModel ? (named?.length === 1 ? named[0] : undefined)
+        : pointed && (!namedCategory || catalogueDeviceCategory(memory.product?.name ?? '') === namedCategory) &&
+          !(firstListed && previousReply.includes(`1. ${firstListed.name}`) && shown.length > 1) ? memory.product : undefined);
+      if (target) {
+        const body = await answerDeviceSpecification(client, target.id, say, kind);
+        return { body: body ?? say(`Kwa sasa sijafanikiwa kuhakiki vipimo vya ${target.name}.`,
+          `I couldn’t verify the specifications for ${target.name} right now.`), memory: { ...memory, language } };
+      }
+      if (pointed || typedModel) return { body: say(
+        'Unamaanisha modeli gani? Kama ipo kwenye orodha, niambie namba yake.',
+        'Which model do you mean? If it’s in the list, tell me its option number.'), memory: { ...memory, language } };
+    }
     const correctingSelection = firstListed && (previousReply.startsWith(`Orodha ya mwisho ina machaguo ${shown.length}.`) ||
       previousReply.startsWith(`The last list has ${shown.length} options.`));
     if (!photo && !memory.documentRequest && !memory.support && (currentList || correctingSelection)) {
@@ -1738,7 +1791,7 @@ async function answer(
     }
     if (!photo && !supportQuestion(newest) && !quotationWords.test(newest) && !cableWords.test(newest) &&
         !installationWords.test(newest) && memory.product && asksReach.test(newest) && !namesNewDevice(newest)) {
-      const body = await productRange(client, memory.product.id, say);
+      const body = await answerDeviceSpecification(client, memory.product.id, say);
       if (body) return { body, memory: { ...memory, language } };
     }
     if (!photo && memory.product && /^(?:karibu\s+|kama\s+)?(?:mita|met(?:re|er)s?)\s*\d{1,4}[.!? ]*$/i.test(newest.trim()) &&
@@ -2915,7 +2968,7 @@ async function answer(
     }
     if (target) {
       if (asksReach.test(newest)) {
-        const body = await productRange(client, target, say);
+        const body = await answerDeviceSpecification(client, target, say);
         if (body) return result(body);
       }
       // The datasheet plus the customer's own site facts, written as one answer.

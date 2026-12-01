@@ -283,6 +283,40 @@ test('catalog alternatives use the quoted device type and re-rank earlier result
   assert.match(selected.body, /EAP 110 — TZS 95,000/);
 });
 
+test('a capability question resolves the referenced list item without changing the quoted device', async () => {
+  const specs = [
+    { model_key: 'ER605', model: 'ER605', verified: true, wifi: 'Wired only' },
+    { model_key: 'EAP110', model: 'EAP110-Outdoor', verified: true, wifi: '802.11n', deployment: 'outdoor', coverage_m: 100 },
+  ];
+  const specClient = { query: async (sql, args) => ({
+    rows: sql.includes('FROM device_specs') ? specs.filter(spec => args[0].includes(spec.model_key)) : [],
+  }) };
+  const memory = { language: 'sw', product: { id: 'ap6', name: 'TP LINK EAP 650' },
+    productOptions: [{ id: 'gateway', name: 'GIGABIT VPN GATEWAY' }, { id: 'ap3', name: 'TP LINK EAP 110' }],
+    lastOptionIds: ['gateway', 'ap3'] };
+  const history = [{ direction: 'outbound', body: '1. GIGABIT VPN GATEWAY\n2. TP LINK EAP 110' }];
+  const ask = (text, state = memory) => customerTurn(specClient, conversation(state), text, history);
+  for (const text of ['Ile ya kwanza ina Wi-Fi ndani?', 'Hiyo gateway ina Wi-Fi?', 'ER605 ina Wi-Fi?']) {
+    const reply = await ask(text);
+    assert.match(reply.body, /ER605.*Haina Wi-Fi.*access point/);
+    assert.doesNotMatch(reply.body, /TZS|EAP 650/);
+    assert.equal(reply.memory.product.id, 'ap6');
+  }
+  const reach = await ask('Ile ya pili inafika mita ngapi?');
+  assert.match(reach.body, /EAP 110.*mita 100/);
+  const outdoor = await ask('Ile ya pili inafaa nje?', reach.memory);
+  assert.match(outdoor.body, /EAP 110.*kutumika nje/);
+  assert.equal(outdoor.memory.product.id, 'ap6');
+  const english = await ask('How far does option 2 reach?', { ...memory, language: 'en' });
+  assert.match(english.body, /EAP 110.*100 metres/);
+  const ambiguous = await ask('Hiyo ina Wi-Fi?');
+  assert.match(ambiguous.body, /Unamaanisha modeli gani/);
+  const missing = await ask('Ile ya nne ina Wi-Fi?');
+  assert.match(missing.body, /namba sahihi kutoka kwenye orodha/);
+  const price = await ask('Bei ya ile ya pili');
+  assert.match(price.body, /EAP 110 — TZS 95,000/);
+});
+
 test('a beginner asking how much equipment costs gets examples from POS and can request more', async () => {
   const starting = await respond(client, conversation({}), 'Nataka nianze Biashara ya kuuza WiFi', []);
   const price = await respond(client, conversation(starting.memory), 'Device bei gani', []);
