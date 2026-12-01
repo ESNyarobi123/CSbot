@@ -3,6 +3,14 @@ import { systemFrom, systemLabel } from './customer-text.js';
 
 type Say = (sw: string, en: string) => string;
 type System = typeof systemName.options[number];
+export type OmadaCapacityCheck = {
+  system?: System;
+  added?: number;
+  registered?: number;
+  registeredSites?: number;
+  newSite: boolean;
+  plan?: string;
+};
 export type OmadaSubscription = { count: number; systems: readonly System[] };
 type Price = { amount: number; currency: string };
 type Device = { id?: string; name: string; category?: string | null; type?: string; price: Price };
@@ -36,12 +44,12 @@ export interface InstallationQuoteContext {
 }
 
 const capacityRequest = /\b(?:plan|mpango|subscription|package|kifurushi)\b.{0,45}\b(?:vifaa|devices?)\s*(\d+|mbili|viwili|tatu|vitatu|nne|vinne|moja|kimoja)\b|\b(?:plan|mpango|subscription|package|kifurushi)\b.{0,45}\b(\d+|mbili|viwili|tatu|vitatu|nne|vinne|moja|kimoja)\s*(?:vifaa|devices?)\b/i;
-const counts: Record<string, number> = { moja: 1, kimoja: 1, mbili: 2, viwili: 2, tatu: 3, vitatu: 3, nne: 4, vinne: 4 };
+const counts: Record<string, number> = { moja: 1, kimoja: 1, mbili: 2, viwili: 2, tatu: 3, vitatu: 3, nne: 4, vinne: 4, one: 1, two: 2, three: 3, four: 4 };
 const planCharge = /\b(?:unalipia|nalipia|tunalipia|italipiwa|ada|subscription|monthly|per month|kwa mwezi|(?:plan|package|mpango)\b.{0,25}\b(?:bei|price|cost))\b/i;
 const wotefyNamed = /\b(?:wote[ -]?fy|ss[ -]?domada)\b/i;
 const lubfyNamed = /\blub[ -]?fy\b/i;
 const omadaDevices = /\b(?:omada|eaps?|eap[ -]?\d+|aps?|access points?)\b/i;
-const deviceCount = /\b(?:aps?|access points?|vifaa?)\s*(?:vi\s*)?(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja)\b|\b(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja)\s*(?:eaps?|aps?|access points?)\b/i;
+const deviceCount = /\b(?:aps?|eaps?|access points?|vifaa?|devices?)\s*(?:vi\s*)?(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja)\b|\b(\d{1,3}|viwili|mbili|vitatu|tatu|vinne|nne|kimoja|moja|one|two|three|four)\s*(?:eaps?|aps?|access points?|devices?)\b/i;
 
 function countedDevices(match: RegExpExecArray | null) {
   const value = (match?.[1] ?? match?.[2])?.toLowerCase();
@@ -49,6 +57,80 @@ function countedDevices(match: RegExpExecArray | null) {
     const count = counts[value] ?? Number(value);
     if (count > 0 && count <= 500) return count;
   }
+}
+
+export async function checkOmadaExpansionCapacity(
+  text: string, say: Say, pending?: OmadaCapacityCheck, context?: { system?: System; site: 'same' | 'different' },
+) {
+  const planCheck = /\b(?:plan|mpango|kifurushi|subscription)\b/i.test(text) &&
+    /\b(?:ita(?:tosha|weza|kubali)|inatosha|inaruhusu|nafasi|can (?:it|my|our)|enough|handle|room|capacity)\b/i.test(text);
+  const adding = /\b(?:nitaongeza|ninaongeza|nikiongeza|kuongeza|ongeza|add(?:ing)?|extra|another|more)\b/i.test(text);
+  const startsCheck = planCheck && adding && omadaDevices.test(text);
+  if (!startsCheck && !pending) return;
+  const explicitSystem = systemFrom(text);
+  const newSite = /\b(?:site (?:mpya|tofauti|nyingine)|(?:new|another|different) site)\b/i.test(text);
+  const registeredClause = /\b(?:tayari nina|nimesajili|vilivyosajiliwa|nina sasa|sasa nina|already (?:have|registered)|currently (?:have|registered))\s+([^,.!?;]+)/i.exec(text)?.[1];
+  const addingClause = /\b(?:nitaongeza|ninaongeza|nikiongeza|kuongeza|ongeza|add(?:ing)?)\s+([^,.!?;]+)/i.exec(text)?.[1];
+  const extraCount = /\b(\d{1,3}|one|two|three|four)\s+(?:more|extra|additional)\s+(?:aps?|eaps?|access points?)\b/i.exec(text);
+  const addedCount = countedDevices(addingClause ? deviceCount.exec(addingClause) : extraCount);
+  const registeredCount = registeredClause ? countedDevices(deviceCount.exec(registeredClause)) : undefined;
+  const sitesCount = /\b(?:site(?:s|\(s\))?\s*(\d{1,3}|moja|mbili|tatu|nne)|(\d{1,3}|one|two|three|four)\s+sites?)\b/i.exec(registeredClause ?? text);
+  const numberOnly = pending && /^(\d{1,3}|moja|mbili|tatu|nne)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
+  const bareCount = numberOnly ? counts[numberOnly.toLowerCase()] ?? Number(numberOnly) : undefined;
+  const differentSystem = Boolean(explicitSystem && pending?.system && explicitSystem !== pending.system);
+  const before = differentSystem ? undefined : pending;
+  const currentCountReply = pending && !adding && !registeredClause &&
+    /^(?:(?:ni|nina|zipo|vipo|i have)\s+)?(?:(?:ap[s]?|eaps?|vifaa?|access points?)\s+)?(?:\d{1,3}|mbili|viwili|moja|kimoja|tatu|vitatu|nne|vinne)(?:\s+(?:ap[s]?|eaps?|vifaa?|access points?))?(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim())
+    ? countedDevices(deviceCount.exec(text)) : undefined;
+  const capacity: OmadaCapacityCheck = {
+    system: explicitSystem || pending?.system || context?.system,
+    added: addedCount ?? pending?.added ?? (pending?.added === undefined ? bareCount ?? currentCountReply : undefined),
+    registered: registeredCount ?? before?.registered ?? (before?.added !== undefined && before.registered === undefined ? bareCount ?? currentCountReply : undefined),
+    registeredSites: sitesCount ? countedDevices(sitesCount) : before?.registeredSites ??
+      (before?.registered !== undefined ? bareCount : undefined),
+    newSite: newSite || pending?.newSite || context?.site === 'different',
+    plan: before?.plan,
+  };
+  const allPlans = capacity.system && (startsCheck || !capacity.plan || adding || registeredClause || explicitSystem)
+    ? await readPlans(capacity.system, 'subscription').catch(() => undefined) : undefined;
+  const matching = allPlans?.items.filter(plan => mentionsPlan(text, plan.name)) ?? [];
+  if (matching.length === 1) {
+    capacity.plan = matching[0].name;
+    if (pending?.added !== undefined && capacity.registered === undefined && !adding) {
+      capacity.registered = countedDevices(deviceCount.exec(text));
+    }
+  }
+  const platformOnly = explicitSystem && /^(?:(?:ni|kwenye|on)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
+  if (!startsCheck && !adding && registeredCount === undefined && !sitesCount && bareCount === undefined &&
+      currentCountReply === undefined && !platformOnly && capacity.plan === pending?.plan) return;
+  const questions = [
+    !capacity.system && say('Unatumia WoteFy au LubFy?', 'Are you using WoteFy or LubFy?'),
+    !capacity.plan && say('Jina la mpango wako wa sasa ni lipi?', 'What’s the name of your current plan?'),
+    capacity.added === undefined && say('Unaongeza AP ngapi?', 'How many APs are you adding?'),
+    capacity.registered === undefined && say(capacity.system === 'lubfy' ? 'Una AP ngapi za Omada tayari zimesajiliwa?' : 'Una vifaa vingapi tayari vimesajiliwa?',
+      capacity.system === 'lubfy' ? 'How many Omada APs are already registered?' : 'How many devices are already registered?'),
+    capacity.newSite && capacity.registeredSites === undefined && say('Una site ngapi tayari?', 'How many sites do you already have?'),
+  ].filter(Boolean).join(' ');
+  if (!capacity.system || !capacity.plan || capacity.added === undefined || capacity.registered === undefined ||
+      (capacity.newSite && capacity.registeredSites === undefined)) return { body: questions, capacity };
+
+  const { items } = allPlans ?? await readPlans(capacity.system, 'subscription').catch(() => ({ items: [] }));
+  const plan = items.find(item => item.name === capacity.plan);
+  const limit = capacity.system === 'lubfy' ? plan?.omada_limit : plan?.device_limit;
+  const total = capacity.registered + capacity.added;
+  const sites = capacity.newSite ? (capacity.registeredSites ?? 0) + 1 : undefined;
+  if (limit === undefined || (sites !== undefined && plan?.site_limit === undefined)) return { body: say(
+    `Sijaweza kuthibitisha kikomo cha ${capacity.plan} kwenye orodha ya sasa ya ${systemLabel(capacity.system)}. Unaweza kukiangalia kwenye dashboard ya akaunti yako.`,
+    `I couldn’t verify the limit for ${capacity.plan} in the current ${systemLabel(capacity.system)} plan list. You can check it in your account dashboard.`), capacity };
+  const siteLimit = plan?.site_limit ?? 0;
+  const countsMatch = total <= limit && (sites === undefined || sites <= siteLimit);
+  const tally = say(`Vifaa ${capacity.registered} vilivyosajiliwa + ${capacity.added} vipya = ${total}. Kikomo cha ${capacity.plan} ni vifaa ${limit}.`,
+    `${capacity.registered} registered devices + ${capacity.added} new = ${total}. ${capacity.plan} allows ${limit} devices.`);
+  const siteTally = sites === undefined ? '' : say(` Jumla ya site itakuwa ${sites}, na kikomo ni ${siteLimit}.`,
+    ` You’ll have ${sites} sites, and the limit is ${siteLimit}.`);
+  return { body: tally + siteTally + ' ' + (countsMatch
+    ? say('Kwa idadi uliyotoa, mpango huo unatosha.', 'Based on the counts you gave, that plan is enough.')
+    : say('Kwa idadi uliyotoa, mpango huo hautoshi.', 'Based on the counts you gave, that plan isn’t enough.')) };
 }
 
 function omadaSubscriptionCount(text: string) {

@@ -33,7 +33,7 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === '/service-plans' && url.searchParams.get('system') === 'lubfy') return reply({ items: [
     { name: 'LubFy Growth', price: { amount: 15000, currency: 'TZS' }, billing_period: 'MONTHLY', omada_limit: 1 },
-    { name: 'LubFy Power', price: { amount: 25000, currency: 'TZS' }, billing_period: 'MONTHLY', omada_limit: 3 },
+    { name: 'LubFy Power', price: { amount: 25000, currency: 'TZS' }, billing_period: 'MONTHLY', omada_limit: 3, site_limit: 3 },
     { name: 'LubFy Ultra', price: { amount: 50000, currency: 'TZS' }, billing_period: 'MONTHLY', omada_limit: 5 },
   ] });
   if (url.pathname === '/service-plans') return reply({ items: [
@@ -514,6 +514,31 @@ test('a requested AP count prices the platform subscription without rewriting an
   assert.equal(shopping.memory.omadaSubscription,undefined);
   const english = await customerTurn(client,{...chat,memory:{language:'en'}},'How much is LubFy monthly for 7 EAPs?',[]);
   assert.match(english.body,/no plan for 7 devices/);
+});
+
+test('an expansion checks the named plan against existing devices plus additions and new site limits', async () => {
+  const chat = { id: 'playground', stage: 'inquiry', memory: {
+    language: 'sw', systemInUse: 'wotefy', omadaExpansion: { site: 'same', system: 'wotefy' },
+    installationQuote: { productId: 'eap650', quantity: 2 },
+  } };
+  const ask = (text, memory = chat.memory) => customerTurn(client, { ...chat, memory }, text, []);
+  const start = await ask('Nitaongeza AP mbili, plan yangu itatosha?');
+  assert.match(start.body, /Jina la mpango wako.*vifaa vingapi tayari/);
+  assert.equal(start.memory.omadaCapacityCheck.added,2);
+  assert.doesNotMatch(start.body,/Packages|TZS/);
+  const plan = await ask('Starter',start.memory);
+  assert.match(plan.body,/vifaa vingapi tayari/);
+  const result = await ask('Nina AP moja',plan.memory);
+  assert.match(result.body,/Vifaa 1.*\+ 2 vipya = 3.*Starter ni vifaa 1.*haut[o]shi/);
+  assert.equal(result.memory.omadaCapacityCheck,undefined);
+  assert.deepEqual(result.memory.installationQuote,chat.memory.installationQuote);
+  const enough = await ask('Growth, AP moja',start.memory);
+  assert.match(enough.body,/Growth ni vifaa 6.*unatosha/);
+  const newSite = await ask('I already have one AP and three sites. Can my current LubFy Power plan handle two more APs at another site?',{language:'en'});
+  assert.match(newSite.body,/1 registered devices \+ 2 new = 3.*allows 3 devices.*4 sites.*limit is 3.*isn’t enough/);
+  const unrelated = await ask('Bei ya EAP 650?',start.memory);
+  assert.match(unrelated.body,/EAP 650.*450,000/);
+  assert.equal(unrelated.memory.omadaCapacityCheck,undefined);
 });
 
 test('an Omada buyer asking for advice gets a recommendation before LubFy prices', async () => {

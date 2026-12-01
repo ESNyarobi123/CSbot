@@ -1,6 +1,6 @@
 import { extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
-  asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
+  asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, updateInstallationQuote,
   type InstallationQuoteContext,
 } from './installation-quote.js';
@@ -1210,6 +1210,8 @@ async function answer(
   }
   const pendingDashboard = memory.dashboardQuestion;
   const pendingExpansion = memory.omadaExpansion;
+  const pendingCapacityCheck = !newSite ? memory.omadaCapacityCheck : undefined;
+  if (!onlyDetect) delete memory.omadaCapacityCheck;
   if (!onlyDetect) delete memory.omadaExpansion;
   const discussedProduct = !newSite ? memory.discussedProduct : undefined;
   if (!onlyDetect) delete memory.discussedProduct;
@@ -1519,6 +1521,11 @@ async function answer(
         return { body: followUp.body, memory: { ...memory, language } };
       }
     }
+    const currentCapacity = !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !cableWords.test(newest) &&
+      await checkOmadaExpansionCapacity(newest, say, pendingCapacityCheck,
+        pendingExpansion ?? (memory.systemInUse ? { site: 'same', system: memory.systemInUse } : undefined));
+    if (currentCapacity) return { body: currentCapacity.body,
+      memory: { ...memory, language, omadaCapacityCheck: currentCapacity.capacity, omadaExpansion: pendingExpansion } };
     const planCapacity = !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
       omadaSubscriptionInquiry(newest, previousCustomerText, memory.systemInUse, previousSubscription);
     if (planCapacity) {

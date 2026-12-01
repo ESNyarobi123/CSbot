@@ -32,6 +32,7 @@ export interface Conversation {
     eap225MeshLabel?: { model?: 'EAP225' | 'EAP225-Outdoor'; version?: string; awaitingSpacing?: true };
     ssidHelp?: import('./installation-guide.js').SsidHelpContext;
     omadaExpansion?: import('./installation-guide.js').OmadaExpansionContext;
+    omadaCapacityCheck?: import('./installation-quote.js').OmadaCapacityCheck;
     paymentSettingsPending?: true;
     paymentHelp?: import('./payment-help.js').PaymentHelpContext;
     preferredName?: string;
