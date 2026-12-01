@@ -94,7 +94,9 @@ export function symptomOf(text: string) {
       /\b(?:(?:[il]na|vina|i)rudi|returns?|comes back|reconnect\w*|intermittent(?:ly)?|sometimes|mara kwa mara|wakati mwing\w*|keeps?)\b/i.test(line)) return 'intermittent_connection';
   const stuckOnJoin = joinAction.test(line) && signInPage.test(line) &&
     ((wifiNetwork.test(line) && signInDelay.test(line)) || (joinNetworkName.test(line) && issueOnRedirect.test(line)));
-  if (portalFailure.test(line) || slowPortalOpening.test(line) || stuckOnJoin) {
+  const slowSignIn = /\b(?:portal|(?:voucher|sign[ -]?in|login) (?:page|screen))\b/i.test(line) &&
+    /\b(?:(?:is|has been|still) slow to (?:open|appear|load)|takes? (?:too long|a long time) to (?:open|appear|load))\b/i.test(line);
+  if (portalFailure.test(line) || slowPortalOpening.test(line) || slowSignIn || stuckOnJoin) {
     return 'redirect';
   }
   if (signInPage.test(line) && referencesSupportScreenshot(line) &&

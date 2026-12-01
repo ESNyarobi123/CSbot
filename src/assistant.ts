@@ -21,7 +21,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply } from './payment-help.js';
 import { extendCoverage, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -2563,6 +2563,19 @@ async function answer(
           delete memory.support;
           return result(say('Asante. Portal inafunguka kwenye browser. Mteja anaweza kutumia njia hiyo kwa sasa wakati timu inakagua kwa nini ukurasa haufunguki wenyewe.',
             'Thanks. The portal opens in a browser. Guests can use that for now while the team checks why it doesn’t open automatically.'), { handoff: true, supportAlert: 'handoff' });
+        }
+        if (restatesPortalProblem(newest)) {
+          if (!intakeState.portalCheckClarified) {
+            const instruction = say(
+              'Nimeelewa, mteja anasubiri portal ifunguke. Jaribio moja litasaidia kujua kama tatizo ni portal yenyewe au jinsi simu inavyoifungua. Ukiwa kwenye Wi-Fi hiyo, portal inafunguka ukijaribu kwa mkono kwenye browser, au huko pia inachelewa?',
+              'I understand the customer is waiting for the portal to open. One test can narrow it down. On that Wi-Fi, does the portal open when you try it manually in a browser, or is it slow there too?');
+            memory.support = { ...details, waitingFor: 'check', checkInstruction: instruction, portalCheckClarified: true };
+            return result(instruction);
+          }
+          const { problem, system, email, sameEmail, evidenceMediaId } = details;
+          memory.lastSupport = { problem, system, email, sameEmail, evidenceMediaId };
+          delete memory.support;
+          return result(supportReceipt(memory.lastSupport, say, !evidenceMediaId), { handoff: true, supportAlert: 'handoff' });
         }
       }
       if (!photo && await supportConfirmation(newest, intakeState.problem) === 'confirmed') {

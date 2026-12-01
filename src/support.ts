@@ -207,6 +207,12 @@ export function somePhonesAffected(text: string) {
   return /\b(?:baadhi ya simu|simu (?:chache|zingine tu|nyingine tu)|(?:simu|devices?|phones?)\b.{0,65}\b(?:ila|lakini|but|while)\b.{0,35}\b(?:simu|others?)|some (?:phones?|devices?))\b/i.test(text);
 }
 
+export function restatesPortalProblem(text: string) {
+  if (symptomOf(text) !== 'redirect') return false;
+  return !/\b(?:browser|chrome|safari|firefox|kwa mkono|manually|screenshot|picha|pending|error|hitilafu|timeout|timed out|\d{3}|\d+\s*(?:sekunde|dakika|saa|seconds?|minutes?|hours?)|nusu saa|half an hour|simu zote|all phones|all devices)\b/i.test(text) &&
+    !somePhonesAffected(text);
+}
+
 export function portalOpenedManually(text: string) {
   return /^(?:(?:ndio|ndiyo|yes)[,. ]+)?(?:imefunguka|inafunguka|(?:it )?(?:opened|opens))(?:\s+(?:kwa mkono|kwenye browser|manually|in (?:the )?browser))?(?:[,. ]+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim()) ||
     /^(?:ndio|ndiyo|yes)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());

@@ -110,6 +110,38 @@ test('slow sign-in stays on the captive portal step through informal follow-ups'
   }
 });
 
+test('repeating a slow portal report does not record a browser test or lose the Pending follow-up', async () => {
+  const report = 'Tatizola kuchelewa kufunguka portal ni nini naomba msaada';
+  const first = await say(report, { language: 'sw', systemInUse: 'wotefy' });
+  const repeat = await say('Inachelewa kufunguka portal kwa mteja tatizo nini', first.memory);
+  assert.match(repeat.body, /portal inafunguka ukijaribu kwa mkono kwenye browser, au huko pia inachelewa/);
+  assert.equal(repeat.memory.support.problem, report);
+  assert.equal(repeat.memory.support.waitingFor, 'check');
+  assert.equal(repeat.memory.lastSupport, undefined);
+  assert.equal(repeat.handoff, undefined);
+  const pending = await say('Pending naona', repeat.memory);
+  assert.equal(pending.memory.dashboardQuestion, 'pending_status_screen');
+  assert.match(pending.body, /Pending.*muamala wa malipo.*portal kabla mteja hajalipa/);
+  const result = await say('Kwenye browser bado portal inachelewa', repeat.memory);
+  assert.equal(result.handoff, true);
+  assert.equal(result.memory.lastSupport.checkResult, 'Kwenye browser bado portal inachelewa');
+  const working = await say('Ndiyo, inafunguka kwenye browser', repeat.memory);
+  assert.match(working.body, /Mteja anaweza kutumia njia hiyo/);
+  assert.equal(working.handoff, true);
+  assert.equal(working.confirmedSupportCheck, undefined);
+  const repeated = await say('Portal bado inachelewa kufunguka', repeat.memory);
+  assert.equal(repeated.handoff, true);
+  assert.equal(repeated.memory.lastSupport.problem, report);
+  assert.equal(repeated.memory.lastSupport.checkResult, undefined);
+  assert.doesNotMatch(repeated.body, /Matokeo ya ukaguzi/);
+  const english = await say('The captive portal is slow to load for guests.',
+    { language: 'en', systemInUse: 'lubfy' });
+  const followUp = await say('The voucher page takes too long to appear when guests join the Wi-Fi.',
+    english.memory);
+  assert.match(followUp.body, /manually in a browser, or is it slow there too/);
+  assert.equal(followUp.handoff, undefined);
+});
+
 test('priced guest vouchers are not confused with hardware or the reseller subscription', async () => {
   const memory = {language:'sw',systemInUse:'wotefy',product:{id:'old',name:'Cudy AP 3000'}};
   for (const text of [
