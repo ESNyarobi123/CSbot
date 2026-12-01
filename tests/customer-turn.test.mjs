@@ -335,6 +335,9 @@ test('a payment gateway follow-up distinguishes where revenue goes from the with
     assert.match(pending.body, /Withdrawals.*Tarehe.*Kiasi/);
     assert.equal(pending.memory.dashboardQuestion, 'pending_withdrawal_details');
   }
+  const delayed = await say('I have withdrawn money on LubFy but it is still Pending', {language:'en'});
+  assert.match(delayed.body, /withdrawal history under.*Wallet.*Date.*Amount/);
+  assert.equal(delayed.memory.dashboardQuestion, 'pending_withdrawal_details');
 });
 
 test('an unauthorized wallet transaction interrupts routine withdrawal and support flows', async () => {

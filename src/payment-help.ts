@@ -26,7 +26,7 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   const ongoing = question === 'pending_withdrawal_details';
   const late = /\b(?:inaka(?:wia|chelewa)|inachelewa|inakaa muda|inachukua (?:muda|mda)|haijatoka|haijafika|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
-  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)toa\s+(?:pesa|fedha|salio|hela)\b|\b(?:i|we) (?:(?:already|have) )?withdrew (?:money|funds)\b/i.test(text);
+  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)toa\s+(?:pesa|fedha|salio|hela)\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b/i.test(text);
   if (reportedWithdrawal && (late.test(text) || pendingFunds.test(text))) return 'report';
   if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
