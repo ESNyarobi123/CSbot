@@ -6,7 +6,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { dashboardHelp, dashboardTopic, dashboardTopics, passwordRecoveryHelp, passwordRecoveryIssue, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, passwordRecoveryHelp, passwordRecoveryIssue, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
@@ -1184,6 +1184,8 @@ async function answer(
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
+  const previousDeviceAddress = !newSite ? memory.deviceAddress : undefined;
+  if (!onlyDetect) delete memory.deviceAddress;
   const lastReply = history.at(-1);
   const earlierPasswordSystem = lastReply?.direction === 'outbound' &&
     /^(?:Ukiwa bado ndani ya|If you’re signed in to) (?:WoteFy|LubFy)\b.*Forgot password\?/i.test(lastReply.body)
@@ -1467,17 +1469,25 @@ async function answer(
     }
     delete memory.coverageExtension;
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
-    const addressModel = !photo && pendingDashboard === 'network_address' && !purchaseWords.test(newest) &&
-      !quotationWords.test(newest) && !supportQuestion(newest) && isModelReference(newest) && labelModel(newest);
-    if (addressModel) {
-      const omadaAp = /^eap[ -]?\d/i.test(addressModel);
-      const body = omadaAp ? say(
-        `Kwa ${addressModel}, fungua *Devices* kwenye site husika ya Omada Controller, chagua AP hiyo na uangalie *IP Address*. Kama bado haipo kwenye Controller, linganisha MAC iliyo kwenye lebo na orodha ya vifaa vilivyounganishwa kwenye router yako.`,
-        `For ${addressModel}, open *Devices* on the correct Omada site, select the AP, and check *IP Address*. If it isn’t in the controller yet, match the MAC on its label to the router’s connected-device list.`)
-        : dashboardHelp('device_address', '', say);
-      delete memory.dashboardQuestion;
-      delete memory.deviceIdentification;
-      return { body, memory: { ...memory, language } };
+    if (!photo && !purchaseWords.test(newest) && !quotationWords.test(newest) && !supportQuestion(newest)) {
+      const model = labelModel(newest);
+      if (pendingDashboard === 'network_address' && model && isModelReference(newest)) {
+        const address = /^eap[ -]?\d/i.test(model) ? deviceAddressHelp({ model }, say) : undefined;
+        memory.deviceAddress = address?.context;
+        delete memory.dashboardQuestion;
+        delete memory.deviceIdentification;
+        return { body: address?.body ?? dashboardHelp('device_address', '', say), memory: { ...memory, language } };
+      }
+      // An explicit model or vendor change can start a separate network request.
+      const sameDevice = previousDeviceAddress && (model
+        ? model.replace(/[ -]/g, '') === previousDeviceAddress.model.replace(/[ -]/g, '')
+        : !namesNewDevice(newest.replace(/\b(?:omada )?controller\b/gi, '')));
+      const followUp = sameDevice && deviceAddressFollowUp(newest, previousDeviceAddress, say);
+      if (followUp) {
+        memory.deviceAddress = followUp.context;
+        delete memory.dashboardQuestion;
+        return { body: followUp.body, memory: { ...memory, language } };
+      }
     }
     const planCapacity = !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
       omadaSubscriptionInquiry(newest, previousCustomerText, memory.systemInUse, previousSubscription);

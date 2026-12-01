@@ -40,6 +40,7 @@ export interface Conversation {
     systemInUse?: 'wotefy' | 'lubfy';
     billingChoicePending?: true;
     dashboardQuestion?: import('./dashboard-help.js').DashboardQuestion;
+    deviceAddress?: import('./dashboard-help.js').DeviceAddressContext;
     passwordRecoverySystem?: 'wotefy' | 'lubfy';
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
     withdrawalEvidenceMediaId?: string;

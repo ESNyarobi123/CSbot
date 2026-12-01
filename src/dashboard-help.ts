@@ -5,6 +5,42 @@ type DashboardTopic = typeof dashboardTopics[number];
 export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
+export type DeviceAddressContext = { model: string; noController?: boolean };
+
+const ipAddress = /\bi\.?p\.?(?:v[46])?\b|\binform (?:url|host)\b/i;
+const wanAddress = /\b(?:wan|public|ya nje|ya intaneti|ya internet)\b/i;
+const noController = /\b(?:(?:sina|hatuna|bila) (?:ya )?|without (?:an? |the )?|(?:do not|don['’]t) have (?:an? |the )?)(?:omada )?controller\b/i;
+const addressLocation = /\b(?:(?:na|nina|nita|ku)(?:ipata|iona|itafuta)(?:je)?|where|look for|find|check|locate|wapi)\b/i;
+const changesAddress = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|kuweka|kuunganisha|configure|assign|change|set|static|reset|ping)\b/i;
+
+export function deviceAddressFollowUp(text: string, context: DeviceAddressContext, say: Say) {
+  if (wanAddress.test(text)) return;
+  const inform = /\binform (?:url|host)\b/i.test(text);
+  if (inform && !systemFrom(text) && /\b(?:ndiyo|ndio|ni sawa|tofauti|same|difference|is (?:it|that|this))\b/i.test(text)) return { context, body: say(
+    `IP ya ${context.model} ni anwani ya AP kwenye mtandao wako. *Inform URL* inaelekeza AP kwenye Omada Controller. Kwa Inform URL, tumia anwani iliyo kwenye mwongozo wa kuongeza kifaa kwa site yako.`,
+    `The IP of your ${context.model} is the AP’s address on your network. The *Inform URL* points the AP to Omada Controller. Use the Inform URL from the device setup guide for your site.`) };
+  if (inform || /\b(?:ip (?:ya|of) (?:(?:hii|the|my) )?(?:router|controller|simu|phone)|(?:router|controller|phone)(?:['’]s)? ip)\b/i.test(text) ||
+      changesAddress.test(text)) return;
+  const withoutController = noController.test(text);
+  const refersToAddress = ipAddress.test(text) ||
+    /^(?:(?:na|basi|sasa|so|and)\s+)?(?:(?:na|nina|nita)(?:ipata|iona|itafuta)(?:je)?\b|where (?:do|can) i (?:find|see|check) (?:it|that)\b)/i.test(text.trim());
+  const onlyNoController = withoutController &&
+    /^(?:i )?(?:sina|hatuna|bila|without|do not have|don['’]t have) (?:ya |an? |the )?(?:omada )?controller[.!? ]*$/i.test(text.trim());
+  if (refersToAddress || onlyNoController || withoutController && addressLocation.test(text)) {
+    return deviceAddressHelp({ ...context, noController: withoutController || context.noController }, say,
+      withoutController || /\b(?:simu|phone|mobile)\b/i.test(text));
+  }
+}
+
+export function deviceAddressHelp(context: DeviceAddressContext, say: Say, fromPhone = false) {
+  const { model } = context;
+  const body = context.noController || fromPhone ? say(
+    `Unganisha simu kwenye Wi-Fi ya site. Kwenye taarifa za Wi-Fi angalia *Gateway* au *Router*, kisha fungua anwani hiyo kwenye browser. Ukiingia kwenye router, fungua *DHCP Client List* au *Connected Devices* na linganisha MAC iliyo kwenye lebo ya ${model}. IP iliyo kando ya MAC hiyo ndiyo ya AP.`,
+    `Connect your phone to the site’s Wi-Fi. In the Wi-Fi details, look for *Gateway* or *Router* and open that address in your browser. After signing into the router, open *DHCP Client List* or *Connected Devices* and match the MAC on the ${model} label. The IP next to it is the AP’s address.`) : say(
+    `Kwa ${model}, fungua *Devices* kwenye site husika ya Omada Controller, chagua AP hiyo na uangalie *IP Address*. Kama bado haipo kwenye Controller, linganisha MAC iliyo kwenye lebo na orodha ya vifaa vilivyounganishwa kwenye router yako.`,
+    `For ${model}, open *Devices* on the correct Omada site, select the AP, and check *IP Address*. If it isn’t in the controller yet, match the MAC on its label to the router’s connected-device list.`);
+  return { body, context };
+}
 
 const portalQr = /\b(?:portal|ssid|jiunga|connect to|join|hotspot)\b/i;
 const accessQr = /\b(?:login|log in|sign in|voucher|vocha|malipo|payment|kuingia|kulipa|kuponi)\b/i;
@@ -129,16 +165,16 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
     /\b\d[\d,.]*\s*(?:tzs|shillings?|shilingi)?\s+(?:kifurushi|vocha|vouchers?|guest (?:pass|package))\b/i.test(text);
   if (asksAvailability && pricedVoucher && !accountPlan.test(text)) return 'voucher_availability';
   if ((pending === 'renewal_platform' && platformAnswer.test(text.trim())) || subscriptionRenewal(text)) return 'subscription_renewal';
-  const ip = /\bi\.?p\.?(?:v[46])?\b|\binform (?:url|host)\b/i.test(text);
+  const ip = ipAddress.test(text);
   const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
     /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:add?ress|ya (?:router|kifaa|controller|wan)))?[.!? ]*$/i.test(text);
   const addressAnswer = pending === 'network_address' &&
     /^(?:(?:ni|ya|kwa|the|my|my own)\s+)*(?:omada controller|controller|inform url|router(?: yangu)?|kifaa|ap|device|wan|public ip)[.! ]*$/i.test(text.trim());
   if (pending === 'controller_platform' && platformAnswer.test(text.trim())) return 'controller_address';
-  if (((ip && asksAddress) || addressAnswer) &&
-      !/\b(?:bei|price|buy|nunua|invoice|proforma|kuunganisha|connect|configure|install)\b/i.test(text)) {
+  if (((ip && (asksAddress || wanAddress.test(text) && /\bje\b/i.test(text))) || addressAnswer) &&
+      !changesAddress.test(text) && !/\b(?:bei|price|buy|nunua|invoice|proforma|connect|install)\b/i.test(text)) {
     if (/\b(?:controller|inform (?:url|host))\b/i.test(text)) return 'controller_address';
-    if (/\b(?:wan|public|ya nje|ya intaneti|ya internet)\b/i.test(text)) return systemFrom(text) &&
+    if (wanAddress.test(text)) return systemFrom(text) &&
       !/\b(?:router|kifaa|device|my|yangu)\b/i.test(text) ? 'network_address' : 'wan_address';
     if (/\b(?:router|kifaa|device|ap|access point|lan)\b/i.test(text)) return 'device_address';
     return 'network_address';

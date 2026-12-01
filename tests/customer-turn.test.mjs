@@ -593,6 +593,37 @@ test('a vague IP request clarifies which address and follows the platform answer
   assert.equal(newIssue.memory.support.waitingFor,'system');
 });
 
+test('AP address follow-ups retain the model and distinguish the router, WAN and Inform URL', async () => {
+  const first = await say('Nataka I.p adress');
+  const ap = await say('TP LINK EAP 225', first.memory);
+  assert.equal(ap.memory.deviceAddress.model, 'EAP 225');
+  for (const question of ['Ninaipata wapi kwenye simu?', 'Nataka IP ya hii AP kwenye simu', 'Sina Omada Controller, naiona wapi?']) {
+    const reply = await say(question, ap.memory);
+    assert.match(reply.body, /DHCP Client List.*MAC.*EAP 225/);
+    assert.doesNotMatch(reply.body, /vocha|stock|TZS/);
+  }
+  const noController = await say('Bila controller naipataje?', ap.memory);
+  const next = await say('Na naitafuta wapi?', noController.memory);
+  assert.equal(next.memory.deviceAddress.noController, true);
+  assert.match(next.body, /Connected Devices.*EAP 225/);
+  const inform = await say('Na hiyo ndiyo Inform URL?', ap.memory);
+  assert.match(inform.body, /IP ya EAP 225.*anwani ya AP.*Inform URL.*inaelekeza AP kwenye Omada Controller/);
+  const wan = await say('IP ya WAN je?', ap.memory);
+  assert.match(wan.body, /WAN.*Internet Status/);
+  assert.equal(wan.memory.deviceAddress, undefined);
+  const router = await say('Nataka IP ya router yangu', ap.memory);
+  assert.match(router.body, /Gateway/);
+  assert.doesNotMatch(router.body, /EAP 225/);
+  for (const question of ['Bei ya EAP 225?', 'Natafuta IP ya EAP 650', 'Nataka kubadili IP ya AP']) {
+    const other = await say(question, ap.memory);
+    assert.equal(other.memory.deviceAddress, undefined);
+    assert.doesNotMatch(other.body, /MAC.*EAP 225/);
+  }
+  const english = await say('Where can I find it on my phone without an Omada Controller?',
+    { ...ap.memory, language: 'en' });
+  assert.match(english.body, /Gateway.*DHCP Client List.*EAP 225/);
+});
+
 test('router explanations, shared Wi-Fi names and portal bypass keep distinct intents', async () => {
   const router = await say('Kwan Kaz ya router n nn',{product:{id:'1',name:'EAP 650'}});
   assert.match(router.body,/Router inaunganisha.*Access point/);
