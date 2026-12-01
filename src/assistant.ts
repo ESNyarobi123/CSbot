@@ -705,7 +705,7 @@ export function systemAdvice(
 
 function billingRecommendation(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string, classified = false) {
   const billing = /\b(?:mfumo|mifumo|platform|system|billing|wotefy|lubfy)\b/i.test(text);
-  const recommendation = /\b(?:unanishauri|unashauri|ushauri|pendekeza|unapendekeza|recommend|bora|best|better|namb(?:a|er)?\s*(?:moja|one|1)|(?:mfumo|system|platform) (?:gani|upi)|ipi ni nzuri|which (?:system|platform)|upi (?:ni|unafaa))\b/i.test(text);
+  const recommendation = /\b(?:unanishauri|unashauri|ushauri|pendekeza|unapendekeza|recommend|bora|best|better|(?:namba?|number)\s*(?:moja|one|1)|(?:mfumo|system|platform) (?:gani|upi)|ipi ni nzuri|which (?:system|platform)|upi (?:ni|unafaa))\b/i.test(text);
   if ((!classified && (!billing || !recommendation)) || supportQuestion(text) || profitQuestion(text) || regionQuestion(text)) return;
   if (priceWords.test(text) || quotationWords.test(text)) return;
   if (/\b(?:plan|package|kifurushi|vifurushi)\b/i.test(text) &&
@@ -713,20 +713,22 @@ function billingRecommendation(text: string, memory: Conversation['memory'], say
 
   const preferred = systemFrom(text);
   const named = namesNewDevice(text);
+  const marketRanking = /\b(?:(?:namba?|number)\s*(?:moja|one|1)|(?:best|bora).{0,35}\b(?:tanzania|tz))\b/i.test(text);
+  const ranking = marketRanking ? say('Sina takwimu zilizothibitishwa za kupanga mifumo kwa ubora. ',
+    'I don’t have verified data to rank providers. ') : '';
+  const refersToEquipment = /\b(?:vifaa hivi|vifaa vyangu|vifaa nilivyotaja|kifaa hiki|these devices|my equipment|this device)\b/i.test(text);
   const owned = memory.facts?.equipment;
-  const current = named || (owned && !memory.installationQuote?.awaiting) ? undefined : memory.product;
-  const equipment = named ? text : current?.name || owned || '';
+  const useSavedEquipment = !marketRanking || refersToEquipment;
+  const current = named || !useSavedEquipment || (owned && !memory.installationQuote?.awaiting) ? undefined : memory.product;
+  const equipment = named ? text : useSavedEquipment ? current?.name || owned || '' : '';
   const fit = systemFit({ name: equipment });
   if (!fit) {
     const overview = say(
       'WoteFy imejengwa kwa vifaa vya TP-Link Omada. LubFy inafaa kuangalia ukiwa na vifaa vya chapa tofauti, kama MikroTik, Cudy au UniFi, na pia inaunganishwa na Omada kupitia Controller. Uoanifu hutegemea modeli.',
       'For a TP-Link Omada-only setup, I’d start with WoteFy. Consider LubFy for a mixed setup with equipment such as MikroTik, Cudy or UniFi. LubFy also integrates Omada through its controller. Compatibility depends on the model.');
-    if (named) return overview + ' ' + say(
+    if (named) return ranking + overview + ' ' + say(
       'Uoanifu wa kifaa ulichotaja unahitaji kuthibitishwa. Ni modeli gani nyingine unayotumia kwenye mtandao huo, kama ipo?',
       'The device you named needs a compatibility check. What other model, if any, do you use on that network?');
-    const marketRanking = /\b(?:namb(?:a|er)?\s*(?:moja|one|1)|(?:best|bora).{0,24}(?:tanzania|tz))\b/i.test(text);
-    const ranking = marketRanking ? say('Sina takwimu zilizothibitishwa za kupanga mifumo kwa ubora Tanzania. ',
-      'I don’t have verified data to rank providers across Tanzania. ') : '';
     memory.billingChoicePending = true;
     return ranking + overview + ' ' + say('Tayari una router au access point? Ukitaja modeli, nitakuelekeza chaguo linalofaa.',
       'Do you already have a router or access point? Share its model and I’ll narrow down the choice.');
@@ -764,7 +766,7 @@ function billingRecommendation(text: string, memory: Conversation['memory'], say
     body += '\n\n' + say(`Nikukokotolee jumla ya oda pamoja na ${systemLabel(option)}?`,
       `Shall I check your total with ${systemLabel(option)}?`);
   }
-  return body;
+  return ranking + body;
 }
 
 /** Quote cable on its own or ask for the model when fitting is requested. */
@@ -1814,6 +1816,13 @@ async function answer(
     if (setup) return { body: setup, memory: { ...memory, language } };
     const recommendation = billingRecommendation(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (recommendation) return { body: recommendation, memory: { ...memory, language } };
+    if (pendingBillingChoice && !photo && !priceWords.test(newest) && !quotationWords.test(newest) &&
+        /^(?:(?:bado|mimi|sisi)\s+)*(?:sina|hatuna|sijapata|sijanunua|(?:i|we) don.t have|(?:i|we) haven.t bought)\s+(?:vifaa|kifaa|router|ap|(?:any |a )?(?:equipment|hardware|router|access point))(?:\s+(?:bado|yet|mkuu|kaka|boss))?[.! ]*$/i.test(newest.trim())) {
+      memory.survey = { waitingFor: 'site' };
+      return { body: language === 'en'
+        ? 'You can choose the billing system after we know what your first site needs. Let’s start with the layout and the internet connection available there. What kind of site are you starting with, such as a hostel, market or residential building?'
+        : 'Tunaweza kuchagua mfumo tukishajua mahitaji ya eneo la kwanza. Tuanze na mpangilio wa eneo na intaneti inayopatikana. Unaanza kwenye hostel, soko, jengo la makazi au eneo la aina gani?', memory: { ...memory, language } };
+    }
     const ownsHardware = (systemFit({ name: newest }) || (modelName.test(newest) && namesNewDevice(newest))) &&
       /^(?:(?:i|we) (?:already )?(?:have|use)|(?:tayari )?(?:nina|tuna|natumia|ninatumia|tunatumia))\s/i.test(newest) &&
       !/[?,;]|\b(?:je|ila|lakini|but|need|want|how|what|which|ningependa|nahitaji|nataka|naomba|wateja|users|mita|metres|meters)\b/i.test(newest);

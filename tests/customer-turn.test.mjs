@@ -1250,6 +1250,19 @@ test('a monthly fee typed as "mwez" is a plan question, not a product search', a
 test('a market-wide billing comparison gives hardware fit without claiming a ranking', async () => {
   const ranking = await say('Ni mfumo gani wa Billing system namb moja unaofanya vzr apa Tanzania');
   assert.match(ranking.body, /WoteFy.*Omada.*LubFy.*MikroTik, Cudy au UniFi.*modeli/);
+  const stale = await say('Ni mfumo gani wa Billing system namb moja unaofanya vzr apa Tanzania', {
+    language: 'sw', dashboardQuestion: 'site_discovery', facts: { equipment: 'MikroTik' },
+    product: { id: 'older-quote', name: 'TP LINK EAP 650' },
+  });
+  assert.match(stale.body, /Sina takwimu.*WoteFy.*LubFy.*Tayari una router/);
+  assert.doesNotMatch(stale.body, /EAP 650|SMS/);
+  const noEquipment = await say('Bado sina vifaa mkuu', stale.memory);
+  assert.match(noEquipment.body, /eneo la kwanza.*hostel/);
+  assert.equal(noEquipment.memory.survey.waitingFor, 'site');
+  assert.match((await say('hostel', noEquipment.memory)).body, /hostel.*watu wangapi/i);
+  const englishRanking = await say('What is the number one billing platform in Tanzania?', { language: 'en', product: { id: 'old', name: 'CUDY WR3000' } });
+  assert.match(englishRanking.body, /verified data to rank.*WoteFy.*LubFy/);
+  assert.doesNotMatch(englishRanking.body, /WR3000/);
   const neutral = await say('I have a UniFi controller');
   assert.match(neutral.body, /already have that equipment/);
   const answered = await say('I have a UniFi controller',ranking.memory);
