@@ -116,6 +116,32 @@ test('a cable order keeps its metre price', async () => {
   assert.doesNotMatch(outcome.body, /hadi mita 320/);
 });
 
+test('the answer about obstacles moves a remembered coverage enquiry forward', async () => {
+  const product = { id: 'cf', name: 'COMFAST CF-WA 933' };
+  const previous = { product, language: 'sw', installationQuote: { productId: 'cf', wantsCable: true, cableMeters: 30 } };
+  const distance = await respond(client, conversation(previous), 'Mita 300', [
+    { direction: 'outbound', body: 'Unahitaji Wi-Fi ifike umbali gani kutoka kwenye kifaa?' },
+  ]);
+  assert.equal(distance.memory.requirements.coverageMeters, 300);
+  const open = await respond(client, conversation(distance.memory), 'Ni eneo la wazi', []);
+  assert.match(open.body, /Kwa mita 300.*\n.*Cudy AP 3000.*hadi mita 320/);
+  assert.doesNotMatch(open.body, /niambie eneo ni la wazi|CAT 6/);
+  assert.equal(open.memory.requirements.obstacles, 'open');
+  assert.equal(open.memory.product.id, product.id);
+  assert.equal(open.memory.installationQuote.cableMeters, 30);
+  const blocked = await respond(client, conversation(distance.memory), 'Kuna miti na kuta', []);
+  assert.match(blocked.body, /mita 300.*miti au kuta.*pitisha waya/);
+  assert.equal(blocked.memory.requirements.obstacles, 'obstructed');
+  const next = await respond(client, conversation(blocked.memory), 'Hapa nje mna kifaa kingine kinachofika 300?', []);
+  assert.match(next.body, /angala[u]? mita 300.*vizuizi.*\n.*Cudy AP 3000/s);
+  assert.doesNotMatch(next.body, /COMFAST CF-WA 933|CAT 6/);
+  assert.equal(next.memory.requirements.environment, 'outdoor');
+  assert.equal(next.memory.product.id, product.id);
+  const changed = await respond(client, conversation(open.memory), 'Mna kifaa kingine kinachofika 500?', []);
+  assert.match(changed.body, /Kwa mita 500, hakuna modeli iliyorekodiwa/);
+  assert.equal(changed.memory.requirements.coverageMeters, 500);
+});
+
 test('a coverage shortlist supports bare positions and compares the same options at live prices', async () => {
   const list = await respond(client, conversation({ language: 'sw', optionQuery: 'access point',
     requirements: { environment: 'outdoor' } }), 'Tp link Mita 100', []);

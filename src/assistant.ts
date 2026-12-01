@@ -1180,6 +1180,8 @@ async function answer(
   const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   let menuNumber: string | undefined;
+  let rememberedCoverage: number | undefined;
+  let coverageAlternativeOnly = false;
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
@@ -1685,6 +1687,26 @@ async function answer(
           `For ${meters} m, I don’t have a verified specification showing that ${memory.product.name} will reach that far. Is the path open, or are there walls or trees in the way?`), memory: { ...memory, language } };
       }
     }
+    if (!photo && !memory.support && !supportQuestion(newest) && memory.planning === 'coverage' &&
+        memory.requirements?.coverageMeters && !cableWords.test(newest) && !installationWords.test(newest) &&
+        !quotationWords.test(newest) && !labelModel(newest) && !asksForProductPhoto(newest)) {
+      const open = /^(?:(?:ni|hapa ni|it's|it is|the site is)\s+)?(?:eneo la wazi|wazi|uwanja wazi|open(?: area| space)?|bila vizuizi|no obstacles)[.!? ]*$/i.test(newest.trim());
+      const blocked = /\b(?:kuna (?:miti|mti|kuta|ukuta|vizuizi)|(?:there are|has) (?:trees|walls|obstacles))\b/i.test(newest);
+      const asksAlternative = /\b(?:kifaa kingine|modeli? nyingine|ap nyingine|access point nyingine|another (?:device|access point|ap)|other (?:models?|access points?))\b/i.test(newest);
+      if (open || blocked || asksAlternative) {
+        const unitless = /\b(?:kinachofika|inafika|kinachofikia|inafikia|reaches?|can reach|covers?)\s+(\d{1,5})\s*[?!., ]*$/i.exec(newest)?.[1];
+        const meters = siteDistance(newest) ?? (Number(unitless) || memory.requirements.coverageMeters);
+        rememberedCoverage = meters;
+        coverageAlternativeOnly = asksAlternative;
+        memory.facts.coverage_m = String(meters);
+        const environment = /\b(?:nje|outdoors?)\b/i.test(newest) ? 'outdoor' : memory.requirements.environment;
+        memory.requirements = { ...memory.requirements, coverageMeters: meters, environment,
+          obstacles: open ? 'open' : blocked ? 'obstructed' : memory.requirements.obstacles };
+        if (blocked && !asksAlternative) return { body: say(
+          `Kwa mita ${meters} zenye miti au kuta njiani, panga AP karibu na sehemu ambazo watu watatumia Wi-Fi. Umbali ulio kwenye vipimo vya AP hutegemea njia iliyo wazi. Unaweza kupitisha waya hadi upande wa pili wa vizuizi?`,
+          `For ${meters} m with trees or walls in the way, place APs near the areas where people will use Wi-Fi. Recorded AP ranges assume a clear path. Can you run cable past the obstacles?`), memory: { ...memory, language } };
+      }
+    }
     const openCase = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const caseSystem = systemFrom(newest);
     const portalCheck = memory.support?.waitingFor === 'check' ? memory.support : !memory.support ? openCase : undefined;
@@ -1940,7 +1962,7 @@ async function answer(
     !supportQuestion(newest) && !quotationWords.test(newest) ? brandName : undefined;
   const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
     (namesEquipment || /^(?:(?:na )?aina (?:nyingine|zingine)(?: je)?|nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
-  const browsingAlternatives = !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
+  const browsingAlternatives = !rememberedCoverage && !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
     !serviceQuestion(newest) && !modelQuery(newest) &&
     (otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
     (memory.product || memory.optionQuery || namesEquipment);
@@ -2058,7 +2080,8 @@ async function answer(
   const generalEquipmentRequest = /^(?:(?:habari|hi|hello)[,.! ]+)?(?:(?:ni\s*na\s*hitaji|tunahitaji|nataka|naomba|(?:i|we) (?:need|want)(?: the)?)\s+)?(?:vifaa vya mfumo|(?:equipment|hardware) for (?:the|this) system)(?:\s+(?:wenu|huu|huo|hapa|mkuu|please))?[.!? ]*$/i.test(newest.trim());
   const asksForSetup = !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !namesNewDevice(newest) &&
     (equipmentForSystem || generalEquipmentRequest);
-  const decision = selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
+  const decision = rememberedCoverage ? { ...detected, intent: 'product' as const, query: 'access point' }
+    : selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
     : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
     : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
     : browsingAlternatives ? { ...detected, intent: 'product' as const, query: '' }
@@ -2632,7 +2655,7 @@ async function answer(
   const distance = siteDistance(newest) || ((refersToSite || memory.planning) ? Number(memory.facts.coverage_m) : 0);
   const cableRequest = cableWords.test(newest);
   const planning = !monthly && !cableRequest && !photo && !['plan', 'ready_to_pay'].includes(decision.intent);
-  if (planning && distance >= 1000 && (siteDistance(newest) || refersToSite || /majengo|point.to.point|hotspot/i.test(newest))) {
+  if (planning && distance >= 1000 && (rememberedCoverage || siteDistance(newest) || refersToSite || /majengo|point.to.point|hotspot/i.test(newest))) {
     // The same layout question twice is what made this chat feel broken. Once the
     // person asks which model, the answer is models — with the count the distance
     // implies and the questions still open about the site.
@@ -2708,12 +2731,12 @@ async function answer(
       'For mesh, you need an internet connection and router, APs that support the same mesh system, and power for each AP. Wire the first AP to the router. Distance and obstacles determine whether the remaining APs should use wired or wireless links.') + '\n\n' + next);
   }
   const brandedRange = Boolean(statedBrand && !modelQuery(newest) && !installationWords.test(newest) && siteDistance(newest));
-  const coverageFollowup = planning && !memory.awaitingService && !!siteDistance(newest) &&
+  const coverageFollowup = Boolean(rememberedCoverage) || planning && !memory.awaitingService && !!siteDistance(newest) &&
     (memory.optionQuery === 'access point' || memory.planning === 'mesh' || brandedRange);
   if (coverageFollowup) {
     decision.intent = 'product';
     decision.query = 'access point';
-    memory.requirements = { ...memory.requirements, coverageMeters: siteDistance(newest) };
+    memory.requirements = { ...memory.requirements, coverageMeters: rememberedCoverage ?? siteDistance(newest) };
   }
   if (!monthly && !profitQuestion(newest) && /\b(?:mnayo|mnao|na\s?weza (?:ku)?pata|can i get|do you stock)\b/i.test(newest) && /\b(?:hii|hiyo|hiki|this|that)\b/i.test(newest) && !modelQuery(newest)) {
     decision.intent = 'product';
@@ -2756,7 +2779,7 @@ async function answer(
   // A question about what the quoted device can do ("ina uwezo wa kwenda umbali
   // gani") is answered from the catalog, never with a fitting fee. This runs
   // before the service turn so the open installation offer cannot swallow it.
-  if (!monthly && !onlyDetect && coverageQuestion(newest)
+  if (!rememberedCoverage && !monthly && !onlyDetect && coverageQuestion(newest)
       && !cableWords.test(newest) && !installationWords.test(newest)) {
     // Resolve the device: a model named right here wins over the one quoted
     // earlier, so "EAP 650 ina uwezo gani?" is never answered with the last
@@ -2922,11 +2945,11 @@ async function answer(
         value?.toLowerCase() === decision.query.toLowerCase()));
       // The model often keeps the shared model number and drops the brand, so
       // "Comfast AP 3000" was searched as "AP 3000" and answered with Cudy.
-      const lookup = decision.query && customerBrand && !customerBrand.test(decision.query) ? newest : decision.query;
-      const isApList = (brandFilter && (browsingBrand ? deviceQuery(newest) === 'access point' : memory.optionQuery === 'access point')) ||
+      const lookup = decision.query && customerBrand && !customerBrand.test(decision.query) && !rememberedCoverage ? newest : decision.query;
+      const isApList = Boolean(rememberedCoverage) || (brandFilter && (browsingBrand ? deviceQuery(newest) === 'access point' : memory.optionQuery === 'access point')) ||
         (brandedRange && coverageFollowup);
       const items = choice && (!customerBrand || customerBrand.test(`${choice.name} ${choice.sku ?? ''}`))
-        ? [choice] : lookup ? (await searchProducts(lookup)).items : [memory.product!];
+        ? [choice] : lookup ? (await searchProducts(lookup, rememberedCoverage ? 60 : undefined)).items : [memory.product!];
       // A category request ("access point") is answered with devices; the loose
       // catalog search also returns the cable and the fitting services.
       const categoryOnly = !modelQuery(newest) && Boolean(deviceQuery(newest)) && !cableWords.test(newest);
@@ -2935,7 +2958,8 @@ async function answer(
         items.splice(0, items.length, ...devices);
       }
       if (isApList) {
-        const accessPoints = items.filter(soldAsAccessPoint);
+        const accessPoints = items.filter(item => soldAsAccessPoint(item) &&
+          (!coverageAlternativeOnly || item.id !== memory.product?.id));
         items.splice(0, items.length, ...accessPoints);
       }
       if (!items.length) {
@@ -2962,7 +2986,7 @@ async function answer(
       // answered with the 1300 we do stock, so every digit the customer typed as
       // part of a model has to appear in the candidate's own name or SKU. A
       // distance ("mita 300") is not a model and never filters anything.
-      const digits = selectedOption || siteDistance(newest) ? [] : modelQuery(newest).match(/\d{2,4}/g) ?? [];
+      const digits = selectedOption || rememberedCoverage || siteDistance(newest) ? [] : modelQuery(newest).match(/\d{2,4}/g) ?? [];
       const sharesModelNumber = (item: (typeof items)[number]) => {
         if (!digits.length) return true;
         const text = `${item.name} ${'sku' in item ? item.sku ?? '' : ''}`.toLowerCase();
@@ -2980,16 +3004,17 @@ async function answer(
       if (!scored.length) return result(await missingProduct(decision.query ?? '', newest, memory, say, voice));
       const best = !brandFilter && !coverageFollowup && scored[0]?.score > 0 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].item : undefined;
       if ((items.length > 1 && exact.length !== 1 && !best) || (isApList && coverageFollowup)) {
-        const meters = coverageMeters(newest);
+        const meters = rememberedCoverage ?? coverageMeters(newest);
         // A stated distance is a requirement, so the datasheet decides the order:
         // "mita 300" must lead with the device that reaches 300 m even when the
         // catalog buries it below the first five rows.
         const stated = new Map<string, number>();
         let shortlist = items;
         if (meters) {
-          const wide = (await searchProducts(lookup ?? '', 60).catch(() => undefined))?.items ?? items;
-          const eligible = wide.filter(item => !customerBrand ||
-            customerBrand.test(`${item.name} ${'brand' in item ? item.brand ?? '' : ''}`));
+          const wide = rememberedCoverage ? items : (await searchProducts(lookup ?? '', 60).catch(() => undefined))?.items ?? items;
+          const eligible = wide.filter(item => (!rememberedCoverage ||
+            (!('available' in item) || item.available !== false) && (!('available_to_sell' in item) || item.available_to_sell !== 0)) &&
+            (!customerBrand || customerBrand.test(`${item.name} ${'brand' in item ? item.brand ?? '' : ''}`)));
           const devices = eligible.filter(isApList ? soldAsAccessPoint : soldAsDevice);
           shortlist = categoryOnly || isApList ? devices : devices.length >= 2 ? devices : eligible;
           const sheets = await specsForMany(shortlist, client).catch(() => new Map());
@@ -3049,8 +3074,11 @@ async function answer(
         if (meters) {
           const parts: string[] = [];
           parts.push(fitting.length
-            ? say(`Kwa mita ${meters}, hizi zinafikia kulingana na vipimo zilizorekodiwa`,
-              `For ${meters} m, these reach it based on recorded specifications`)
+            ? (memory.requirements?.obstacles === 'obstructed' ? say(
+              `Hizi zina vipimo vya angalau mita ${meters} kwenye eneo la wazi. Kwa eneo lako lenye vizuizi, mpangilio wa AP unaamua umbali utakaopatikana.`,
+              `These record at least ${meters} m in open space. At your obstructed site, the AP layout will determine practical range.`) :
+              say(`Kwa mita ${meters}, hizi zinafikia kulingana na vipimo zilizorekodiwa`,
+                `For ${meters} m, these reach it based on recorded specifications`))
               + '\n' + optionLines(fitting)
             : say(`Kwa mita ${meters}, hakuna modeli iliyorekodiwa kufikia umbali huo peke yake.`,
               `For ${meters} m, no model here records that range on its own.`));
@@ -3071,8 +3099,10 @@ async function answer(
             parts.push(say('Zote hapa ni EAP — zitaingia kwenye Omada controller uliyonayo, na roaming inakuwa moja kwa moja.',
               'All of these are EAP units — they join the Omada controller you already have, with seamless roaming.'));
           }
-          parts.push(say('Umbali huo ni wa eneo la wazi. Kuta, miti na mahali pa kuweka AP huathiri signal — niambie eneo ni la wazi au kuna vizuizi.',
-            'Those figures assume open space. Walls, trees and AP placement affect the signal — tell me whether the site is open or obstructed.'));
+          parts.push(memory.requirements?.obstacles ? say('Umbali kwenye vipimo ni wa eneo la wazi. Kuta, miti na mahali pa kufunga AP huathiri umbali halisi.',
+            'The quoted range assumes open space. Walls, trees and mounting position affect actual coverage.') :
+            say('Umbali huo ni wa eneo la wazi. Kuta, miti na mahali pa kuweka AP huathiri signal — niambie eneo ni la wazi au kuna vizuizi.',
+              'Those figures assume open space. Walls, trees and AP placement affect the signal — tell me whether the site is open or obstructed.'));
           // Coverage metres are not cable metres: the run is router to AP. Asking
           // for it gets a real cable-and-fitting total instead of a made-up one.
           if (!coverageFollowup) parts.push(say('Kifaa kitawekwa umbali gani kutoka kwenye router? Nikakupa bei ya waya kwa mita na installation pamoja na kifaa.',
