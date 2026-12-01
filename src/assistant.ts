@@ -439,6 +439,12 @@ function soldAsAccessPoint(item: { name: string; type?: string; unit?: string; c
   return soldAsDevice(item) && /\b(?:access points?|ap|eap|cpe|(?:rg[ -]?)?rap)\b/i.test(`${item.name} ${item.category ?? ''}`);
 }
 
+function catalogueDeviceCategory(name: string, category = '') {
+  if (/\b(?:router|hAP|archer|WR[ -]?\d+)\b/i.test(`${name} ${category}`)) return 'router';
+  if (/\b(?:EAP|(?:RG[ -]?)?RAP)[ -]?\d/i.test(name)) return 'access point';
+  return deviceQuery(name) || deviceQuery(category);
+}
+
 /** The customer asks how far a device reaches, not what it costs. */
 const rangeWords = /\b(umbali|mbali gani|coverage|range|inafikia|inaenda (?:mita|meters?|metres?)|kufikia|reach|distance|how far|radius|eneo gani|eneo kubwa)\b/i;
 const asksReach = /\b(?:inaenda (?:mita ngapi|umbali gani)|inafika mita ngapi|how far does (?:it|this (?:ap|device)) reach)\b/i;
@@ -2024,9 +2030,12 @@ async function answer(
     !supportQuestion(newest) && !quotationWords.test(newest) ? brandName : undefined;
   const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
     (namesEquipment || /^(?:(?:na )?aina (?:nyingine|zingine)(?: je)?|nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
+  const wantsLowerPrice = Boolean(memory.product) &&
+    /\b(?:bei (?:ya )?(?:nafuu|chini|ndogo)|gharama (?:nafuu|ndogo)|cheaper|lower[ -]priced|less expensive)\b/i.test(newest) &&
+    !/\b(?:mpango|plan|mfumo|system|subscription|bundle|package|kifurushi|vifurushi|vocha)\b/i.test(newest);
   const browsingAlternatives = !rememberedCoverage && !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
     !serviceQuestion(newest) && !modelQuery(newest) &&
-    (otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
+    (wantsLowerPrice || otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
     (memory.product || memory.optionQuery || namesEquipment);
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
@@ -2248,20 +2257,32 @@ async function answer(
       'I can help with networking equipment, Wi-Fi businesses, WoteFy or LubFy.'));
   }
   if (browsingAlternatives) {
-    const currentName = memory.product?.name ?? '';
-    const category = deviceQuery(newest) || (/\b(?:EAP|(?:RG[ -]?)?RAP)[ -]?\d/i.test(currentName)
-      ? 'access point' : deviceQuery(currentName)) || memory.optionQuery;
-    if (!category) return result(say(
-      'Tunaweza kuangalia chaguo nyingine. Unatafuta kifaa cha kusambaza Wi-Fi au router ya kuunganisha intaneti?',
-      'We can look at other options. Do you need equipment to spread Wi-Fi or a router to connect it to the internet?'));
+    const current = memory.product;
+    let category = deviceQuery(newest) || catalogueDeviceCategory(current?.name ?? '') || memory.optionQuery;
+    let reference: Awaited<ReturnType<typeof readProduct>>['product'] | undefined;
     let search;
     try {
-      search = await searchProducts(category, 60);
+      if (current && (wantsLowerPrice || !category)) {
+        reference = (await readProductRetry(current.id)).product;
+        category ||= catalogueDeviceCategory(reference.name, reference.category ?? '');
+      }
+      if (category) {
+        const useBrandQuery = brandName && (category === 'access point' || category === 'router');
+        // POS can file routers under their brand or Gateway. The full listing
+        // covers those rows even when there are no results for the word router.
+        search = category === 'router' && !useBrandQuery
+          ? await catalog('', 60) : await searchProducts(useBrandQuery ? brandName : category, 60);
+      }
     } catch (error) {
       return commercialUnavailable(error, 'Sijaweza kukagua chaguo nyingine kwa sasa.', 'I couldn’t check other choices right now.');
     }
-    const seen = new Set([memory.product?.id, ...(memory.productOptions ?? []).map(item => item.id)]);
-    const available = search.items.filter(item => (category === 'access point' ? soldAsAccessPoint(item) : soldAsDevice(item)) &&
+    if (!category || !search) return result(say(
+      'Tunaweza kuangalia chaguo nyingine. Unatafuta kifaa cha kusambaza Wi-Fi au router ya kuunganisha intaneti?',
+      'We can look at other options. Do you need equipment to spread Wi-Fi or a router to connect it to the internet?'));
+    const seen = new Set([current?.id, ...(memory.productOptions ?? []).map(item => item.id)]);
+    const available = search.items.filter(item => (category === 'access point' ? soldAsAccessPoint(item) :
+      soldAsDevice(item) && (category !== 'router' ||
+        ['router', 'gateway'].includes(catalogueDeviceCategory(item.name, item.category ?? '')))) &&
       (!statedBrand || statedBrand.test(`${item.name} ${item.brand ?? ''}`)) &&
       item.available !== false && item.available_to_sell !== 0);
     if (decision.sendImage) {
@@ -2280,7 +2301,12 @@ async function answer(
       return result(say('Sijapata picha nyingine ya modeli hizo kwenye katalogi kwa sasa. Unaweza kutaja modeli ili nikague bei au vipimo vyake.',
         'I couldn’t find another photo of those models in the catalog. Name a model and I can check its price or specifications.'));
     }
-    const fresh = available.filter(item => !seen.has(item.id)).slice(0, 6);
+    const otherModels = available.filter(item => item.id !== current?.id);
+    const lowerPrice = wantsLowerPrice && reference?.price;
+    const matching = lowerPrice ? otherModels.filter(item => item.price?.currency === lowerPrice.currency &&
+      item.price.amount < lowerPrice.amount).sort((a, b) => a.price.amount - b.price.amount) : otherModels;
+    const unseen = matching.filter(item => !seen.has(item.id));
+    const fresh = (lowerPrice || brandName && !unseen.length ? matching : unseen).slice(0, 6);
     // The widened list carries the same facts as the first one, so a model that
     // was missing from page one still shows how far it reaches.
     const sheets = await specsForMany(fresh, client).catch(() => new Map());
@@ -2292,13 +2318,22 @@ async function answer(
     });
     if (extra.length) {
       memory.optionQuery = category;
-      memory.productOptions = [...(memory.productOptions ?? []), ...extra].slice(-60);
+      const ids = new Set(extra.map(item => item.id));
+      memory.productOptions = [...(memory.productOptions ?? []).filter(item => !ids.has(item.id)), ...extra].slice(-60);
       memory.lastOptionIds = extra.map(item => item.id);
-      return result(say('Hizi ndizo model zingine tulizonazo', 'These are the other models we stock') + '\n'
-        + optionLines(extra)
+      const heading = lowerPrice
+        ? say(`Hizi ni modeli zenye bei chini ya ${money(lowerPrice)}`, `These models cost less than ${money(lowerPrice)}`)
+        : say('Hizi ndizo model zingine tulizonazo', 'These are the other models we stock');
+      const hasGateway = category === 'router' && fresh.some(item => catalogueDeviceCategory(item.name, item.category ?? '') === 'gateway');
+      return result(heading + '\n' + optionLines(extra)
+        + (hasGateway ? say('\n\nKama unahitaji Wi-Fi kutoka kwenye router yenyewe, naweza kukagua kama modeli unayochagua ina Wi-Fi.',
+          '\n\nIf you need built-in Wi-Fi, I can check whether the model you pick includes it.') : '')
         + say('\n\nNi ipi ungependa nikague kama inafaa kwa eneo lako?',
           '\n\nWhich one would you like me to check for your site?'));
     }
+    if (lowerPrice) return result(say(
+      `Kwa chaguo uliloomba, sijapata modeli yenye bei chini ya ${money(lowerPrice)} kwenye katalogi ya sasa.`,
+      `For the type of device you asked for, I couldn’t find a model priced below ${money(lowerPrice)} in the current catalog.`));
     return result(say('Hayo ndiyo machaguo niliyopata kwenye katalogi kwa sasa. Ni lipi kati ya tuliyoangalia ungependa nikague zaidi?',
       'Those are the options I found in the catalog. Which one would you like me to check more closely?'));
   }

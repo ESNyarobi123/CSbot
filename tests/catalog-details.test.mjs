@@ -41,6 +41,10 @@ const products = [
     brand: null, category: 'SERVICE', description: '', price: { amount: 120000, currency: 'TZS' }, images: [] },
   { id: 'router', name: 'Cudy WR 3000', sku: 'WR3000', type: 'Stocked', unit: 'pcs',
     brand: 'CUDY', category: 'ROUTER', price: { amount: 150000, currency: 'TZS' }, images: [] },
+  { id: 'hap', name: 'MIKROTIK HAP AX2', sku: 'HAPAX2', type: 'Product', unit: 'pcs',
+    brand: 'MIKROTIK', category: 'MIKROTIK', price: { amount: 410000, currency: 'TZS' }, images: [] },
+  { id: 'gateway', name: 'GIGABIT VPN GATEWAY', sku: 'ER605', type: 'Product', unit: 'pcs',
+    brand: 'TP LINK', category: 'GATEWAY', price: { amount: 280000, currency: 'TZS' }, images: [] },
 ];
 
 const server = createServer((req, res) => {
@@ -245,6 +249,38 @@ test('an already quoted EAP 650 is excluded throughout the WhatsApp alternative-
     memory = next.memory;
   }
   assert.ok(shown.size > 1);
+});
+
+test('catalog alternatives use the quoted device type and re-rank earlier results when the customer adds a filter', async () => {
+  const turn = (text, memory = { language: 'sw' }) => customerTurn(client, conversation(memory), text, []);
+  const router = await turn('Bei ya mikrotik');
+  assert.equal(router.memory.product.id, 'hap');
+  const routerOptions = await turn('Hamna device nyingine?', router.memory);
+  assert.match(routerOptions.body, /Cudy WR 3000/);
+  assert.match(routerOptions.body, /GIGABIT VPN GATEWAY.*\n\nKama unahitaji Wi-Fi/);
+  assert.doesNotMatch(routerOptions.body, /HAP AX2|EAP|CAT 6/);
+  const brandedRouter = await turn('Model nyingine za TP-Link?', routerOptions.memory);
+  assert.match(brandedRouter.body, /GIGABIT VPN GATEWAY/);
+  assert.doesNotMatch(brandedRouter.body, /Cudy|EAP/);
+  const cheaperRouter = await turn('Nataka ya bei nafuu kuliko hiyo', routerOptions.memory);
+  assert.match(cheaperRouter.body, /bei chini ya TZS 410,000.*\n1\. Cudy WR 3000/);
+  assert.equal(cheaperRouter.memory.product.id, 'hap');
+  const unavailable = await turn('Nataka router ya bei nafuu ya MikroTik', cheaperRouter.memory);
+  assert.match(unavailable.body, /sijapata modeli yenye bei chini ya TZS 410,000/);
+  assert.doesNotMatch(unavailable.body, /Cudy/);
+
+  const ap = await turn('Bei ya EAP 650');
+  const broad = await turn('Hamna device nyingine?', ap.memory);
+  const brand = await turn('Model nyingine za TP-Link?', broad.memory);
+  assert.match(brand.body, /TPLINK EAP 615 WALL|TP LINK EAP 110/);
+  assert.doesNotMatch(brand.body, /Cudy|COMFLAST|CAT 6|EAP 650/);
+  const cheap = await turn('Nataka ya bei nafuu kuliko hiyo', brand.memory);
+  assert.match(cheap.body, /bei chini ya TZS 450,000.*\n1\. COMFAST CF-E5 — TZS 85,000\n2\. TP LINK EAP 110 — TZS 95,000/);
+  assert.doesNotMatch(cheap.body, /EAP 650|CAT 6/);
+  assert.equal(cheap.memory.product.id, 'ap6');
+  assert.equal(new Set(cheap.memory.productOptions.map(item => item.id)).size, cheap.memory.productOptions.length);
+  const selected = await turn('Bei ya ile ya pili', cheap.memory);
+  assert.match(selected.body, /EAP 110 — TZS 95,000/);
 });
 
 test('a beginner asking how much equipment costs gets examples from POS and can request more', async () => {
