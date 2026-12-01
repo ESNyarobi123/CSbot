@@ -11,6 +11,15 @@ export type OrderLine = { productId: string; name: string; quantity: number; uni
 export type OrderPlan = { name: string; cycle: string; amount: number; setup: number };
 export type OrderPreview = { currency: string; lines: OrderLine[]; plan?: OrderPlan };
 
+export function orderLines(order: OrderPreview, say: Say) {
+  return order.lines.map(line => {
+    const label = line.role === 'installation' ? say('Ufungaji', 'Installation') :
+      line.role === 'cable' ? say(`${line.name}, mita ${line.quantity}`, `${line.name}, ${line.quantity} m`)
+        : `${line.name} × ${line.quantity}`;
+    return `• ${label} — ${money({ amount: line.unitPrice * line.quantity, currency: order.currency })}`;
+  });
+}
+
 export interface InstallationQuoteContext {
   productId?: string;
   quantity?: number;
@@ -149,7 +158,7 @@ export function quoteSupply(text: string) {
 
 export function asksSubscriptionInQuote(text: string) {
   return /\b(?:mfumo|system|subscription|billing|wotefy|lubfy)\b/i.test(text) &&
-    /\b(?:kulipia|kulipa|nalipia|nitalipia|malipo|ada|usajili|subscription|kwa mwezi|kwa mwaka|mara ya kwanza|first time|first payment|pay|bei ya (?:mfumo|wotefy|lubfy))\b/i.test(text);
+    /\b(?:kulipia|kulipa|nalipia|nitalipia|malipo|ada|usajili|subscription|kwa mwezi|kwa mwaka|mara ya kwanza|first time|first payment|pay|(?:bei|gharama) ya (?:mfumo|wotefy|lubfy)|(?:price|cost) of (?:wotefy|lubfy))\b/i.test(text);
 }
 
 export function updateInstallationQuote(context: InstallationQuoteContext, text: string) {
@@ -188,6 +197,19 @@ function mentionsPlan(text: string, name: string) {
 export async function installationQuote(product: Device, text: string, say: Say, details: InstallationQuoteContext) {
   delete details.awaiting;
   delete details.order;
+  if (details.fitting === false && details.wantsPlan && !installationWords.test(text)) {
+    const order = await hardwareCableOrder(product, details).catch(() => undefined);
+    if (!order) {
+      if (!details.cableMeters) details.awaiting = 'cable';
+      return details.cableMeters
+        ? say('Sijaweza kuhakiki bei ya kifaa na waya kwa sasa. Timu itathibitisha gharama za oda.',
+          'I couldn’t verify the equipment and cable prices. The team will confirm your order costs.')
+        : say('Utahitaji waya wa mita ngapi ili nijumlishe pamoja na kifaa na ada ya mfumo?',
+          'How many metres of cable should I include with the device and subscription?');
+    }
+    const subtotal = order.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+    return subscriptionQuote(product, text, say, details, { lines: orderLines(order, say), subtotal, currency: order.currency, order });
+  }
   details.fitting = true;
   const cable = details.wantsCable && details.cableMeters
     ? await cableQuote(details.cableMeters).catch(() => undefined) : undefined;
@@ -216,7 +238,7 @@ export async function installationQuote(product: Device, text: string, say: Say,
     details.supply === 'shop' && `• ${product.name}, ${quantity} × ${money(product.price)} = ${money({ amount: equipmentCost, currency: product.price.currency })}`,
     say(`• Ufungaji ${money(fee)} kwa kazi`, `• Fitting ${money(fee)} per job`),
     cableLine,
-  ].filter(Boolean);
+  ].filter((line): line is string => Boolean(line));
   if ((details.supply === 'shop' && rate.currency !== product.price.currency) || (cable && cable.currency !== rate.currency)) {
     return [...lines, say('Bei hizi ziko kwenye sarafu tofauti. Timu itathibitisha jumla utakayolipa.',
       'These lines use different currencies. Our team will verify your final total.')].join('\n');
@@ -248,6 +270,15 @@ export async function installationQuote(product: Device, text: string, say: Say,
     return { currency: rate.currency, lines: items };
   }
 
+  return subscriptionQuote(product, text, say, details, {
+    lines, subtotal, currency: rate.currency, order: product.id ? order(product.id) : undefined,
+  });
+}
+
+async function subscriptionQuote(product: Device, text: string, say: Say, details: InstallationQuoteContext,
+  base: { lines: string[]; subtotal: number; currency: string; order?: OrderPreview }) {
+  const { lines, subtotal, currency, order } = base;
+  const total = (amount: number) => money({ amount, currency });
   const partial = say(`*Jumla kabla ya ada ya mfumo* ${total(subtotal)}`, `*Subtotal before subscription* ${total(subtotal)}`);
   if (!details.system) {
     details.awaiting = 'system';
@@ -256,8 +287,8 @@ export async function installationQuote(product: Device, text: string, say: Say,
   }
   const system = systemLabel(details.system);
   const plans = (await readPlans(details.system, 'subscription').catch(() => undefined))?.items ?? [];
-  const priced = plans.filter(plan => plan.price && plan.price.currency === rate.currency &&
-    (!plan.setup_fee || plan.setup_fee.currency === rate.currency));
+  const priced = plans.filter(plan => plan.price && plan.price.currency === currency &&
+    (!plan.setup_fee || plan.setup_fee.currency === currency));
   if (!priced.length) {
     return [...lines, partial, '', say(`Timu itathibitisha ada ya ${system} kabla ya kukupa jumla kamili.`,
       `Our team will verify the ${system} subscription price before confirming the full total.`)].join('\n');
@@ -279,8 +310,8 @@ export async function installationQuote(product: Device, text: string, say: Say,
   if (!selected) {
     details.awaiting = 'plan';
     details.planNames = show.map(plan => plan.name);
-  } else if (product.id) {
-    details.order = { ...order(product.id), plan: { name: selected.name, cycle: selected.billing_period ?? '',
+  } else if (order) {
+    details.order = { ...order, plan: { name: selected.name, cycle: selected.billing_period ?? '',
       amount: selected.price!.amount, setup: selected.setup_fee?.amount ?? 0 } };
   }
   function planLine(plan: (typeof priced)[number]) {

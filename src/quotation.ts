@@ -4,7 +4,7 @@ import { config } from './config.js';
 import { log } from './db.js';
 import { deepseekJson } from './deepseek.js';
 import { catalog, documentJson, isModelReference, modelQuery, money, readProduct, requestedBrand, searchProducts } from './pos.js';
-import { asksPlanCapacity, cableMeters, cableWords, hardwareCableOrder, installationQuote, installationWords, updateInstallationQuote, type OrderPreview } from './installation-quote.js';
+import { asksPlanCapacity, cableMeters, cableWords, hardwareCableOrder, installationQuote, installationWords, orderLines, updateInstallationQuote, type OrderPreview } from './installation-quote.js';
 import { deviceIdentificationPrompt, systemFrom } from './customer-text.js';
 import type { ReplyHistoryLine } from './reply-policy.js';
 import type { Conversation } from './store.js';
@@ -90,12 +90,7 @@ type Say = (sw: string, en: string) => string;
 
 export function orderSummary(order: OrderPreview, say: Say) {
   const format = (amount: number) => money({ amount, currency: order.currency });
-  const list = order.lines.map(line => {
-    const label = line.role === 'installation' ? say('Ufungaji', 'Installation') :
-      line.role === 'cable' ? say(`${line.name}, mita ${line.quantity}`, `${line.name}, ${line.quantity} m`)
-        : `${line.name} × ${line.quantity}`;
-    return `• ${label} — ${format(line.unitPrice * line.quantity)}`;
-  });
+  const list = orderLines(order, say);
   const plan = order.plan;
   if (plan) {
     const cycle = /month/i.test(plan.cycle) ? say('/mwezi', '/month') :
@@ -151,7 +146,7 @@ async function proformaTurn(
     if (cableRequested) Object.assign(quote, updateInstallationQuote(quote, text));
     let order: OrderPreview;
     if (quote.fitting || quote.wantsPlan || (quote.fitting !== false && quote.supply)) {
-      if (quote.supply === 'shop' && stock.available_to_sell < (quote.quantity ?? 1)) return handoff();
+      if ((quote.supply === 'shop' || quote.fitting === false && quote.wantsPlan) && stock.available_to_sell < (quote.quantity ?? 1)) return handoff();
       const answer = await installationQuote(fresh, priorPlanChoice && !quote.planName ? priorPlanChoice : text, say, quote);
       if (!quote.order) {
         delete memory.documentRequest;

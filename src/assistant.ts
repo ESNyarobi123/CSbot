@@ -1,6 +1,6 @@
 import { extraOmadaAccessPoint, installationGuide, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
-  asksPlanCapacity, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
+  asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, updateInstallationQuote,
   type InstallationQuoteContext,
 } from './installation-quote.js';
@@ -947,7 +947,7 @@ async function serviceQuote(
     try {
       const fresh = await readProductRetry(product.id);
       const answer = await installationAside(fresh.product, text, say, { force: true, context: draft });
-      const actual = draft.supply === 'shop' && fresh.stock.available_to_sell < (draft.quantity ?? 1);
+      const actual = (draft.supply === 'shop' || draft.fitting === false && draft.wantsPlan) && fresh.stock.available_to_sell < (draft.quantity ?? 1);
       return answer && actual ? answer + '\n\n' + say(
         `Stock ya sasa ni ${fresh.stock.available_to_sell}. Timu itathibitisha idadi iliyobaki.`,
         `Current stock is ${fresh.stock.available_to_sell}. Our team will check the remaining units.`,
@@ -1802,13 +1802,15 @@ async function answer(
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
   const bundle = memory.installationQuote;
+  const addsSubscriptionToOrder = bundle?.fitting === false && Boolean(bundle.order?.lines.some(line => line.role === 'cable')) &&
+    asksSubscriptionInQuote(newest) && /\b(?:kwenye|kwa|pamoja na) (?:hiyo |ile )?oda\b|\b(?:with|to|for) (?:that|this|the|my) order\b/i.test(newest);
   const suppliedModel = modelQuery(newest);
   const installationFollowup = !onlyDetect && !photo && memory.product &&
     (!bundle?.productId || bundle.productId === memory.product.id) &&
     (!suppliedModel || suppliedModel === modelQuery(memory.product.name) || (bundle?.awaiting === 'plan' && asksPlanCapacity(newest))) &&
     !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval && !quotationWords.test(newest) &&
     !(memory.documentRequest?.order && confirmsProforma(newest)) &&
-    (followsInstallationQuote(newest, bundle) ||
+    (addsSubscriptionToOrder || followsInstallationQuote(newest, bundle) ||
       (memory.awaitingService && !namesNewDevice(newest) && isAffirmation(newest)));
   if (!onlyDetect && (quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
       !position && !brandFilter && !devicePrice && !browsingAlternatives && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&

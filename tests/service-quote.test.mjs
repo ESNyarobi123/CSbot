@@ -537,6 +537,23 @@ test('mixed-language wire enquiry keeps device, total, invoice and Wi-Fi range s
   assert.match((await turn('Swahiba mbona huelewi 🤣')).body, /Nimechanganya.*EAP 650/);
 });
 
+test('adding a subscription to a cable order keeps the equipment and does not add fitting', async () => {
+  const chat = { id: 'playground', stage: 'quoted', memory: { language: 'sw', product: { id: 'eap650', name: 'TP LINK EAP 650' } } };
+  const cable = await customerTurn(client, chat, 'Na wire mita 15?', []);
+  assert.equal(cable.memory.installationQuote.fitting, false);
+  const plans = await customerTurn(client, {...chat,memory:cable.memory}, 'Nahitaji pia gharama ya LubFy kwa hiyo oda', []);
+  assert.match(plans.body, /Jumla kabla ya ada ya mfumo.*487,500/);
+  assert.match(plans.body, /LubFy Growth.*502,500/);
+  assert.doesNotMatch(plans.body, /Ufungaji|Fitting/);
+  assert.equal(plans.memory.installationQuote.awaiting, 'plan');
+  const chosen = await customerTurn(client, {...chat,memory:plans.memory}, 'Growth', []);
+  assert.deepEqual(chosen.memory.installationQuote.order.lines.map(line => line.role), ['device', 'cable']);
+  assert.equal(chosen.memory.installationQuote.order.plan.name, 'LubFy Growth');
+  const preview = await customerTurn(client, {...chat,memory:chosen.memory}, 'Nitengenezee invoice', []);
+  assert.match(preview.body, /Jumla ya kuanza.*502,500/);
+  assert.doesNotMatch(preview.body, /Ufungaji|Fitting/);
+});
+
 test('a recommendation stays grounded when the customer names mixed or unconfirmed hardware', async () => {
   const existing = { id: 'playground', stage: 'quoted', memory: { product: { id: 'eap650', name: 'TP LINK EAP 650' } } };
   const mixed = await respond(client, existing, 'Mfumo upi ni best kwa Omada EAP650 na MikroTik?', []);
