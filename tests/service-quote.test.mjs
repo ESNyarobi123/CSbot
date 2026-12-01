@@ -107,6 +107,22 @@ test('a setup request shows verified live prices and keeps findings when a catal
   }
 });
 
+test('an equipment request without a model starts with the setup and supports a later model choice', async () => {
+  const chat = {id:'playground', stage:'inquiry', memory:{language:'sw'}};
+  const request = 'Nina hitaji vifaa vya mfumo hapa';
+  const first = await customerTurn(client, chat, request, []);
+  assert.match(first.body, /router.*access point.*vocha.*ndani au la nje/s);
+  assert.doesNotMatch(first.body, /SKU|Sijaipata|TZS/);
+  const history = [{direction:'inbound',body:request},{direction:'outbound',body:first.body}];
+  const site = await customerTurn(client, {...chat,memory:first.memory}, 'Nje', history);
+  assert.equal(site.memory.requirements.environment, 'outdoor');
+  assert.match(site.body, /mita ngapi/);
+  const item = await customerTurn(client, {...chat,memory:first.memory}, 'Eap 650 unayo?', history);
+  assert.match(item.body, /EAP 650.*450,000/);
+  const english = await customerTurn(client, {...chat,memory:{language:'en'}}, 'I need the equipment for this system', []);
+  assert.match(english.body, /router.*access point.*indoor or an outdoor area/s);
+});
+
 test('a mixed invoice list shows only verified unit prices and sends the full request for review', async () => {
   const chat = {id:'playground', stage:'quoted', memory:{language:'sw',product:{id:'eap650',name:'TP LINK EAP 650'}}};
   const body = 'No naomba invoice ya eap 110,225,605,610,650 na cuddy 13000 na 3000 na ruijie na comfast';

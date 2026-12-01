@@ -1865,11 +1865,17 @@ async function answer(
   }
   const detected = fallback(newest, memory);
   const devicePriceQuery = devicePrice ? modelQuery(newest) || (memory.product ? '' : deviceQuery(newest)) : undefined;
+  const equipmentForSystem = /\b(?:vifaa|equipment|hardware|devices)\b/i.test(newest) &&
+    /\b(?:wi[ -]?fi|hotspot|billing|vocha)\b/i.test(newest) &&
+    /\b(?:kutengeneza|kuanzisha|kuweka|kufunga|kuanza|system|mfumo|setup|building|setting up)\b/i.test(newest);
+  const generalEquipmentRequest = /^(?:(?:habari|hi|hello)[,.! ]+)?(?:(?:ni\s*na\s*hitaji|tunahitaji|nataka|naomba|(?:i|we) (?:need|want)(?: the)?)\s+)?(?:vifaa vya mfumo|(?:equipment|hardware) for (?:the|this) system)(?:\s+(?:wenu|huu|huo|hapa|mkuu|please))?[.!? ]*$/i.test(newest.trim());
+  const asksForSetup = !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !namesNewDevice(newest) &&
+    (equipmentForSystem || generalEquipmentRequest);
   const decision = selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
     : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
     : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
     : browsingAlternatives ? { ...detected, intent: 'product' as const, query: '' }
-    : knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
+    : asksForSetup || knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
     ? detected : await decide(newest, { ...memory, dashboardQuestion: pendingDashboard }, history, knowledge);
   if (decision.intent === 'document_preview') {
     const language = messageLanguage(newest) ?? memory.language ?? decision.language;
@@ -2118,13 +2124,11 @@ async function answer(
       : say('Unalenga mtaa au eneo gani hasa?', 'Which neighbourhood or area are you considering?');
     return result(basis + '\n\n' + ask);
   }
-  const asksForSetup = /\b(?:vifaa|equipment|hardware|devices)\b/i.test(newest) &&
-    /\b(?:wi[ -]?fi|hotspot|billing|vocha)\b/i.test(newest) &&
-    /\b(?:kutengeneza|kuanzisha|kuweka|kufunga|kuanza|system|mfumo|setup|building|setting up)\b/i.test(newest);
-  if (!onlyDetect && asksForSetup && !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !namesNewDevice(newest)) {
+  if (!onlyDetect && asksForSetup) {
     const roles = say('Kwa setup ya Wi-Fi unahitaji intaneti, router ya kuunganisha mtandao na access point ya kusambaza Wi-Fi kwa wateja. Mfumo wa billing unasimamia vocha au malipo.',
       'A Wi-Fi setup needs an internet connection, a router and an access point to spread Wi-Fi to customers. The billing system manages vouchers or payments.');
     const question = say('Eneo unalotaka kuhudumia ni la ndani au la nje?', 'Do you want to cover an indoor or an outdoor area?');
+    if (generalEquipmentRequest) return result(roles + '\n\n' + question);
     const terms = ['access point', 'router', 'gateway', 'mikrotik'];
     const [accessPointLookup, ...routerLookups] = await Promise.allSettled(terms.map(term => catalog(term, 24)));
     const available = (lookup: (typeof routerLookups)[number]) => lookup.status === 'fulfilled'
