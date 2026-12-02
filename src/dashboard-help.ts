@@ -1,8 +1,8 @@
-import { supportQuestion, symptomOf, systemFrom, voucherCreationRequested } from './customer-text.js';
+import { supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'agent_referral', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -190,6 +190,10 @@ function discoveryLocation(text: string) {
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
   const trims = text.trim();
   if (pending === 'password_scope' && (platformAnswer.test(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
+  if (pending === 'referral_platform' && platformAnswer.test(trims)) return 'agent_referral';
+  if (/\b(?:referral|agent code|invite link|signup link|link (?:ya|yangu ya) kualika)\b/i.test(text) &&
+      /\b(?:wapi|naipata(?:je)?|naikuta(?:je)?|naiona(?:je)?|nakili(?:je)?|where|find|locate|copy)\b/i.test(text) &&
+      !/\b(?:commission|kamisheni|asilimia|percent|how much|kiasi gani|withdrawal|kutoa pesa)\b/i.test(text)) return 'agent_referral';
   if (passwordRequest.test(text) && passwordAction.test(text) &&
       !/\b(?:router|switch|ssid|wi-?fi|access point|controller|nywila ya mteja|password ya mteja|someone else|mtu mwingine)\b/i.test(text)) return 'account_password';
   const speed = speedTopic(text, pending);
@@ -297,11 +301,19 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'voucher_creation') return system ? 'voucher_creation_package' : 'voucher_creation_platform';
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'subscription_renewal' && !system) return 'renewal_platform';
+  if (topic === 'agent_referral' && !system) return 'referral_platform';
   if (topic === 'account_password' && !system && !namedMailbox.test(text) && !mailboxAnswer.test(text.trim())) return 'password_scope';
   if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'agent_referral') {
+    if (!system) return say('Unatumia akaunti ya agent kwenye WoteFy au LubFy? Nikijua mfumo nitakuonyesha sehemu ya kupata link yako ya referral.',
+      'Are you using a WoteFy or LubFy agent account? I’ll show you where to find your referral link.');
+    const linkLabel = system === 'wotefy' ? '*Invite link*' : '*Signup link*';
+    return say(`Ingia kwenye dashboard ya agent ya ${systemLabel(system)}. Fungua *Referral*, kisha nakili ${linkLabel}. Kama link haionekani, angalia kama akaunti yako ya agent imeidhinishwa na ina code ya referral.`,
+      `Sign in to your ${systemLabel(system)} agent dashboard. Open *Referral*, then copy the ${linkLabel}. If the link is missing, check whether your agent account is approved and has a referral code.`);
+  }
   if (topic === 'voucher_creation') {
     if (system === 'wotefy') return say(
       'Kwenye WoteFy, fungua *Vouchers → Generate vouchers*. Andika jina la kundi, chagua kifurushi, weka idadi ya kuponi unazotaka, kisha bonyeza *Generate*. Kwa vocha moja, weka idadi 1.',

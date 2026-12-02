@@ -13,6 +13,36 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('referral guidance uses the agent platform named by the customer', async () => {
+  const question = 'Naikuta wapi link ya referral';
+  const initial = await say(question);
+  assert.match(initial.body, /WoteFy au LubFy/);
+  assert.equal(initial.memory.dashboardQuestion, 'referral_platform');
+  const wotefy = await say('WoteFy mkuu', initial.memory);
+  assert.match(wotefy.body, /dashboard ya agent ya WoteFy.*Referral.*Invite link/);
+  const lubfy = await say(question, {}, [
+    { direction: 'inbound', body: 'mtu@example.test, Lubfy' },
+    { direction: 'outbound', body: 'So unahitaji approve' },
+    { direction: 'inbound', body: 'aprove' }, { direction: 'outbound', body: 'Done' },
+  ]);
+  assert.match(lubfy.body, /dashboard ya agent ya LubFy.*Referral.*Signup link/);
+  assert.doesNotMatch(lubfy.body, /mtu@example|https:\/\//);
+  assert.equal(lubfy.handoff, undefined);
+  assert.match((await say('Where do I find my LubFy referral code?', { language: 'en' })).body,
+    /LubFy agent dashboard.*Referral.*Signup link/);
+  assert.doesNotMatch((await say('Kiasi gani cha commission ya referral kwa agent wa LubFy?')).body, /nakili/);
+});
+
+test('an owner locating the model on the device goes straight to the label', async () => {
+  const position = await say('Model inapatikana sehemu ipi kwenye kifaa changu? Nielekeze ili nikutumie kiongozi wangu');
+  assert.match(position.body, /stika iliyo chini au nyuma.*Model No/);
+  assert.doesNotMatch(position.body, /POS|stock|TZS/);
+  assert.equal(position.memory.deviceIdentification.purpose, 'help');
+  assert.match((await say('Where is the model label on my router?', { language: 'en' })).body,
+    /sticker underneath or on the back/);
+  assert.doesNotMatch((await say('Model ya router inapatikana wapi dukani?')).body, /stika iliyo chini/);
+});
+
 test('short definitions answer in the customer’s language without relying on the model', async () => {
   for (const question of ['WiFi billing system nini?', 'Mfumo wa vocha una maana gani?']) {
     assert.match((await say(question)).body, /Wi-Fi billing ni mfumo.*vocha/);

@@ -1876,9 +1876,12 @@ async function answer(
       const renewalSystem = topic === 'subscription_renewal' && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
+      const referralSystem = topic === 'agent_referral' && !newSite
+        ? memory.systemInUse || [...history].slice(-10).reverse()
+          .map(line => line.direction === 'inbound' ? systemFrom(line.body) : '').find(Boolean) : undefined;
       const statedSystem = systemFrom(newest);
       const system = topic === 'account_password' ? passwordSystemFor(newest) :
-        statedSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+        statedSystem || referralSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
           (revisitingPackage && confirmedSystemInHistory(history)) ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (topic === 'subscription_renewal' && system) memory.system = system;
@@ -1962,11 +1965,14 @@ async function answer(
     }
     const identification = memory.deviceIdentification ?? priorDeviceContext ??
       (memory.setup && !memory.setup.model ? { purpose: 'help' as const } : undefined);
-    if (identification && !photo && !supportQuestion(newest) &&
-        !purchaseWords.test(newest) && !quotationWords.test(newest)) {
+    const ownDeviceLabel = /\b(?:modeli?|lebo|stika|label|sticker)\b/i.test(newest) &&
+      /\b(?:kwenye (?:kifaa|router) (?:changu|yangu|chenyewe|yenyewe)|on (?:my|the) (?:device|router|access point))\b/i.test(newest) &&
+      !priceWords.test(newest) && !/\b(?:duka\w*|stock|buy|nunua|shop|order)\b/i.test(newest);
+    if ((identification && !purchaseWords.test(newest) || ownDeviceLabel) && !photo &&
+        !supportQuestion(newest) && !quotationWords.test(newest)) {
       const instructions = asksModelInSettings(newest) ? modelInSettings(say) :
         asksWhereOnDevice(newest) ? deviceLabelLocation(say) : undefined;
-      if (instructions) return { body: instructions, memory: { ...memory, language, deviceIdentification: identification } };
+      if (instructions) return { body: instructions, memory: { ...memory, language, deviceIdentification: identification ?? { purpose: 'help' } } };
     }
     if (identification && !photo && (!memory.setup || identification.purpose === 'catalog') && !supportQuestion(newest) &&
         !purchaseWords.test(newest) && !quotationWords.test(newest)) {

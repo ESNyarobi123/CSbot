@@ -61,7 +61,7 @@ export function deviceIdentificationFromReply(reply: string): DeviceIdentificati
 
 export function asksWhereOnDevice(text: string) {
   return /^(?:wapi?|where)(?:\s+(?:tena|ten|exactly|again|hapo|mkuu|please))?[?!. ]*$/i.test(text.trim()) ||
-    /\b(?:lebo|stika|label|modeli?|model no)\b.{0,35}\b(?:wapi|wap|where)\b|\b(?:wapi|wap|where)\b.{0,35}\b(?:lebo|stika|label|modeli?|model no)\b/i.test(text);
+    /\b(?:lebo|stika|label|modeli?|model no)\b.{0,35}\b(?:wapi|wap|where|sehemu ipi)\b|\b(?:wapi|wap|where|sehemu ipi)\b.{0,35}\b(?:lebo|stika|label|modeli?|model no)\b/i.test(text);
 }
 
 export function asksModelInSettings(text: string) {
