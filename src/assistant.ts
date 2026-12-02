@@ -2544,8 +2544,7 @@ async function answer(
           }
         }
       }
-      const recentQuestion = [...history].reverse().find(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
-        learningSignal(line.body) !== 'correction')?.body;
+      const recentQuestion = recentCustomerRequest(history);
       const coverage = recentQuestion && coverageQuestion(recentQuestion);
       return { body: product ? (coverage
         ? say(`Nimechanganya swali lako la umbali wa Wi‑Fi wa ${product}. Unahitaji Wi‑Fi ifike umbali gani kwenye eneo lako?`,

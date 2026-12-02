@@ -80,7 +80,7 @@ export function restatedCustomerRequest(text: string) {
   const remainder = withoutCorrectionOpening(text);
   const restatement = /(?:^|[,.;!?]\s*|\b(?:lakini|but)\s+)(?:nilichouliza(?:\s+ni(?: kuhusu)?)?|nilimaanisha|what i (?:asked|meant) (?:was|is)|i (?:asked|meant)(?: about)?)\s*[:,–—]?\s+([\s\S]+)$/i.exec(remainder)?.[1];
   const request = (restatement ?? (remainder !== text.trim() ? remainder : '')).trim();
-  if (!/^(?:sijakuuliza|hicho sijauliza|don['’]t|do not|not|sitaki)\b/i.test(request) &&
+  if (!/^(?:(?:basi|tafadhali|please)\s+)*(?:sijakuuliza|hicho sijauliza|don['’]t|do not|not|sitaki|usi(?:ni)?(?:tume|tumie|tengeneze|tengenezee|andae|andikie|fanye|weke|toe))\b/i.test(request) &&
       /\b(?:nauliz\w*|nilikuwa nauliz\w*|nataka|nahitaji|naomba|nipe|nitumie|nitengenezee|(?:e[ -]?)?invo(?:i|pi)ce|pro[ -]?forma|ankara|bei|gharama|mita ngapi|umbali|nifanyeje|namna|jinsi|[uw]api|ngapi|how|what|which|where|can|could|price|cost|distance)\b/i.test(request)) return request;
 }
 

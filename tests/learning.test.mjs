@@ -94,6 +94,7 @@ test('feedback is recognized with contact details removed and a new site starts 
     {direction:'inbound',body:'Sawa'},
   ]),'Bei ya waya mita 30 ni ngapi?');
   assert.equal(restatedCustomerRequest('You misunderstood; don’t submit the invoice or ask for the price'), undefined);
+  assert.equal(restatedCustomerRequest('Wewe unielewi kabisa, basi usinitumie invoice'), undefined);
   assert.equal(restatedCustomerRequest('Sijakuuliza bei ya waya'), undefined);
   assert.equal(learningExcerpt('email mtu@example.test namba +255 626 632 015 OTP: 123456'), 'email [email] namba [number] [credential]');
   assert.equal(changesCustomerSite('Kwenye site yangu mpya'), true);
