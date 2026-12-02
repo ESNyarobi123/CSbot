@@ -170,6 +170,29 @@ test('slow sign-in stays on the captive portal step through informal follow-ups'
   }
 });
 
+test('an informal report about reaching voucher entry separates the affected phones on the next turn', async () => {
+  const report = 'Yaani mfano nataka kumuunga mtu bando nikibonyeza jina langu la wifi ina search halafu inaleta hiko ki meseji ikileta ivyo ujue haiendi kule kwenye kuweka vocha sasa inakuwa inafnya ivyo mda mrefu pengine ata nusu saa yaan inakuwa';
+  const first = await say(report, { language: 'sw', systemInUse: 'wotefy' });
+  assert.match(first.body, /WoteFy.*portal kiotomatiki.*browser/);
+  assert.equal(first.memory.support.waitingFor, 'check');
+  const phones = await say('Mbn simu zingn zinagoma jmn daah', first.memory);
+  assert.match(phones.body, /linganisha simu yenye tatizo na inayofanya kazi kwenye Wi-Fi ileile.*browser/);
+  assert.match(phones.memory.support.problem, /simu zingn zinagoma/);
+  assert.equal(phones.handoff, undefined);
+  const manual = await say('Portal inafunguka kwenye browser lakini popup bado haiji', phones.memory);
+  assert.match(manual.body, /Portal inafunguka kwenye browser.*njia hiyo/);
+  assert.equal(manual.handoff, true);
+  assert.equal(manual.confirmedSupportCheck, undefined);
+  const sales = await say('Nikibonyeza jina la wifi nataka kuweka vocha ya TZS 500, bei ni gani?');
+  assert.equal(sales.memory.support, undefined);
+  const checkoutReport = 'Mbn simu nyingi hazifungui sehemu ya mtu kulipia';
+  const checkout = await say('Mbn simu zingn zinagoma jmn daah', { language: 'sw', systemInUse: 'lubfy' },
+    [{ direction: 'inbound', body: checkoutReport }, { direction: 'outbound', body: 'Ni hatua ipi inakwama?' }]);
+  assert.match(checkout.body, /Linganisha simu.*Wi-Fi ileile.*baada ya kuchagua kifurushi.*ukurasa wa malipo/);
+  assert.equal(checkout.handoff, undefined);
+  assert.match(checkout.memory.support.problem, /hazifungui sehemu ya mtu kulipia/);
+});
+
 test('repeating a slow portal report does not record a browser test or lose the Pending follow-up', async () => {
   const report = 'Tatizola kuchelewa kufunguka portal ni nini naomba msaada';
   const first = await say(report, { language: 'sw', systemInUse: 'wotefy' });

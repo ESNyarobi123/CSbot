@@ -2281,8 +2281,11 @@ async function answer(
         'Got it, you already have that equipment. What would you like to use it for?'), memory: { ...memory, language } };
     }
   }
+  const priorReport = !newSite && !photo && !symptomOf(newest) && !memory.support?.problem && somePhonesAffected(newest)
+    ? [...history].reverse().find(line => line.direction === 'inbound')?.body : undefined;
+  const recoveredReport = priorReport && ['redirect', 'checkout_page'].includes(symptomOf(priorReport) ?? '') ? priorReport : undefined;
   const answeringSupportSystem = memory.support?.waitingFor === 'system' && supportSystemAnswer(newest);
-  const knownSymptom = symptomOf(newest) || answeringSupportSystem ||
+  const knownSymptom = symptomOf(newest) || recoveredReport || answeringSupportSystem ||
     (pendingDashboard !== 'package_kind' && memory.support?.waitingFor === 'check');
   const shortReference = newest.length <= 145 &&
     /\b(?:hiyo|ile|hicho|kile|hizo|zile|hivyo|that one|this one|those|it)\b/i.test(newest) &&
@@ -2693,7 +2696,7 @@ async function answer(
       'I added the email to your support request. The team already has the issue details.'), { handoff: true, supportAlert: 'handoff' });
   }
   const supportActive = (!monthly || symptomOf(newest) === 'access_payment') && !shoppingNow && !['human', 'payment_reported', 'ready_to_pay'].includes(decision.intent) && (decision.intent !== 'plan' || Boolean(symptomOf(newest)) || (awaitingSupport && Boolean(systemFrom(newest))))
-    && (decision.intent === 'support' || supportQuestion(newest) || awaitingSupport);
+    && (decision.intent === 'support' || supportQuestion(newest) || awaitingSupport || Boolean(recoveredReport));
   if (monthly && symptomOf(newest) !== 'access_payment') delete memory.support;
   if (!onlyDetect && supportActive) {
     if (memory.supportUpdate?.status === 'resolved') delete memory.supportUpdate;
@@ -2710,6 +2713,7 @@ async function answer(
     let intakeState: NonNullable<Conversation['memory']['support']> = explicitSystem && carried?.system && explicitSystem !== carried.system
       ? { problem: carried.problem, waitingFor: carried.waitingFor === 'system' ? 'system' as const : undefined }
       : { ...carried, system: carried?.system ?? memory.systemInUse };
+    if (recoveredReport && !intakeState.problem) intakeState = { ...intakeState, problem: recoveredReport, waitingFor: 'check' };
     const previousSymptom = symptomOf(intakeState.problem ?? '');
     if (currentSymptom && currentSymptom !== previousSymptom &&
         (intakeState.waitingFor === 'check' || currentSymptom === 'access_payment')) {
@@ -2750,17 +2754,20 @@ async function answer(
       }
       const networkPromptCheck = /^(?:Bonyeza|Tap) \*Sign in to network\*/i.test(intakeState.checkInstruction ?? '');
       const manualOnly = !photo && previousSymptom === 'redirect' && guestPortalObservation(newest) === 'manual_only';
+      if (!photo && (previousSymptom === 'redirect' || previousSymptom === 'checkout_page') &&
+          somePhonesAffected(newest) && !somePhonesAffected(intakeState.problem ?? '') &&
+          !/\b(?:browser|manually|kwa mkono)\b/i.test(newest)) {
+        const instruction = previousSymptom === 'checkout_page' ? say(
+          'Linganisha simu inayogoma na inayofanya kazi kwenye Wi-Fi ileile. Kwenye simu inayogoma, baada ya kuchagua kifurushi, ukurasa wa malipo unafunguka au unaonyesha ujumbe gani?',
+          'Compare an affected phone and a working one on the same Wi-Fi. After selecting a package on the affected phone, does the payment page open or what message do you see?') : say(
+          'Kwa kuwa baadhi ya simu zinaunganishwa vizuri, linganisha simu yenye tatizo na inayofanya kazi kwenye Wi-Fi ileile. Je, portal inafunguka haraka kwenye browser ya simu yenye tatizo?',
+          'Since some phones connect normally, compare an affected phone with a working one on the same Wi-Fi. Does the portal open promptly in a browser on the affected phone?');
+        const problem = [intakeState.problem?.slice(0, 230), newest.slice(0, 265)].filter(Boolean).join(' · ');
+        memory.support = { ...intakeState, problem, checkInstruction: instruction };
+        return result(instruction);
+      }
       if (!photo && previousSymptom === 'redirect' && (manualOnly || networkPromptCheck ||
           /\b(?:browser|manually|kwa mkono)\b/i.test(intakeState.checkInstruction ?? ''))) {
-        if (somePhonesAffected(newest) && !somePhonesAffected(intakeState.problem ?? '') &&
-            !/\b(?:browser|manually|kwa mkono)\b/i.test(newest)) {
-          const instruction = say(
-            'Kwa kuwa baadhi ya simu zinaunganishwa vizuri, linganisha simu yenye tatizo na inayofanya kazi kwenye Wi-Fi ileile. Je, portal inafunguka haraka kwenye browser ya simu yenye tatizo?',
-            'Since some phones connect normally, compare an affected phone with a working one on the same Wi-Fi. Does the portal open promptly in a browser on the affected phone?');
-          const problem = [intakeState.problem?.slice(0, 230), newest.slice(0, 265)].filter(Boolean).join(' · ');
-          memory.support = { ...intakeState, problem, checkInstruction: instruction };
-          return result(instruction);
-        }
         if (manualOnly || portalOpenedManually(newest)) {
           const { waitingFor: _waiting, checkInstruction: _instruction, ...issue } = details;
           memory.lastSupport = { ...issue, checkResult: networkPromptCheck && !manualOnly

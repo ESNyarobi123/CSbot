@@ -204,7 +204,7 @@ export function supportCheckPending(text: string) {
 }
 
 export function somePhonesAffected(text: string) {
-  return /\b(?:baadhi ya simu|simu (?:chache|zingine tu|nyingine tu)|(?:simu|devices?|phones?)\b.{0,65}\b(?:ila|lakini|but|while)\b.{0,35}\b(?:simu|others?)|some (?:phones?|devices?))\b/i.test(text);
+  return /\b(?:baadhi ya simu|simu (?:chache|(?:zingine|zingn|nyingine) (?:tu|zinagoma|zinakwama|hazifungui|hazikubali))|(?:simu|devices?|phones?)\b.{0,65}\b(?:ila|lakini|but|while)\b.{0,35}\b(?:simu|others?)|some (?:phones?|devices?))\b/i.test(text);
 }
 
 export function restatesPortalProblem(text: string) {
