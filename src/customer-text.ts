@@ -51,6 +51,9 @@ const signInDelay = /\b(?:ha(?:i|u)(?:ku|ni|m|tu|wa)?peleki|ha(?:i|u)funguki|hai
 const slowPortalOpening = /\b(?:kuchelewa|inachelewa|kinachelewa|unachelewa|haifunguk[ia]|slow (?:opening|loading|to (?:open|load)))\s+(?:(?:ku|i)funguka\s+|(?:the|this)\s+)?(?:portal|(?:voucher|sign[ -]?in|login) (?:page|screen))\b/i;
 const joinNetworkName = /\b(?:jina(?:\s+(?:lako|langu|lake))? la (?:site|wi[ -]?fi|mtandao)|network name|ssid)\b/i;
 const issueOnRedirect = /\b(?:tatizo (?:linakuja|linatokea)|shida (?:inakuja|inatokea)|ina(?:kuja|tokea) (?:hivyo|iv[y]?o|vile)|something (?:goes wrong|happens))\b/i;
+export const voucherCreationRequested = (text: string) =>
+  /\b(?:ku(?:tengeneza|unda|zalisha)|tengeneza|create|creating|generat(?:e|ing)|add)\b[^.!?\n]{0,48}\b(?:vocha|vo?ucher|vocher)s?\b/i.test(text);
+const voucherCreationBlocked = /\b(?:can't|cannot|can not|unable|fail(?:s|ed|ing)?|siwezi|nashindwa|imeshindwa|inagoma|error|hitilafu)\b/i;
 const paymentPage = /\b(?:(?:sehemu|ukurasa)\b.{0,24}\b(?:malipo|kulipi[ae])|(?:payment|checkout) (?:page|screen))\b/i;
 const pageBlocked = /\b(?:ha(?:zi|i)fung(?:ui|uki)|haziwezi kufungua|haionekani|hautokei|(?:won.t|doesn.t|don.t|cannot|can.t|does not|do not) (?:open|load|show|see|reach)|not (?:opening|loading|appearing)|never (?:opens?|loads?|appears?))\b/i;
 const unableToPay = /\b(?:(?:wa|a|ni|tu)(?:na|li|me)shindwa|ha(?:wa|tu)?wezi|siwezi)\s+ku(?:lipa|lipia)\b|\b(?:can.t|can not|cannot|couldn.t|could not|unable to|fail(?:s|ed)? to)\s+pay\b/i;
@@ -76,6 +79,7 @@ export function referencesSupportScreenshot(text: string) {
 
 export function symptomOf(text: string) {
   const line = text.replace(/\n/g, ' ');
+  if (voucherCreationRequested(line) && voucherCreationBlocked.test(line)) return 'voucher_creation';
   if (/\b(?:omada|eap)\b/i.test(line) &&
       /\b(?:(?:google|intaneti|internet|tovuti)\b.{0,45}\b(?:bila|without) (?:the )?(?:guest )?portal|(?:skip\w*|bypass\w*) (?:the )?(?:guest )?portal|portal haiwaki)\b/i.test(line)) return 'omada_portal_bypass';
   if (/\b(?:vifurushi|kifurushi|packages?)\b/i.test(line) &&

@@ -13,6 +13,26 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('voucher creation requests use the platform form and keep actual generation failures in support', async () => {
+  const first = await say('Hi SSDomada support, I need help with:\n\nCreating vocher', { language: 'en' });
+  assert.match(first.body, /WoteFy.*Vouchers → Generate vouchers.*batch name.*package.*quantity/);
+  assert.equal(first.memory.support, undefined);
+  assert.equal(first.memory.dashboardQuestion, 'voucher_creation_package');
+  const unknown = await say('Nataka kutengeneza vocha');
+  assert.match(unknown.body, /WoteFy au LubFy/);
+  const lubfy = await say('LubFy mkuu', unknown.memory);
+  assert.match(lubfy.body, /LubFy.*Vouchers → Add voucher.*Single.*Groups.*site/);
+  const missing = await say('Sioni kifurushi', lubfy.memory);
+  assert.match(missing.body, /Packages.*site.*Vouchers/);
+  assert.equal(missing.handoff, undefined);
+  const broken = await say('I cannot create vouchers on LubFy. It shows an error.', { language: 'en' });
+  assert.match(broken.body, /voucher form.*package.*what error appears/);
+  assert.equal(broken.memory.support.waitingFor, 'check');
+  assert.doesNotMatch(broken.body, /number you entered|checkout/);
+  const guest = await say('Can I buy a voucher for TZS 500?', { language: 'en' });
+  assert.doesNotMatch(guest.body, /Generate vouchers|Add voucher/);
+});
+
 test('package speed explains the limit and diagnoses lower and higher measured Mbps separately', async () => {
   const memory = { language: 'sw', systemInUse: 'wotefy' };
   const settings = await say('Naulizia kwenye apps naweza kuset Mbps na zikasoma zile zile nilizoset', memory);

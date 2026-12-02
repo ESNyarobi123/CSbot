@@ -1244,7 +1244,8 @@ async function answer(
   delete memory.paymentHelp;
   delete memory.omadaSubscription;
   delete memory.comparingEquipment;
-  const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' ? memory.dashboardPackageSystem : undefined;
+  const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' ||
+    pendingDashboard === 'voucher_creation_package' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   let menuNumber: string | undefined;
   let rememberedCoverage: number | undefined;
@@ -1581,12 +1582,12 @@ async function answer(
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
       const statedSystem = systemFrom(newest);
       const system = topic === 'account_password' ? passwordSystemFor(newest) :
-        statedSystem || (editingPackage && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+        statedSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (topic === 'subscription_renewal' && system) memory.system = system;
       if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
-      if ((topic === 'package_change' || topic === 'speed_change') && system) memory.dashboardPackageSystem = system;
+      if ((topic === 'package_change' || topic === 'speed_change' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
     }
     if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {

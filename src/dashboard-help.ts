@@ -1,8 +1,8 @@
-import { supportQuestion, symptomOf, systemFrom } from './customer-text.js';
+import { supportQuestion, symptomOf, systemFrom, voucherCreationRequested } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -182,6 +182,13 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
       !/\b(?:router|switch|ssid|wi-?fi|access point|controller|nywila ya mteja|password ya mteja|someone else|mtu mwingine)\b/i.test(text)) return 'account_password';
   const speed = speedTopic(text, pending);
   if (speed) return speed;
+  if ((pending === 'voucher_creation_platform' && platformAnswer.test(trims)) ||
+      (voucherCreationRequested(text) && !symptomOf(text) &&
+        !/\b(?:bei|price|gharama|cost|invoice|proforma|buy|kununua|checkout)\b/i.test(text))) return 'voucher_creation';
+  if (pending === 'voucher_creation_package' &&
+      /^(?:sioni (?:kifurushi|vifurushi)|hakuna (?:kifurushi|vifurushi)|(?:i )?(?:can.t|cannot|don.t) see (?:a |any |the )?packages?|no packages?)(?:\s+(?:mkuu|kaka|boss|please))?[.!? ]*$/i.test(trims)) {
+    return 'voucher_creation_package';
+  }
   if (supportQuestion(text)) return;
   const siteCount = /\bhow many (?:registered |existing )?(?:sites?|hotspots?) (?:do (?:i|we) have|have (?:i|we) (?:added|registered)|are (?:registered |listed )?(?:in|on|under) (?:my|our) account)\b/i.test(text) ||
     /\b(?:nina|niko na|tuna|tuko na|nimesajili|tumesajili) (?:jumla ya )?(?:sites?|saites?|maeneo|hotspots?) (?:ngapi|mangapi)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu) (?:ni |ziko |yapo |zipo )?(?:ngapi|mangapi)\b/i.test(text);
@@ -274,6 +281,7 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'network_address') return 'network_address';
   if (topic === 'device_address') return 'network_address';
   if (topic === 'site_inventory' && !system) return 'site_inventory_platform';
+  if (topic === 'voucher_creation') return system ? 'voucher_creation_package' : 'voucher_creation_platform';
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'subscription_renewal' && !system) return 'renewal_platform';
   if (topic === 'account_password' && !system && !namedMailbox.test(text) && !mailboxAnswer.test(text.trim())) return 'password_scope';
@@ -281,6 +289,23 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'voucher_creation') {
+    if (system === 'wotefy') return say(
+      'Kwenye WoteFy, fungua *Vouchers → Generate vouchers*. Andika jina la kundi, chagua kifurushi, weka idadi ya kuponi unazotaka, kisha bonyeza *Generate*. Kwa vocha moja, weka idadi 1.',
+      'In WoteFy, open *Vouchers → Generate vouchers*. Enter a batch name, choose a package, set the quantity, then tap *Generate*. Set the quantity to 1 for a single voucher.');
+    if (system === 'lubfy') return say(
+      'Kwenye LubFy, fungua *Vouchers → Add voucher*. Chagua *Single* kwa vocha moja au *Groups* kwa kundi. Andika jina, chagua kifurushi cha site wanayotumia wateja, weka idadi ikiwa ni kundi, kisha hifadhi.',
+      'In LubFy, open *Vouchers → Add voucher*. Choose *Single* for one voucher or *Groups* for a batch. Enter a name, select a package for the site your guests use, set the quantity for a batch, then save.');
+    return say('Naweza kukuonyesha hatua za kutengeneza vocha. Unatumia WoteFy au LubFy?',
+      'I can show you how to create vouchers. Are you using WoteFy or LubFy?');
+  }
+  if (topic === 'voucher_creation_package') {
+    const where = system === 'lubfy' ? say('Kwenye LubFy, angalia *Packages* za site ambako wageni wataunganisha Wi-Fi. ',
+      'In LubFy, check *Packages* for the site where guests connect. ') : say('Fungua *Packages* na angalia kifurushi cha Wi-Fi unachotaka kutumia. ',
+      'Open *Packages* and check that the Wi-Fi package you want is listed. ');
+    return where + say('Kifurushi kikishaonekana, rudi *Vouchers* ukichague.',
+      'Once the package is listed, return to *Vouchers* to select it.');
+  }
   if (topic === 'site_inventory') {
     if (system === 'wotefy') return say(
       'Ingia kwenye dashboard ya WoteFy, kisha fungua *Sites*. Angalia *Total sites* juu ya orodha. Hapo pia utaona majina ya site zilizosajiliwa kwenye akaunti yako.',

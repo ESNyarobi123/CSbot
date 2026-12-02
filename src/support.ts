@@ -396,6 +396,9 @@ export function firstSupportStep(
   say: (sw: string, en: string) => string,
 ): string | undefined {
   const symptom = symptomOf(support.problem ?? '');
+  if (symptom === 'voucher_creation') return say(
+    'Fungua fomu ya kutengeneza vocha na kagua kama umechagua kifurushi. Ukibonyeza kutengeneza vocha, unaona ujumbe gani au ni sehemu gani imewekewa alama ya kosa?',
+    'Open the voucher form and check whether a package is selected. When you try to create the voucher, what error appears or which field is highlighted?');
   if (symptom === 'omada_portal_bypass') return say(
     'Kwenye site husika ya Omada, angalia kama portal profile imewashwa na kama imechagua SSID ileile ambayo wageni wanatumia. Kifaa kinaweza kuonekana Online wakati SSID bado haijahusishwa na portal. SSID hiyo imechaguliwa kwenye profile?',
     'In the affected Omada site, check whether the portal profile is enabled and includes the same SSID your guests join. The AP can be online while the SSID is missing from the portal profile. Is that SSID selected in the profile?');
