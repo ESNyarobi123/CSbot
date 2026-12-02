@@ -603,6 +603,33 @@ test('mixed-language wire enquiry keeps device, total, invoice and Wi-Fi range s
   assert.match((await turn('Swahiba mbona huelewi 🤣')).body, /Nimechanganya.*EAP 650/);
 });
 
+test('a customer can revise a single proforma to all equipment and then select the current device', async () => {
+  const product = {id:'eap650',name:'TP LINK EAP 650'};
+  const order = {currency:'TZS',lines:[{productId:product.id,name:product.name,quantity:1,unitPrice:450000,role:'device'}]};
+  const start = {id:'playground',stage:'quoted',memory:{language:'sw',quoteFor:'product',product,
+    facts:{equipment:product.name},installationQuote:{productId:product.id,order},documentRequest:{kind:'invoice',order}}};
+  const turn = (chat, text, memory = chat.memory, requestKey) => customerTurn(client, {...chat,memory}, text, [], false, undefined, false, requestKey);
+  const expanded = await turn(start,'hapana naomba weke device zote mlizo nazo');
+  assert.equal(expanded.handoff,true);
+  assert.match(expanded.body,/proforma ya vifaa vyote/);
+  assert.equal(expanded.memory.documentRequest,undefined);
+  assert.equal(expanded.memory.installationQuote,undefined);
+  const repeated = await turn(start,'duu mm naomba invopice ya access point au vifaa ulivyo navyo vtyote',expanded.memory);
+  assert.equal(repeated.memory.documentReviewPending,true);
+  assert.doesNotMatch(repeated.body,/EAP 650 × 1|hotspot ya ndani/);
+  const selected = await turn(start,'ok nipe hii maana nakuambia ya vifaa vyote wew eunasema hii',
+    {...repeated.memory,handoffPending:true});
+  assert.match(selected.body,/proforma.*EAP 650 × 1/s);
+  assert.equal(selected.memory.documentReviewPending,undefined);
+  assert.deepEqual(selected.memory.documentRequest.order.lines,order.lines);
+  const retry = await turn(start,'wewe unielewi kabisa basinip einvoice ya hii device',
+    {...repeated.memory,documentReviewPending:undefined});
+  assert.deepEqual(retry.memory.documentRequest.order.lines,order.lines);
+  const approved = await turn(start,'Ndiyo, nitumie PDF',selected.memory,'revised-single-device');
+  assert.ok(approved.document);
+  assert.equal(approved.memory.issuedProforma.order.lines.length,1);
+});
+
 test('adding a subscription to a cable order keeps the equipment and does not add fitting', async () => {
   const chat = { id: 'playground', stage: 'quoted', memory: { language: 'sw', product: { id: 'eap650', name: 'TP LINK EAP 650' } } };
   const cable = await customerTurn(client, chat, 'Na wire mita 15?', []);

@@ -99,6 +99,8 @@ export interface Conversation {
     recentTopic?: string;
     /** Chat language, so a bare model name does not flip the reply to English. */
     language?: 'sw' | 'en';
+    /** Explicit choice for replies, including when the customer copies text in another language. */
+    preferredLanguage?: 'sw' | 'en';
     /**
      * Open-ended site facts the bot picked up ("coverage_m": "300", "site":
      * "obstructed", "equipment": "EAP 610 · OMADA", "use": "hotel", "budget":

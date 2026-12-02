@@ -9,7 +9,7 @@ import { deepseekJson } from './deepseek.js';
 import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
-import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
+import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
@@ -171,7 +171,7 @@ const asksFullAssistantName = /\b(?:kilefu|kirefu|jina kamili|full name|full for
 const asksBotMeaning = /^(?:(?:na|je|hivi|kwani|so|and)[ ,]+)*(?:bot\s+(?:n[io]\s+)?(?:nini|nn|maana yake nini)|what(?: is|'s) (?:a |the )?bot|what does bot mean)[?!. ]*$/i;
 
 function fallback(text: string, memory: Conversation['memory']): Decision {
-  const language = messageLanguage(text) ?? memory.language ?? 'sw';
+  const language = memory.preferredLanguage ?? messageLanguage(text) ?? memory.language ?? 'sw';
   const answer: Decision = {
     intent: 'general', language, system: systemFrom(text), query: '', kind: '', site: '', reply: '',
     sendImage: asksForProductPhoto(text),
@@ -1058,7 +1058,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
   const recovered = accepting ? recoverProformaConfirmation(conversation.memory, history) : undefined;
   if (recovered) args[1] = { ...conversation, memory: { ...conversation.memory, documentRequest: recovered } };
   if (!photo && !(accepting && (conversation.memory.documentRequest?.order || recovered))) {
-    const language = messageLanguage(newest) ?? conversation.memory.language ?? 'sw';
+    const language = conversation.memory.preferredLanguage ?? messageLanguage(newest) ?? conversation.memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
     const greeting = openingGreeting(newest);
     const quote = conversation.memory;
@@ -1391,8 +1391,13 @@ async function answer(
   let rememberedCoverage: number | undefined;
   let coverageAlternativeOnly = false;
   if (!onlyDetect) {
-    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const languageChoice = !photo && languagePreference(newest);
+    if (languageChoice) {
+      const body = languageChoice === 'sw' ? 'Sawa, tunaweza kuendelea kwa Kiswahili.' : 'Of course, we can continue in English.';
+      return { body, memory: { ...conversation.memory, language: languageChoice, preferredLanguage: languageChoice } };
+    }
     const pointsToWithdrawalEvidence = !newSite && /\b(?:picha|screenshot|photo)\b/i.test(newest) &&
       /\b(?:tarehe|kiasi|date|amount)\b/i.test(newest) &&
       (pendingDashboard === 'pending_withdrawal_details' || Boolean(openWithdrawalCase(memory)));
@@ -1957,6 +1962,12 @@ async function answer(
     const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(newest, previousReply,
       systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '', say, pendingPaymentHelp);
     if (paymentAnswer) {
+      if (pendingDashboard === 'pending_withdrawal_details' && paymentAnswer.pending.kind.startsWith('withdrawal') &&
+          (!paymentAnswer.pending.system || !memory.system || paymentAnswer.pending.system === memory.system)) {
+        memory.dashboardQuestion = pendingDashboard;
+        if (withdrawalEvidenceMediaId) memory.withdrawalEvidenceMediaId = withdrawalEvidenceMediaId;
+        if (withdrawalReportedStatus) memory.withdrawalReportedStatus = withdrawalReportedStatus;
+      }
       if (paymentAnswer.review) {
         memory.dashboardQuestion = paymentAnswer.review;
         if (paymentAnswer.pending.system) memory.system = paymentAnswer.pending.system;
@@ -1983,8 +1994,13 @@ async function answer(
         return { body, memory: { ...memory, language, system } };
       }
     }
-    const reviewingItemList = memory.documentReviewPending || (memory.handoffPending && memory.lastDocument &&
-      quotationWords.test(memory.lastDocument) && requestsDocumentItemList(memory.lastDocument));
+    const reviewingItemList = documentItemListPending(memory);
+    if (!photo && !supportQuestion(newest) && (quotationWords.test(newest) && requestsDocumentItemList(newest) ||
+        (memory.documentRequest || reviewingItemList) && revisesDocumentItemList(newest) ||
+        reviewingItemList && choosesCurrentDocumentProduct(newest))) {
+      const document = await quotationTurn(newest, memory, requestKey, say);
+      if (document) return { ...document, memory: { ...memory, language } };
+    }
     if (!photo && reviewingItemList && (requestsOrderPdf(newest) ||
       /^(?:(?:sawa|ndio|ndiyo|naomba|tafadhali|please|yes)\s+)*(?:(?:ni(?:tengenezee|tumie)|unitumie|tuma|send(?: me)?|prepare)\s+)?(?:pdf|invoice|proforma|hati|hiyo|ile|it)(?:\s+(?:mkuu|kaka|tafadhali|hapa|please))?[.!? ]*$/i.test(newest.trim()))) {
       return { body: say('Ombi la PDF ya orodha mpya lipo kwa timu ya mauzo. Watahakiki vipengele kabla ya kukutumia hati hapa.',
@@ -2516,7 +2532,7 @@ async function answer(
   }
   if (!onlyDetect && !photo && !newSite && !quotationWords.test(newest) &&
       !['paid', 'completed', 'payment_reported'].includes(conversation.stage)) {
-    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const negotiation = await negotiatePrice(newest, memory, discussedProduct ?? memory.product,
       (sw, en) => language === 'en' ? en : sw, history);
     if (negotiation) return { ...negotiation, memory: { ...memory, language } };
@@ -2537,7 +2553,7 @@ async function answer(
   const selectedOption = position ? listedChoice(selection, memory) : undefined;
   if (position !== undefined && !selectedOption) {
     const total = memory.lastOptionIds?.length ?? memory.productOptions?.length;
-    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const body = language === 'en'
       ? `The last list has ${total} options. Tell me the option number, for example “option 1”, or the device name.`
       : `Orodha ya mwisho ina machaguo ${total}. Niambie namba ya chaguo, kwa mfano “namba 1”, au jina la kifaa.`;
@@ -2591,7 +2607,7 @@ async function answer(
   if (!onlyDetect && (pdfPreview || quotationWords.test(newest) || memory.documentRequest || revisesIssuedProforma(newest, memory)) &&
       !position && !brandFilter && !devicePrice && !browsingAlternatives && !inventoryRequest && !supportQuestion(newest) && !asksHuman && !askingToPayBeforeApproval &&
       !asksDeviceCapability && !choosingDevice && !installationFollowup) {
-    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     // Older chats could retain the bundle while treating the plan capacity as
     // a hardware count. Recover the immediately preceding plan request.
     const prior = bundle?.awaiting === 'plan' ? [...history].reverse().find(line =>
@@ -2612,7 +2628,7 @@ async function answer(
     if (!memory.documentRequest?.resumeAfterPlan && !memory.documentRequest?.order) delete memory.documentRequest;
   }
   if (installationFollowup && !devicePrice && !browsingAlternatives && !position && !brandFilter) {
-    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
     const body = await serviceQuote(newest, memory, say, history, true);
     if (memory.documentRequest?.resumeAfterPlan && memory.installationQuote?.order?.plan) {
@@ -2626,7 +2642,7 @@ async function answer(
   }
   if (!onlyDetect && memory.documentRequest?.resumeAfterPlan) delete memory.documentRequest;
   if (!onlyDetect) {
-    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const namingSupportSystem = (memory.support?.waitingFor === 'system' || memory.support?.waitingFor === 'check') &&
       supportSystemAnswer(newest);
     const setup = !namingSupportSystem && installationGuide(newest, memory, (sw, en) => language === 'en' ? en : sw);
@@ -2681,7 +2697,7 @@ async function answer(
   const reusable = reusableKnowledgeQuestion(newest);
   const attemptedArticle = reusable ? relevantKnowledge(newest, knowledge) : undefined;
   if (attemptedArticle) {
-    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const written = await writeKnowledgeReply(client, conversation.id === 'playground' ? undefined : conversation.id, attemptedArticle.id, {
       question: newest, language, facts: `APPROVED KNOWLEDGE — ${attemptedArticle.title}\n${attemptedArticle.content}`,
     });
@@ -2708,7 +2724,7 @@ async function answer(
     : asksForSetup || beginnerRequest || knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
     ? detected : await decide(newest, { ...memory, dashboardQuestion: pendingDashboard }, history, knowledge);
   if (decision.intent === 'document_preview') {
-    const language = messageLanguage(newest) ?? memory.language ?? decision.language;
+    const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? decision.language;
     if (!onlyDetect && memory.installationQuote?.order && !supportQuestion(newest) && !namesNewDevice(newest)) {
       const outcome = await quotationTurn(newest, memory, requestKey,
         (sw, en) => language === 'en' ? en : sw, undefined, true);
@@ -2731,7 +2747,7 @@ async function answer(
   }
   // One chat speaks one language unless the customer clearly switches. Kiswahili
   // is the default: a bare model name carries no signal, and most chats are Swahili.
-  const said = messageLanguage(newest);
+  const said = memory.preferredLanguage ?? messageLanguage(newest);
   const language = said ?? memory.language ?? 'sw';
   decision.language = language;
   memory.language = language;

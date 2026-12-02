@@ -180,7 +180,7 @@ export function withdrawalScreenshotReply(memory: Conversation['memory'], eviden
   };
 }
 
-export type PaymentHelpContext = { kind: 'destination' | 'withdrawal' | 'balance'; system: ReturnType<typeof systemFrom> };
+export type PaymentHelpContext = { kind: 'destination' | 'withdrawal' | 'withdrawal_navigation' | 'balance'; system: ReturnType<typeof systemFrom> };
 
 /** Explain collection and payout from the customer's point in the payment flow. */
 export function paymentHelp(text: string, previousReply: string, system: ReturnType<typeof systemFrom>, say: Say, pending?: PaymentHelpContext) {
@@ -189,6 +189,19 @@ export function paymentHelp(text: string, previousReply: string, system: ReturnT
   const answer = (body: string, kind: PaymentHelpContext['kind'], review?: BalanceReview):
     { body: string; pending: PaymentHelpContext; review?: BalanceReview } =>
     ({ body, pending: { kind, system }, review });
+  const asksWithdrawalLocation = withdrawal.test(text) && !fundsArrival.test(text) && !fees.test(text) &&
+    /\b(?:wapi|sehemu gani|menyu gani|menu gani|where (?:is|are|do i find|can i find)|which menu)\b/i.test(text);
+  if (!reportedIssue.test(text) && (asksWithdrawalLocation ||
+      pending?.kind === 'withdrawal_navigation' && supportSystemAnswer(text))) {
+    system ||= withdrawal.test(previousReply) ? systemFrom(previousReply) : '';
+    if (!system) return answer(say('Unaitafuta sehemu ya kutoa pesa kwenye WoteFy au LubFy?',
+      'Are you looking for withdrawals in WoteFy or LubFy?'), 'withdrawal_navigation');
+    return answer(system === 'wotefy' ? say(
+      'Kwenye menyu ya dashboard ya WoteFy, nenda *Sales → Withdrawals*. Ukurasa huo una historia ya maombi yako ya kutoa pesa.',
+      'In the WoteFy dashboard menu, go to *Sales → Withdrawals* to find your withdrawal history.') : say(
+      'Kwenye dashibodi ya LubFy, nenda *Payments → Withdraw*. Kwenye app ya LubFy, fungua sehemu ya *Wallet → Withdraw*.',
+      'In the LubFy web dashboard, go to *Payments → Withdraw*. In the LubFy app, open *Wallet → Withdraw*.'), 'withdrawal');
+  }
   const balanceProblem = /\b(?:salio|balan[cs](?:e|y)|wallet balance)\b/i.test(text) &&
     /\b(?:haliko sawa|haiko sawa|sio sawa|si sawa|halilingani|haifanani|limepungua|imepungua|tofauti|(?:is|looks|seems) (?:wrong|off|incorrect)|does(?:n.t| not) (?:add up|match)|missing|lower than expected)\b/i.test(text);
   if (!withdrawal.test(text) && !/\b(?:vocha|voucher|bundle|subscription|invoice)\b/i.test(text) &&

@@ -1360,6 +1360,29 @@ test('a customer who asks to speak Kiswahili switches an English chat immediatel
   assert.equal(turn.memory.language, 'sw');
   assert.match(turn.body, /kuendelea kwa Kiswahili/);
   assert.match((await say('Unaweza kuongea kiswahili', { language: 'en' })).body, /Kiswahili/);
+  const support = {system:'wotefy',waitingFor:'problem'};
+  const chosen = await say('Kiswahil uhakika', {language:'en', support});
+  assert.equal(chosen.memory.preferredLanguage,'sw');
+  assert.deepEqual(chosen.memory.support,support);
+  assert.equal(chosen.handoff,undefined);
+  const question = await say('What is hotspot billing?',chosen.memory);
+  assert.match(question.body,/Wi-Fi billing ni mfumo/);
+  const english = await say('English',question.memory);
+  assert.equal(english.memory.preferredLanguage,'en');
+  assert.match(english.body,/continue in English/);
+});
+
+test('withdrawal navigation follows the verified dashboard menu without losing a pending case', async () => {
+  const memory = {language:'sw',system:'wotefy',dashboardQuestion:'pending_withdrawal_details',
+    withdrawalEvidenceMediaId:'45',withdrawalReportedStatus:'Pending'};
+  const nav = await say('Hiyo withdrawals ipo sehemu gani?',memory);
+  assert.match(nav.body,/Sales → Withdrawals/);
+  assert.equal(nav.memory.dashboardQuestion,'pending_withdrawal_details');
+  assert.equal(nav.memory.withdrawalEvidenceMediaId,'45');
+  assert.equal(nav.memory.withdrawalReportedStatus,'Pending');
+  const whichSystem = await say('Where do I find withdrawals?');
+  assert.match(whichSystem.body,/in WoteFy or LubFy/);
+  assert.match((await say('LubFy',whichSystem.memory)).body,/Payments → Withdraw/);
 });
 
 test('a business autoresponder is silent, and a customer question appended to it stays eligible', async () => {

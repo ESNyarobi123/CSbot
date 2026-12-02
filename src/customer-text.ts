@@ -193,6 +193,8 @@ export function rideShareReceipt(language: 'sw' | 'en' | undefined) {
 
 export function languagePreference(text: string): 'sw' | 'en' | undefined {
   const value = text.trim();
+  if (/^(?:kiswahili?|swahili)(?:[ ,]+(?:uhakika|tafadhali|please))?[.!? ]*$/i.test(value)) return 'sw';
+  if (/^(?:english|kiingereza)(?:[ ,]+(?:tafadhali|please))?[.!? ]*$/i.test(value)) return 'en';
   if (/^(?:(?:mimi|mm)\s+)?(?:naongea|ninazungumza|unaweza (?:kuongea|kuzungumza)|tuongee|tuzungumze|nijibu kwa|tafadhali jibu kwa|can you (?:speak|reply in))\s+(?:kiswahili|swahili)[.!? ]*$/i.test(value)) return 'sw';
   if (/^(?:i speak|can you (?:speak|reply in)|please (?:speak|reply in)|nijibu kwa|unaweza kuongea)\s+(?:english|kiingereza)[.!? ]*$/i.test(value)) return 'en';
 }
