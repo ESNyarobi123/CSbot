@@ -24,7 +24,7 @@ import { passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
 import { referencedPhotoIds, referencesImageContext, type IncomingPhoto } from './product-photo.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
+import { asksAboutPendingFunds, openWithdrawalCase, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
 
 interface Presence { accountId: string; jid: string }
 
@@ -300,14 +300,17 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         Boolean(conversation.memory.installationQuote?.order || conversation.memory.documentReviewPending) && requestsOrderPdf(newest);
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
+      const priorRequest = history.at(-1)?.direction === 'outbound' && history.at(-2)?.direction === 'inbound' ? history.at(-2)?.body : undefined;
+      const paymentContext = conversation.memory.dashboardQuestion ?? (!hasPhoto &&
+        (openWithdrawalCase(conversation.memory) || priorRequest && pendingWithdrawalTurn(priorRequest)) ? 'pending_withdrawal_details' : undefined);
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
         (!hasPhoto && voucherCheckoutObservation(newest, conversation.memory)) ||
         confirmsActivePlanDuringDeviceCheck(newest, conversation.memory.support) ||
-        pendingWithdrawalTurn(newest, conversation.memory.dashboardQuestion, hasPhoto,
+        pendingWithdrawalTurn(newest, paymentContext, hasPhoto,
           conversation.memory.withdrawalReportedStatus === 'Completed' || conversation.memory.withdrawalReportedStatus === 'CompletedNotReceived') ||
         pendingStatusScreen(newest, conversation.memory) ||
         asksAboutPendingFunds(newest, conversation.memory.dashboardQuestion === 'pending_payment_type') ||
-        paymentDetailsForReview(newest, conversation.memory.dashboardQuestion);
+        paymentDetailsForReview(newest, paymentContext);
       if (update?.status === 'resolution_queued' && update.outboundId &&
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',
           [update.outboundId, conversationId])) await startSupportConfirmation(client, conversation);

@@ -94,6 +94,7 @@ export interface Conversation {
       deviceObservation?: { state: 'online' | 'missing' | 'adopt'; text: string } };
     /** Last completed support intake, kept for the admin alert and audits. */
     lastSupport?: { problem?: string; checkResult?: string; system?: 'wotefy' | 'lubfy'; email?: string; sameEmail?: boolean; evidenceMediaId?: string;
+      paymentKind?: 'withdrawal';
       verifiedCheck?: { summary: string; checkedAt: string } };
     recentTopic?: string;
     /** Chat language, so a bare model name does not flip the reply to English. */

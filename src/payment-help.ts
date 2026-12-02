@@ -26,13 +26,14 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   const ongoing = question === 'pending_withdrawal_details';
   const late = /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
-  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)(?:toa\s+(?:pesa|fedha|salio|h?ela)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
+  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)(?:toa\s+(?:pesa|fedha|salio|h?ela)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\b(?:nilo|niliyo)\s+withdraw\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
   const notReceived = /\b(?:sijapokea|hajapokea|haija(?:fika|ingia|toka)|(?:haven.t|hasn.t|have not|has not|didn.t|did not) received?|(?:not|never) received|nothing (?:arrived|has arrived))\b/i;
   if ((ongoing || reportedWithdrawal || withdrawal.test(text)) && notReceived.test(text) &&
       (completedPreviously && ongoing || /\b(?:completed|successful|imekamilika|yamekamilika)\b/i.test(text)) &&
       !/\b(?:not completed|haijakamilika|bado pending|still pending)\b/i.test(text)) return 'completed_missing';
   const timing = /\b(?:naweza kupata|nitapata|nitapokea|inafika lini|itafika|itatoka|itatimia|lini|when (?:will|can|should)|how long|will (?:it|the (?:withdrawal|payout)) (?:arrive|reach|come through)|(?:can|will) i (?:get|receive))\b/i;
   if ((reportedWithdrawal || ongoing) && timing.test(text) && !correctsPayment.test(text)) return 'timing';
+  if (reportedWithdrawal && /\b(?:nahitaji|nataka)\b.{0,45}\b(?:pesa|fedha|ela)\b.{0,45}\b(?:iingie|ziingie|ifike|zifikie)\b/i.test(text)) return 'urgent';
   if ((reportedWithdrawal || withdrawal.test(text) || ongoing) && late.test(text) &&
       /\b(?:kwa\s*nini|kwann?|mbona|why|what causes?)\b/i.test(text) &&
       !/\b(?:vocha|vouchers?|checkout)\b/i.test(text)) return 'delay_question';
@@ -40,11 +41,16 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
   if (/^(?:(?:na)?tak[ai]?\s+(?:itoke|ifike|zi(?:toke|fike))\s+(?:halk|haraka|sasa|mapema|leo)|(?:i need|i want) (?:it|the funds|the money) (?:now|today|urgently|as soon as possible))[.! ]*$/i.test(text.trim())) return 'urgent';
-  const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|ipo|iko|bado|it says|it shows|it is|i see|still)\s+)*(pending|completed|imekamilika)(?:\s+(?:(?:ni )?mu?da mrefu(?: sasa)?|(?:for )?a long time|naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
+  const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|imeonyesha|inaandika|imeandika|ipo|iko|bado|it says|it shows|it is|i see|still)\s+)*(pending|completed|imekamilika)(?:\s+(?:(?:ni )?mu?da mrefu(?: sasa)?|(?:for )?a long time|naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
   if (status) return status === 'pending' ? 'pending_status' : 'completed_status';
   if (supportSystemAnswer(text)) return 'report';
   if (photo && (/^\s*(?:\[WhatsApp (?:image|album)\]\s*)+$/i.test(text) ||
     (pendingFunds.test(text) && !/\b(?:vocha|voucher|wifi|wi-fi|payment|malipo|checkout)\b/i.test(text)))) return 'screenshot';
+}
+
+export function openWithdrawalCase(memory: Conversation['memory']) {
+  return memory.handoffPending && memory.supportUpdate?.status !== 'resolved' && memory.lastSupport?.paymentKind === 'withdrawal'
+    ? memory.lastSupport : undefined;
 }
 
 export function withdrawalFundsArrived(text: string) {
@@ -108,7 +114,7 @@ export function pendingFundsHelp(text: string, system: ReturnType<typeof systemF
 
 export function paymentDisputeDetails(text: string) {
   const date = /\b(?:tarehe|date)\s*:?\s*(\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/i.exec(text)?.[1];
-  const amount = /\b(?:kiasi|amount)\s*:?\s*((?:TZS|TSH|USD|KES|UGX|€|\$)\s*\d[\d,. ]{0,17})\b/i.exec(text)?.[1]?.trim();
+  const amount = /\b(?:kiasi|amount)\s*(?:(?:cha|of)\s+)?[:=]?\s*((?:TZS|TSH|USD|KES|UGX|€|\$)\.?\s*\d[\d,. ]{0,17})\b/i.exec(text)?.[1]?.trim();
   const status = /^(?:hali|status)\s*:\s*(pending|completed|successful|failed|processed|canceled|cancelled|inachakatwa|imekamilika)\b/im.exec(text)?.[1];
   return [
     date && 'Tarehe ' + date,

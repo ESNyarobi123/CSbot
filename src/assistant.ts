@@ -24,7 +24,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksAboutPendingFunds, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1408,11 +1408,12 @@ async function answer(
     }
     if (!photo && !newSite && withdrawalFundsArrived(newest)) {
       const priorProblem = memory.support?.problem ?? recentCustomerRequest(history);
-      const payout = pendingDashboard === 'pending_withdrawal_details' || Boolean(priorProblem && pendingWithdrawalTurn(priorProblem));
+      const caseInReview = openWithdrawalCase(memory);
+      const payout = pendingDashboard === 'pending_withdrawal_details' || caseInReview || Boolean(priorProblem && pendingWithdrawalTurn(priorProblem));
       if (payout) {
         const system = memory.support?.system || (priorProblem && systemFrom(priorProblem)) || memory.systemInUse || undefined;
-        memory.lastSupport = { problem: priorProblem ?? 'Ufuatiliaji wa ombi la kutoa pesa', system,
-          checkResult: newest.slice(0, 280), evidenceMediaId: withdrawalEvidenceMediaId ?? memory.support?.evidenceMediaId };
+        memory.lastSupport = { ...caseInReview, problem: caseInReview?.problem ?? priorProblem ?? 'Ufuatiliaji wa ombi la kutoa pesa', system: caseInReview?.system ?? system,
+          checkResult: newest.slice(0, 280), evidenceMediaId: withdrawalEvidenceMediaId ?? caseInReview?.evidenceMediaId ?? memory.support?.evidenceMediaId };
         memory.supportUpdate = { status: 'resolved', resolvedAt: new Date().toISOString() };
         delete memory.support;
         delete memory.dashboardQuestion;
@@ -1506,6 +1507,24 @@ async function answer(
         `Since you can’t access the email on your ${systemLabel(system)} account, our support team will guide you through proving account ownership. I’ve sent them your request. Keep passwords and verification codes out of this chat.`),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
+    const openPayout = !newSite && !photo && !pendingDashboard && !memory.support?.problem && openWithdrawalCase(memory);
+    if (openPayout) {
+      const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details');
+      if (status === 'pending_status' || status === 'completed_status') {
+        const amountAndDate = openPayout.checkResult?.replace(/(?:^|\s*·\s*)Hali\s+[^·]+/i, '').trim();
+        const label = status === 'pending_status' ? 'Pending' : 'Completed';
+        const result = [amountAndDate, `Hali ${label}`].filter(Boolean).join(' · ');
+        const changed = result !== openPayout.checkResult;
+        memory.lastSupport = { ...openPayout, checkResult: result };
+        return { body: say(`Nimeandika kuwa ombi la kutoa pesa linaonyesha *${label}*. Timu inaweza kutumia taarifa hizo kufuatilia ombi hilo.`,
+          `I’ve noted the withdrawal shows *${label}*. The team can use that to trace the request.`),
+        memory: { ...memory, language }, ...(changed && { notify: true, supportAlert: 'payment_review' as const }) };
+      }
+      if (status === 'urgent' || status === 'timing') return { body: say(
+        'Ombi lako la kutoa pesa linafuatiliwa. Bado sina muda uliothibitishwa wa fedha kufika. Ukiona hali imebadilika kwenye historia ya kutoa pesa, niambie hapa.',
+        'Your withdrawal is under review. I don’t have a confirmed arrival time. Let me know here if the status in your withdrawal history changes.'),
+      memory: { ...memory, language } };
+    }
     let withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo),
       withdrawalReportedStatus === 'Completed' || withdrawalReportedStatus === 'CompletedNotReceived');
     let priorWithdrawalSystem: ReturnType<typeof systemFrom> | undefined;
@@ -1513,7 +1532,8 @@ async function answer(
     if (!withdrawalStatus && !newSite && !pendingDashboard && !photo && !symptomOf(newest)) {
       const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details');
       if (status === 'pending_status' || status === 'completed_status' || status === 'urgent') {
-        const recent = [...history].reverse().filter(line => line.direction === 'inbound' && !smallTalkOnly(line.body));
+        const recent = [...history].reverse().filter(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
+          !paymentDetailsForReview(line.body, 'pending_withdrawal_details'));
         const followsPending = status === 'urgent' && recent[0] &&
           pendingWithdrawalTurn(recent[0].body, 'pending_withdrawal_details') === 'pending_status';
         const prior = recent[followsPending ? 1 : 0];
@@ -1594,28 +1614,32 @@ async function answer(
       memory.support.checkInstruction = instruction;
       return { body: instruction, memory: { ...memory, language } };
     }
-    const paymentDetails = paymentDetailsForReview(newest, pendingDashboard);
+    const paymentReviewQuestion = pendingDashboard ?? (!newSite && !photo && previousRequest && pendingWithdrawalTurn(previousRequest)
+      ? 'pending_withdrawal_details' : undefined);
+    const paymentDetails = paymentDetailsForReview(newest, paymentReviewQuestion);
     if (paymentDetails) {
-      const voucher = pendingDashboard === 'pending_payment_details' && voucherCheckoutContext(newest, memory.support)
+      const payout = paymentReviewQuestion === 'pending_withdrawal_details';
+      const voucher = paymentReviewQuestion === 'pending_payment_details' && voucherCheckoutContext(newest, memory.support)
         ? memory.support : undefined;
-      const completedWithdrawal = pendingDashboard === 'pending_withdrawal_details' &&
+      const completedWithdrawal = payout &&
         (withdrawalStatus === 'completed_missing' || withdrawalReportedStatus === 'CompletedNotReceived');
       const reportedStatus = completedWithdrawal ? 'Completed' : withdrawalReportedStatus ?? voucher?.paymentStatus;
       memory.lastSupport = {
-        problem: voucher?.problem ?? (pendingDashboard === 'pending_withdrawal_details'
+        problem: voucher?.problem ?? (payout
           ? completedWithdrawal ? say('Mteja anaripoti ombi linaonyesha Completed lakini fedha hazijafika.',
             'Customer reports the withdrawal shows Completed but funds have not arrived.')
             : say('Mteja anaomba kufuatilia ombi la kutoa pesa.', 'Customer requests a withdrawal status check.')
-          : pendingDashboard === 'pending_balance_details'
+          : paymentReviewQuestion === 'pending_balance_details'
             ? say('Mteja anaripoti tofauti ya salio inayohusu muamala huu.', 'Customer reports a balance discrepancy related to this transaction.')
-            : pendingDashboard === 'pending_balance_overview'
+            : paymentReviewQuestion === 'pending_balance_overview'
               ? say('Mteja anaripoti tofauti kwenye salio la jumla.', 'Customer reports a discrepancy in the overall balance.')
               : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.')),
         system: systemFrom(newest) || voucher?.system || memory.system || memory.systemInUse,
+        ...(payout && { paymentKind: 'withdrawal' as const }),
         email: voucher?.email,
         checkResult: reportedStatus && !/\bHali\b/i.test(paymentDetails)
           ? paymentDetails + ' · Hali ' + reportedStatus : paymentDetails,
-        evidenceMediaId: pendingDashboard === 'pending_withdrawal_details'
+        evidenceMediaId: payout
           ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId
           : voucher && (screenshotMediaId(photo) ?? voucher.evidenceMediaId),
       };
@@ -1623,7 +1647,7 @@ async function answer(
       delete memory.supportUpdate;
       delete memory.diagnosticRequest;
       delete memory.dashboardQuestion;
-      return { body: pendingDashboard === 'pending_balance_overview'
+      return { body: paymentReviewQuestion === 'pending_balance_overview'
         ? say('Nimepokea kiasi kinachoonekana na kiasi ulichotarajia. Timu itatumia taarifa hizo kukagua tofauti ya salio.',
           'I have the shown and expected balances. The team will use these amounts to review the discrepancy.')
         : say('Nimepokea tarehe na kiasi. Taarifa hizi zinasaidia timu kufuatilia muamala.',

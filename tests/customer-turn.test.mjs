@@ -891,6 +891,31 @@ test('informal questions about payout delays explain the process and keep the wi
   assert.notEqual(guest.memory.dashboardQuestion, 'pending_withdrawal_details');
 });
 
+test('live payout details and later status remain part of the same withdrawal review', async () => {
+  const report = 'Nimewithdraw pesa kwenye mfumo ila haijafika kwenye simu yangu na kwenye wallet kiasi kimetoka, msaada tafadhali.';
+  const first = await say(report, {systemInUse:'wotefy'});
+  const details = 'Tarehe 02.12.2026 kiasi cha Tsh 215,000/=';
+  const queued = await say(details, first.memory);
+  assert.equal(queued.supportAlert, 'payment_review');
+  assert.equal(queued.memory.lastSupport.paymentKind, 'withdrawal');
+  assert.match(queued.memory.lastSupport.checkResult, /02\.12\.2026.*Tsh 215,000$/);
+  const handoff = { ...queued.memory, handoffPending: true };
+  const status = 'Imeandika pending';
+  const update = await say(status, handoff);
+  assert.match(update.body, /ombi la kutoa pesa.*Pending/);
+  assert.match(update.memory.lastSupport.checkResult, /02\.12\.2026.*Tsh 215,000.*Hali Pending/);
+  assert.equal(update.notify, true);
+  assert.equal((await say(status, update.memory)).notify, undefined);
+  const urgency = 'Mimi nahitaji pesa nilo withdraw iingie kwenye account yangu ya Mpesa';
+  assert.match((await say(urgency, update.memory)).body, /Ombi lako la kutoa pesa.*muda uliothibitishwa/);
+  assert.match((await say('Zimeingia', update.memory)).body, /fedha zimefika/);
+  const history = [{direction:'inbound',body:report},{direction:'outbound',body:first.body}];
+  assert.equal((await say(details, {systemInUse:'wotefy'}, history)).supportAlert, 'payment_review');
+  const recovered = await say(status, {}, [...history,{direction:'inbound',body:details},{direction:'outbound',body:'Unaona ujumbe gani?'}]);
+  assert.equal(recovered.memory.dashboardQuestion, 'pending_withdrawal_details');
+  assert.doesNotMatch(recovered.body,/Omada/);
+});
+
 test('customer-reported resolutions close only the matching support context', async () => {
   const solved = 'Nimetatua tayar Ai wetu 😊';
   const reply = await say(solved);
