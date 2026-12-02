@@ -11,7 +11,7 @@ import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
+import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -2332,8 +2332,38 @@ async function answer(
         evidenceMediaId: screenshotMediaId(photo) ?? portalCheck.evidenceMediaId };
       return { body: instruction, memory: { ...memory, language } };
     }
-    if (photo && openCase?.problem && !memory.support && !memory.deviceIdentification &&
-        (!caseSystem || caseSystem === openCase.system) && isCaseScreenshot(newest)) {
+    const caseScreenshot = openCase?.problem && !memory.support && !memory.deviceIdentification &&
+      (!caseSystem || caseSystem === openCase.system) && isCaseScreenshot(newest);
+    const supportPhoto = (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) &&
+      supportPhotoInquiry(newest, memory);
+    const checkingFleet = fleetSnapshotReference(newest) ||
+      (memory.support?.system || openCase?.system || memory.systemInUse) === 'wotefy' &&
+      (isCaseScreenshot(newest) || referencesImageContext(newest));
+    const screenshotFollowUpSymptom = !photo && memory.support?.fleetSnapshot && symptomOf(newest);
+    if (!photo && (!screenshotFollowUpSymptom || screenshotFollowUpSymptom === 'offline')) {
+      const followUp = fleetSnapshotFollowUp(newest, memory.support, say);
+      if (followUp && memory.support) {
+        memory.support.checkInstruction = followUp;
+        return { body: followUp, memory: { ...memory, language } };
+      }
+    }
+    if (photo && (supportPhoto || caseScreenshot || checkingFleet)) {
+      const images = 'count' in photo ? photo.images ?? [] : [photo];
+      // Start with the newest readable attachment. Keep an already open case
+      // intact unless the image identifies a concrete diagnostic step.
+      for (const image of images) {
+        const visible = await readPhotoText(image.base64);
+        const fleet = fleetSnapshotFromText(visible);
+        if (fleet) return fleetSnapshotReply(fleet, { ...memory, language }, say, newest, image.mediaId);
+        if (caseScreenshot || !supportPhoto) continue;
+        if (isCaseScreenshot(newest) && withdrawalPendingScreen(visible)) {
+          return withdrawalScreenshotReply({ ...memory, language }, image.mediaId, say);
+        }
+        const screen = supportScreenFromText(visible);
+        if (screen) return understoodReply(screen, { ...memory, language }, say, newest, image.mediaId);
+      }
+    }
+    if (photo && caseScreenshot && openCase) {
       const evidenceMediaId = screenshotMediaId(photo);
       if (!evidenceMediaId) return { body: say('Sijaweza kufungua picha hapa. Ukiweza, niandikie ujumbe unaoonekana kwenye skrini.',
         'I couldn’t open the screenshot here. If you can, type the message shown on the screen.'), memory: { ...memory, language } };
@@ -2347,18 +2377,7 @@ async function answer(
         ...(alreadyAttached ? {} : { handoff: true, supportAlert: 'handoff' as const }),
       };
     }
-    if (photo && (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) && supportPhotoInquiry(newest, memory)) {
-      const images = 'count' in photo ? photo.images ?? [] : [photo];
-      // OCR processes compete for CPU under the worker's container limit.
-      // Stop when we can read a screen, starting with the newest attachment.
-      for (const image of images) {
-        const visible = await readPhotoText(image.base64);
-        if (isCaseScreenshot(newest) && withdrawalPendingScreen(visible)) {
-          return withdrawalScreenshotReply({ ...memory, language }, image.mediaId, say);
-        }
-        const screen = supportScreenFromText(visible);
-        if (screen) return understoodReply(screen, { ...memory, language }, say, newest, image.mediaId);
-      }
+    if (photo && supportPhoto) {
       const read = 'count' in photo ? undefined : await understandImage(photo, language);
       const mediaId = screenshotMediaId(photo);
       if (read?.kind === 'error' && read.confidence >= 0.75)
@@ -3469,6 +3488,8 @@ async function answer(
       return outcome;
     }
     const visible = await readPhotoText(photo.base64);
+    const fleet = fleetSnapshotFromText(visible);
+    if (fleet) return fleetSnapshotReply(fleet, memory, say, newest, photo.mediaId);
     if (isCaseScreenshot(newest) && withdrawalPendingScreen(visible)) {
       return withdrawalScreenshotReply(memory, photo.mediaId, say);
     }

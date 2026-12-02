@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, referencedPhotoIds, referencesImageContext, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails } = await import('../dist/product-photo.js');
+const { errorFromScreenText, fleetSnapshotFromText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, referencedPhotoIds, referencesImageContext, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails } = await import('../dist/product-photo.js');
 
 test('image follow-ups select the latest group without crossing another topic or a receipt', () => {
   const image = (id, body = '[WhatsApp image]') => ({ id, kind: 'image', body });
@@ -28,6 +28,15 @@ test('a Pending screen requires withdrawal evidence before it is treated as a pa
   assert.equal(withdrawalPendingScreen('You receive\nTotal from wallet\nHISTORY\nCompleted'),false);
   assert.equal(withdrawalPendingScreen('Device details\nPending\nRetry\nPortal\nForget'),false);
   assert.equal(withdrawalPendingScreen('Payment history\nGateway\nFee\nWallet\nPending'),false);
+});
+
+test('fleet OCR distinguishes a verified device count, a percentage and an unreadable count', () => {
+  assert.deepEqual(fleetSnapshotFromText('Omada\n0/1 online\nAP 1 offline'), { online: 0, total: 1 });
+  assert.deepEqual(fleetSnapshotFromText('Fleet snapshot\n3 / 4\n75% online · uptime'), { online: 3, total: 4 });
+  assert.deepEqual(fleetSnapshotFromText('access point\n0% online - uptime'), { percent: 0 });
+  assert.equal(fleetSnapshotFromText('Omada\n4/1 online'), undefined);
+  assert.equal(fleetSnapshotFromText('Sales dashboard\n0% online - uptime'), undefined);
+  assert.equal(referencesImageContext('Fleet shapshort'), true);
 });
 
 test('withdrawal OCR accepts an unambiguous history card and ignores fee and recipient fields', () => {

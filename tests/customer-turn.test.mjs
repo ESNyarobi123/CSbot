@@ -541,6 +541,32 @@ test('an album can answer a support question from the readable screen instead of
     assert.deepEqual(reply.memory.support,memory.support);
   });
 
+test('a readable fleet screenshot answers the device status and keeps the controller check in context',
+  { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
+    const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="280">
+      <rect width="800" height="280" fill="white"/><g font-family="sans-serif" font-size="50">
+      <text x="35" y="70">Omada</text><text x="35" y="150">0/1 online</text>
+      <text x="35" y="230">AP 1 offline</text></g></svg>`)).png().toBuffer();
+    const photo = {base64:bytes.toString('base64'),mimetype:'image/png',mediaId:'44'};
+    const lastSupport = {system:'wotefy',problem:'Ujumbe kuhusu dashboard'};
+    const reply = await customerTurn(client,chat({language:'sw',preferredLanguage:'sw',handoffPending:true,lastSupport}),
+      'Ok my problem this issue',[],false,photo);
+    assert.match(reply.body,/0\/1 Online.*Omada Controller → Devices/s);
+    assert.deepEqual(reply.memory.support.fleetSnapshot,{online:0,total:1});
+    assert.equal(reply.memory.support.evidenceMediaId,'44');
+    assert.equal(reply.memory.support.waitingFor,'check');
+    assert.deepEqual(reply.memory.lastSupport,lastSupport);
+    assert.equal(reply.handoff,undefined);
+    const cause = await say('Cant show connected app 1 what causes this',reply.memory);
+    assert.match(cause.body,/Fleet snapshot.*Omada Controller → Devices/);
+    const online = await say('Omada inaonyesha Online lakini WoteFy iko Offline',cause.memory);
+    assert.match(online.body,/site hiyo hiyo.*MAC ileile/);
+    assert.equal(online.memory.support.evidenceMediaId,'44');
+    const offline = await say('Omada pia iko Offline',cause.memory);
+    assert.match(offline.body,/umeme.*PoE injector/);
+    assert.equal(offline.confirmedSupportCheck,undefined);
+  });
+
 test('a screenshot of the same issue supplements the open support case only once', async () => {
   const lastSupport = { problem: 'Portal ya Wi-Fi haifunguki', system: 'wotefy', checkResult: 'Baadhi ya simu zinaathirika' };
   const memory = { language: 'sw', handoffPending: true, lastSupport };

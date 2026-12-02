@@ -11,6 +11,8 @@ export interface ProductPhotoContext { model?: string; source?: 'customer' }
 export type ReplyPhoto = { base64: string; mimetype: string; mediaId?: string };
 export type IncomingPhoto = ReplyPhoto | { count: number; images?: ReplyPhoto[] };
 type DeviceIdentification = NonNullable<Conversation['memory']['deviceIdentification']>;
+type SupportIntake = NonNullable<Conversation['memory']['support']>;
+type FleetSnapshot = NonNullable<SupportIntake['fleetSnapshot']>;
 type Say = (sw: string, en: string) => string;
 
 const paymentGateway = /\b(?:payment gateways?|payment providers?|mtoa huduma wa malipo)\b/i;
@@ -154,8 +156,12 @@ export function supportPhotoInquiry(text: string, memory: Conversation['memory']
     /\b(?:haifunguki|inagoma|imegoma|imekwama|error|hitilafu|tatizo|shida|(?:can.t|cannot) log ?in|not working)\b/i.test(text);
 }
 
+export function fleetSnapshotReference(text: string) {
+  return /\bfleet\s+(?:snapsh(?:ot|ort)|shapshort)\b/i.test(text);
+}
+
 export function referencesImageContext(text: string) {
-  return /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
+  return fleetSnapshotReference(text) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
     /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text) ||
     /\b(?:nabonyeza|bonyeza|tap|click)\b.{0,25}\b(?:hapo|apo|there)\b/i.test(text);
 }
@@ -188,6 +194,73 @@ export async function printedModel(base64: string) {
 
 export function readPhotoText(base64: string) {
   return readLabel(Buffer.from(base64, 'base64')).catch(() => undefined);
+}
+
+export function fleetSnapshotFromText(text?: string): FleetSnapshot | undefined {
+  if (!text) return;
+  const line = text.replace(/\s+/g, ' ');
+  const fleet = fleetSnapshotReference(line);
+  const hardware = /\b(?:APs?|access points?|Omada)\b/i.test(line);
+  const summary = /\b(\d{1,4})\s*\/\s*(\d{1,4})\s+online\b/i.exec(line) ??
+    (fleet ? /^\s*(\d{1,4})\s*\/\s*(\d{1,4})\s*$/m.exec(text) : null);
+  if (summary && (fleet || hardware)) {
+    const online = Number(summary[1]);
+    const total = Number(summary[2]);
+    if (online <= total) return { online, total };
+    return;
+  }
+  const percent = /\b(\d{1,3})\s*%\s+online\s*[-·•]?\s*uptime\b/i.exec(line);
+  if (percent && (fleet || hardware) && Number(percent[1]) <= 100) return { percent: Number(percent[1]) };
+}
+
+export function fleetSnapshotReply(
+  snapshot: FleetSnapshot, memory: Conversation['memory'], say: Say, caption: string, evidenceMediaId?: string,
+): Outcome {
+  const openCase = memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
+  const system = systemFrom(caption) || memory.support?.system || memory.systemInUse || openCase?.system || undefined;
+  const lead = snapshot.online !== undefined
+    ? say(`Picha inaonyesha *${snapshot.online}/${snapshot.total} Online* kwenye muhtasari wa vifaa.`,
+      `The screenshot shows *${snapshot.online}/${snapshot.total} Online* in the device summary.`)
+    : say(`Picha inaonyesha *${snapshot.percent}% Online* kwenye muhtasari wa vifaa.`,
+      `The screenshot shows *${snapshot.percent}% Online* in the device summary.`);
+  const allOnline = snapshot.total !== undefined && snapshot.total > 0 && snapshot.online === snapshot.total;
+  const next = snapshot.total === 0 ? say(
+    'Hakuna kifaa kilichoorodheshwa hapa. Kwenye *Devices*, umechagua site ambayo kifaa kimesajiliwa?',
+    'No devices are listed here. Under *Devices*, have you selected the site the device is registered to?')
+    : allOnline ? say(
+      'Kwa picha hii vifaa vinaonekana Online. Unachokosa kuona ni kifaa kwenye orodha au simu za wateja zilizounganishwa?',
+      'The devices show Online in this screenshot. Are you missing a device from the list or looking for connected customer phones?')
+    : system === 'wotefy' ? say(
+      'Ili kujua kinachotokea, fungua site hiyo kwenye *Omada Controller → Devices*. AP husika inaonyesha *Connected* au *Offline* huko?',
+      'To narrow this down, open that site in *Omada Controller → Devices*. Does the affected AP show *Connected* or *Offline* there?')
+    : say('Kwenye orodha ya vifaa, angalia hali ya kifaa hicho. Kifaa kinaonekana *Online*, *Offline* au *Pending*?',
+      'Open the device list and check the affected device. Does it show *Online*, *Offline*, or *Pending*?');
+  const problem = say('Hali ya access point kwenye Fleet snapshot', 'Access point status in Fleet snapshot');
+  return { body: lead + '\n\n' + next, memory: { ...memory, support: {
+    ...memory.support, system, problem, fleetSnapshot: snapshot, waitingFor: 'check',
+    checkInstruction: next, evidenceMediaId: evidenceMediaId ?? memory.support?.evidenceMediaId,
+  } } };
+}
+
+export function fleetSnapshotFollowUp(text: string, support: SupportIntake | undefined, say: Say) {
+  if (!support?.fleetSnapshot || support.system !== 'wotefy') return;
+  const controller = text.split(/\b(?:lakini|ila|but|while)\b/i).find(part => /\b(?:omada|controller)\b/i.test(part));
+  if (controller && !/\b(?:wapi|where|niangalie|how (?:do|can) i check)\b/i.test(text)) {
+    const offline = /\b(?:offline|disconnected|haipo online|haijaunganishwa|not connected)\b/i.test(controller);
+    const online = /\b(?:online|connected)\b/i.test(controller.replace(/\b(?:haipo online|not connected)\b/gi, ''));
+    if (offline && !online) return say(
+      'Kwa kuwa AP pia inaonekana *Offline* kwenye Omada, anza kwa kuangalia umeme wa AP na waya wa mtandao kwenye switch au PoE injector. Taa za power na link zinawaka?',
+      'Since the AP also shows *Offline* in Omada, check its power and Ethernet connection at the switch or PoE injector. Are the power and link lights on?');
+    if (online && !offline) return say(
+      'Kama AP iko *Connected* kwenye Omada, hakikisha WoteFy imefungua site hiyo hiyo na rekodi ya AP ina MAC ileile. Kisha onyesha upya ukurasa wa *Devices*. Bado WoteFy inaonyesha AP haiko Online?',
+      'If the AP is *Connected* in Omada, verify the same site is open in WoteFy and that the AP entry has the same MAC address. Refresh *Devices*. Does WoteFy still show the AP as not Online?');
+  }
+  if (fleetSnapshotReference(text) ||
+      /\b(?:why|causes?|kwa nini|kwanini|sababu|mbona)\b/i.test(text) && /\b(?:APs?|app|access points?|online)\b/i.test(text)) {
+    return say(
+      '*Fleet snapshot* inaonyesha idadi ya AP zilizo Online wakati huo. Ili kutambua chanzo, angalia AP hiyo kwenye *Omada Controller → Devices*. Huko inasoma *Connected* au *Offline*?',
+      '*Fleet snapshot* shows how many APs are Online at that moment. To narrow down the cause, check that AP in *Omada Controller → Devices*. Does it show *Connected* or *Offline*?');
+  }
 }
 
 export function portalPreviewControl(text?: string) {

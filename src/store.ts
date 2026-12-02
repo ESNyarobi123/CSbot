@@ -91,6 +91,7 @@ export interface Conversation {
       portalLinkPending?: true;
       portalConnectivityCheck?: true;
       portalCheckClarified?: true;
+      fleetSnapshot?: { online?: number; total?: number; percent?: number };
       deviceObservation?: { state: 'online' | 'missing' | 'adopt'; text: string } };
     /** Last completed support intake, kept for the admin alert and audits. */
     lastSupport?: { problem?: string; checkResult?: string; system?: 'wotefy' | 'lubfy'; email?: string; sameEmail?: boolean; evidenceMediaId?: string;
