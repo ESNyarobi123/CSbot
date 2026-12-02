@@ -13,6 +13,15 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('short definitions answer in the customer’s language without relying on the model', async () => {
+  for (const question of ['WiFi billing system nini?', 'Mfumo wa vocha una maana gani?']) {
+    assert.match((await say(question)).body, /Wi-Fi billing ni mfumo.*vocha/);
+  }
+  assert.match((await say('Biashara ya WiFi inamaana gani?')).body, /Biashara ya Wi-Fi ni kuwapa watu intaneti/);
+  assert.match((await say('What is hotspot billing?', { language: 'en' })).body, /manages and sells access.*voucher/);
+  assert.doesNotMatch((await say('Nataka kuanza biashara ya Wi-Fi', {})).body, /Biashara ya Wi-Fi ni kuwapa/);
+});
+
 test('a location answer is understood in the context of the preceding question', async () => {
   const history = [{ direction: 'outbound', body: 'Uko wapi boss' }];
   const memory = { language: 'sw', support: { system: 'lubfy', problem: 'Portal haifunguki' } };

@@ -70,8 +70,16 @@ function approvedGeneralReply(decision: Decision, knowledge: Knowledge[]) {
   return decision.reply.trim();
 }
 
+function wifiDefinitionTopic(text: string) {
+  const asking = /\b(?:nini|ina\s*maana|maana|inafanyaje kazi|inafanya kazi vipi|what (?:is|are|does)|how does|meaning of)\b/i.test(text);
+  if (!asking || /\b(?:kuanza|nianzie|nianzaje|kuweka|install|set up|start|tatizo|haifanyi|fails?|access point|router|mikrotik|wotefy|lubfy)\b/i.test(text) ||
+      priceWords.test(text) || purchaseWords.test(text) || quotationWords.test(text) || supportQuestion(text)) return;
+  if (/\b(?:(?:wi[ -]?fi|hotspot) billing|mfumo wa (?:vocha|kuuza wi[ -]?fi))\b/i.test(text)) return 'billing';
+  if (/\b(?:biashara ya (?:kuuza )?wi[ -]?fi|wi[ -]?fi business)\b/i.test(text)) return 'business';
+}
+
 function asksForExplanation(text: string) {
-  return /\b(?:kwa\s*nini|kwa sababu gani|maana ya|ina\s*maana gani|inafanyaje kazi|inafanya kazi vipi|what (?:is|are)|why|how (?:does|do|it works)|difference between|tofauti (?:kati|ya))\b/i.test(text) &&
+  return (Boolean(wifiDefinitionTopic(text)) || /\b(?:kwa\s*nini|kwa sababu gani|maana ya|ina\s*maana gani|inafanyaje kazi|inafanya kazi vipi|what (?:is|are)|why|how (?:does|do|it works)|difference between|tofauti (?:kati|ya))\b/i.test(text)) &&
     !priceWords.test(text) && !purchaseWords.test(text) && !quotationWords.test(text) && !supportQuestion(text);
 }
 
@@ -2712,6 +2720,12 @@ async function answer(
     memory.trace = supportedReply.evidence?.map(item => `Answered using approved knowledge: ${item.id}`);
     return result(supportedReply.answer, { trace: memory.trace });
   }
+  const definition = !onlyDetect && !photo && wifiDefinitionTopic(newest);
+  if (definition) return result(definition === 'business' ? say(
+    'Biashara ya Wi-Fi ni kuwapa watu intaneti katika eneo unalohudumia na kuwatoza kwa matumizi yao. Kwa mfano, mteja anaweza kununua vocha ya saa moja ili aunganishwe kwa muda huo.',
+    'A Wi-Fi business provides internet access in an area you serve and charges people for using it. For example, a customer can buy a one-hour pass for access during that period.') : say(
+    'Wi-Fi billing ni mfumo wa kuuza na kudhibiti ufikiaji wa Wi-Fi. Mteja akiunganisha simu kwenye Wi-Fi yako, anafungua ukurasa wa kuingia na kutumia vocha au kununua kifurushi. Akithibitishwa, anapata intaneti kwa muda au kiasi cha data alicholipia.',
+    'Wi-Fi billing manages and sells access to Wi-Fi. After joining the network, a customer opens its sign-in page and uses a voucher or buys a package. Once confirmed, they get the time or data they paid for.'));
   if (draftReply && !asksViability && !surveyLocation) return result(say('Nahitaji ufafanuzi kidogo ili nikujibu kwa usahihi. Ni sehemu gani hasa unayotaka nieleze?',
     'I need a little clarification to answer accurately. Which part would you like explained?'));
   const commercialUnavailable = (error: unknown, sw: string, en: string) => {
