@@ -672,8 +672,15 @@ test('an unauthorized wallet transaction interrupts routine withdrawal and suppo
   const how = await say('Jinsi ya kutoa pesa kwenye mfumo nafanyaje', {});
   assert.match(how.body,/Unatumia WoteFy au LubFy/);
   const wotefy = await say('Sijui jinsi yakutoa pesa yangu kwenye mfumo huu wa wotefy naomba msaada please', how.memory);
-  assert.match(wotefy.body,/Withdrawals.*Fee/);
+  assert.match(wotefy.body,/Withdrawals.*Request payout.*Mobile money.*Fee.*Submit request/);
   assert.equal(wotefy.handoff,undefined);
+  const named = await say('WoteFy', how.memory);
+  assert.match(named.body,/Request payout.*Submit request/);
+  const direct = await say('Nitoaje fedha kwenye LubFy?');
+  assert.match(direct.body,/Wallet.*Ingiza kiasi.*Ada ya Muamala.*historia/);
+  const fee = await say('Ada ya kutoa pesa ni kiasi gani kwa WoteFy?');
+  assert.match(fee.body,/You receive.*Fee.*Total from wallet/);
+  assert.doesNotMatch(fee.body,/Submit request/);
   for (const text of ['Sikutuma risiti ya malipo bado', 'What if I see an unauthorized withdrawal?', 'Ada ya kutoa pesa ni kiasi gani kwa LubFy?']) {
     assert.notEqual((await say(text,{})).supportAlert,'payment_dispute');
   }

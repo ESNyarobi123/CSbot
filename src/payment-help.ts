@@ -5,7 +5,7 @@ import type { Conversation } from './store.js';
 
 type Say = (sw: string, en: string) => string;
 
-const withdrawal = /\b(?:withdraw(?:als?|ing)?|cash[ -]?out|payout|kutoa|kuto|nikitoa|ukitoa|wakitoa)\b|\byakutoa\b/i;
+const withdrawal = /\b(?:withdraw(?:als?|ing)?|cash[ -]?out|payout|kutoa|kuto|nikitoa|ukitoa|wakitoa|nitoaje)\b|\byakutoa\b/i;
 const fees = /\b(?:makato|ada|fee[s]?|charges?|gharama)\b/i;
 const payment = /\b(?:payment[s]?|gateway|malipo|[au]nalipia|[au]nalipa)\b/i;
 const destination = /\b(?:m[ -]?pesa|wallet|pochi|akaunti|account|till|paybill|bank)\b/i;
@@ -226,6 +226,13 @@ export function paymentHelp(text: string, previousReply: string, system: ReturnT
       'In WoteFy, open *Withdrawals* and check *Minimum request* for the minimum shown on your account.') : say(
       'Kwenye LubFy, fungua *Wallet* kisha sehemu ya kutoa fedha. Angalia kiwango cha chini cha kutoa kinachoonyeshwa kwenye fomu kabla ya kuendelea.',
       'In LubFy, open *Wallet* and go to withdrawals. Check the minimum shown on the form before continuing.'), 'withdrawal');
+    if (asksWithdrawalSteps || answeringPlatform) {
+      return answer(system === 'wotefy' ? say(
+        'Kwenye WoteFy, fungua *Withdrawals → Request payout*. Ingiza kiasi, chagua *Mobile money* au *Bank*, kisha jaza taarifa za mpokeaji kwenye fomu. Hakiki *Fee* na *Total from wallet* kabla ya kubonyeza *Submit request*. Unaweza kufuatilia hali ya ombi kwenye ukurasa huo.',
+        'In WoteFy, open *Withdrawals → Request payout*. Enter the amount, choose *Mobile money* or *Bank*, and fill in the recipient details on the form. Review *Fee* and *Total from wallet* before selecting *Submit request*. You can track the request on the same page.') : say(
+        'Kwenye LubFy, fungua *Wallet* kisha chagua kutoa fedha. Ingiza kiasi na uhakiki taarifa za mpokeaji kwenye fomu. Angalia *Ada ya Muamala* na jumla itakayokatwa kwenye wallet kabla ya kutuma ombi. Unaweza kufuatilia hali yake kwenye historia ya kutoa fedha.',
+        'In LubFy, open *Wallet* and choose to withdraw. Enter the amount and check the recipient details on the form. Review the transaction fee and wallet debit before submitting. You can track the request in your withdrawal history.'), 'withdrawal');
+    }
     const statedAmount = /\b(?:nikiandika|nikiingiza|if i enter)\s+(?:(?:tzs|tsh|sh)\s*)?(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?![\d,.\p{L}]|\s*(?:usd|kes|ugx|dollars?|k\b|laki|elfu))/iu.exec(text)?.[1];
     const amount = statedAmount ? money({ currency: 'TZS', amount: Number(statedAmount.replaceAll(',', '')) }) : undefined;
     const example = amount ? say(
