@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { compose, type ComposeInput } from './brain.js';
 import { row } from './db.js';
-import { smallTalkOnly, systemFrom } from './customer-text.js';
+import { paidUsageFeedback, smallTalkOnly, systemFrom } from './customer-text.js';
 import type { Conversation } from './store.js';
 
 const volatile = /\b(?:bei|gharama|how much|price|cost|stock|ipo|available|availability|invoice|ankara|proforma|malipo|payment|paid|kulipa|kulipia|punguzo|discount|sale|order|oda|plan|package|kifurushi|subscription|subscription fee|warranty|dhamana|tzs|tsh|usd)\b/i;
@@ -41,6 +41,9 @@ export async function writeKnowledgeReply(
 
 export function learningSignal(text: string): 'correction' | 'suggestion' | undefined {
   if (/\b(?:hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|sijakuuliza|hicho sijauliza|nilichouliza|that(?:['’]s| is) not what i asked|you misunderstood|you(?:['’]re| are) not (?:answering|understanding))\b/i.test(text)) return 'correction';
+  const usage = paidUsageFeedback(text);
+  if (usage === 'proposal') return 'suggestion';
+  if (usage === 'issue') return;
   if (/\b(?:pendekezo langu|naomba muongeze|ningependekeza muongeze|mkiweka feature|feature request|i suggest adding|you should add)\b/i.test(text)) return 'suggestion';
   const proposed = /\b(?:ingekuwa (?:vizuri|nzuri)|it would be (?:good|great|helpful|useful)|i wish)\b/i.test(text);
   const capability = /\b(?:sms|text messages?|notifications?|taarifa|arifa|feature|option|chaguo|dashboard|ripoti|reports?|(?:ku|mu)ongez\w*|add(?:ing)?)\b/i.test(text);
@@ -115,7 +118,17 @@ export async function queueTurnFeedback(client: PoolClient, conversation: Conver
     else {
       const suggestion = referencedSuggestion(message.body, prior);
       if (suggestion) await queueKnowledgeReview(client, conversation, suggestion.id, 'suggestion', suggestion.body);
+      const system = conversation.memory.paidUsageFeedbackPending && paidUsageFeedbackPlatform(message.body);
+      const report = system && [...prior].reverse().find(entry => paidUsageFeedback(entry.body) === 'proposal');
+      if (system && report) await client.query(`UPDATE knowledge_review_items SET system=$3
+        WHERE conversation_id=$1 AND message_id=$2 AND kind='suggestion'
+        AND system='general' AND reviewed_at IS NULL`, [conversation.id, report.id, system]);
     }
     prior.push(message);
   }
+}
+
+export function paidUsageFeedbackPlatform(text: string) {
+  return /^(?:(?:ni|kwa|kwenye|on|it is)\s+)*(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss))?[.!? ]*$/i.test(text.trim())
+    ? systemFrom(text) || undefined : undefined;
 }

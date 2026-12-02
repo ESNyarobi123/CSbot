@@ -104,6 +104,34 @@ test('a bundled chat stores each piece of feedback against its own message and s
   ]);
 });
 
+test('usage-report feedback records the requested period and files it under the confirmed platform', async () => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const body = 'Fanyeni marekebisho kweny mfumo wenu wateja wa mobile pay wanapolipia Data usage isome ya siku Hio aliyojiunga';
+  const writes = [];
+  const client = { query: async (sql, values) => {
+    if (/^(?:INSERT INTO|UPDATE) knowledge_review_items/.test(sql)) writes.push(values);
+    return { rows: [] };
+  } };
+  const chat = { id: '74', stage: 'inquiry', memory: { language: 'sw' } };
+  const proposal = { id: '51', kind: 'text', body };
+  const response = await customerTurn(client, chat, body, []);
+  assert.match(response.body, /siku ambayo mteja alijiunga.*WoteFy au LubFy/);
+  assert.equal(response.memory.paidUsageFeedbackPending, true);
+  await queueTurnFeedback(client, chat, [proposal]);
+  assert.deepEqual(writes[0], ['74', '51', 'suggestion', 'general', body]);
+  const confirmed = { id: '52', kind: 'text', body: 'Ni Wote fy mkuu' };
+  const next = { ...chat, memory: response.memory };
+  await queueTurnFeedback(client, next, [confirmed], [proposal]);
+  assert.deepEqual(writes[1], ['74', '51', 'wotefy']);
+  const filed = await customerTurn(client, next, confirmed.body, [{ direction: 'inbound', body }]);
+  assert.match(filed.body, /chini ya WoteFy/);
+  assert.equal(filed.memory.paidUsageFeedbackPending, undefined);
+  const fault = 'After mobile money payment, the data usage report shows yesterday even though the customer joined today.';
+  assert.equal(learningSignal(fault), undefined);
+  const support = await customerTurn(client, { ...chat, memory: { language: 'en', systemInUse: 'wotefy' } }, fault, []);
+  assert.match(support.body, /What date did the customer join.*what date does the report show/);
+});
+
 test('a request to follow up on a feature idea keeps the original suggestion and skips unrelated threads', async () => {
   const { customerTurn } = await import('../dist/assistant.js');
   const idea = { id:'41',body:'Angeweza kupata sms ya kumjulisha kuna huduma ingekuwa nzuri sana kupata watu wengi zaidi' };

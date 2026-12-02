@@ -15,10 +15,10 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
 import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
-import { correctionQuestion, learningExcerpt, learningSignal, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
+import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
@@ -1587,6 +1587,25 @@ async function answer(
         'I’ve sent your request to reconnect the EAP to Omada Controller to our technical team. ' +
           (portal ? 'They’ll also check the guest portal and follow up here.' : 'They’ll follow up here once they’ve reviewed it.')),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
+    }
+    if (!photo && memory.paidUsageFeedbackPending && !smallTalkOnly(newest)) {
+      delete memory.paidUsageFeedbackPending;
+      const system = paidUsageFeedbackPlatform(newest);
+      if (system) return { body: say(
+        `Nimeweka pendekezo hilo chini ya ${systemLabel(system)} kwa ukaguzi wa timu. Asante kwa kufafanua.`,
+        `I’ve filed that suggestion under ${systemLabel(system)} for the team to review. Thanks for clarifying.`),
+      memory: { ...memory, language } };
+    }
+    if (!photo && paidUsageFeedback(newest) === 'proposal') {
+      const system = systemFrom(newest) || memory.systemInUse || memory.support?.system;
+      const summary = say(
+        'Nimepokea pendekezo lako. Unataka ripoti ionyeshe matumizi ya data ya siku ambayo mteja alijiunga baada ya kulipa kwa simu.',
+        'I’ve recorded your suggestion to show data usage for the day the customer joined after paying by phone.');
+      if (!system) memory.paidUsageFeedbackPending = true;
+      return { body: summary + ' ' + (system ? say(
+        `Timu italipitia kwa ${systemLabel(system)}.`, `The team will review it for ${systemLabel(system)}.`) :
+        say('Pendekezo hili ni la WoteFy au LubFy?', 'Is this suggestion for WoteFy or LubFy?')),
+      memory: { ...memory, language } };
     }
     const feedbackLines = newest.split('\n').filter(line => line.trim());
     const latestFeedback = feedbackLines.pop();

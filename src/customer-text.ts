@@ -77,8 +77,19 @@ export function referencesSupportScreenshot(text: string) {
   return /\b(?:(?:hiyo|iyo|ile) picha|picha (?:niliyotuma|niliyokutumia)|nilivyokutumia|(?:the|that) screenshot|screen(?:shot)? i sent)\b/i.test(text);
 }
 
+export function paidUsageFeedback(text: string) {
+  const usage = /\b(?:data usage|matumizi ya data|usage report|usage total)\b/i;
+  const payment = /\b(?:mobile pay(?:ment)?s?|mobile money|kwa simu|walipa|wana(?:po)?lipia|amelipia|paid|paying|payment|checkout)\b/i;
+  const period = /\b(?:siku|leo|jana|tarehe|(?:to|yester)day|date|daily|day|period)\b/i;
+  if (!usage.test(text) || !payment.test(text) || !period.test(text)) return;
+  if (/\b(?:inaonyesha|inasoma|inachukua|shows?|display(?:s|ing)?)\s+(?:(?:matumizi ya|data ya|ya|usage for|usage from|the)\s+)?(?:jana|siku (?:nyingine|iliyopita)|yesterday|(?:wrong|previous|another) day)\b/i.test(text) ||
+      /\b(?:haionyeshi|haisomi|haifanani|inakosea|incorrect|wrong|doesn.t show|does not show|mismatch)\b/i.test(text)) return 'issue';
+  if (/\b(?:isome|ionyeshe|yaonyeshe|iweze|ingeonyesha|should (?:show|count)|please (?:show|add)|fanyeni marekebisho|make (?:it|the report) show)\b/i.test(text)) return 'proposal';
+}
+
 export function symptomOf(text: string) {
   const line = text.replace(/\n/g, ' ');
+  if (paidUsageFeedback(line) === 'issue') return 'paid_usage_period';
   if (voucherCreationRequested(line) && voucherCreationBlocked.test(line)) return 'voucher_creation';
   if (/\b(?:omada|eap)\b/i.test(line) &&
       /\b(?:(?:google|intaneti|internet|tovuti)\b.{0,45}\b(?:bila|without) (?:the )?(?:guest )?portal|(?:skip\w*|bypass\w*) (?:the )?(?:guest )?portal|portal haiwaki)\b/i.test(line)) return 'omada_portal_bypass';

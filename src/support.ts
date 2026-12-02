@@ -409,6 +409,9 @@ export function firstSupportStep(
     'Tujaribu simu moja yenye tatizo kwenye Wi-Fi hiyo. Fungua portal kwenye browser na chagua kifurushi. Je, simu hiyo inaona vifurushi halafu ukurasa wa malipo unashindwa kufunguka, au portal yenyewe haionekani?',
     'Let’s check one affected phone on that Wi-Fi. Open the portal in a browser and select a package. Can the phone see the packages but fail to open the payment page, or does the portal itself fail to appear?');
   if (symptom === 'voucher_purchase') return supportCheckHelp(support, say);
+  if (symptom === 'paid_usage_period') return say(
+    'Tuangalie tarehe inayotumika kwenye ripoti. Chagua siku ambayo mteja alijiunga na site husika. Ni tarehe gani mteja alijiunga, na ripoti inaonyesha matumizi kwenye tarehe gani?',
+    'Let’s check the report period. Select the day the customer joined and the affected site. What date did the customer join, and what date does the report show the usage under?');
   if (symptom === 'power') return say(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
