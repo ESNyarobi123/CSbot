@@ -709,6 +709,33 @@ test('withdrawal timing checks the request status and retains a completed payout
   assert.doesNotMatch(future.body, /select the request/);
 });
 
+test('informal questions about payout delays explain the process and keep the withdrawal context', async () => {
+  const message = 'kwann kutoa ela kweny mfumo kuj kwny lain inachelew saan kufk';
+  const report = await say(message);
+  assert.match(report.body, /kusubiri ukaguzi.*mtoa huduma.*Pending.*Completed/);
+  assert.equal(report.memory.dashboardQuestion, 'pending_withdrawal_details');
+  assert.equal(report.handoff, undefined);
+  const seen = 'ipo pending ni mda mrefu sasa';
+  const pending = await say(seen, report.memory);
+  assert.match(pending.body, /Pending.*Tarehe.*Kiasi/);
+  assert.equal(pending.memory.withdrawalReportedStatus, 'Pending');
+  const recovered = await say(seen, {}, [
+    { direction: 'inbound', body: message },
+    { direction: 'outbound', body: 'Ni hatua ipi inakwama?' },
+  ]);
+  assert.equal(recovered.memory.dashboardQuestion, 'pending_withdrawal_details');
+  assert.equal(recovered.memory.withdrawalReportedStatus, 'Pending');
+  const platform = await say('LubFy', report.memory);
+  assert.match(platform.body, /Wallet.*Pending.*Tarehe.*Kiasi/);
+  const review = await say('2026-12-02, TZS 20,000', platform.memory);
+  assert.equal(review.supportAlert, 'payment_review');
+  assert.equal(review.memory.lastSupport.system, 'lubfy');
+  const wotefy = await say('Why is my payout taking too long to reach my mobile money account?', { language: 'en', systemInUse: 'wotefy' });
+  assert.match(wotefy.body, /wait for review.*payment provider.*Withdrawals.*Pending/);
+  const guest = await say('Why is the voucher checkout payment taking too long?', { language: 'en' });
+  assert.notEqual(guest.memory.dashboardQuestion, 'pending_withdrawal_details');
+});
+
 test('a Pending device screen remains a device check when the customer confirms the plan is active', async () => {
   const screen = supportScreenFromText('Pending\nRetry Portal Forget Delete\nConnected clients');
   assert.equal(screen.screenProblem, 'device_pending');

@@ -1423,8 +1423,19 @@ async function answer(
         `Since you can’t access the email on your ${systemLabel(system)} account, our support team will guide you through proving account ownership. I’ve sent them your request. Keep passwords and verification codes out of this chat.`),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
-    const withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo),
+    let withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo),
       withdrawalReportedStatus === 'Completed' || withdrawalReportedStatus === 'CompletedNotReceived');
+    let priorWithdrawalSystem: ReturnType<typeof systemFrom> | undefined;
+    if (!withdrawalStatus && !newSite && !pendingDashboard && !photo && !symptomOf(newest)) {
+      const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details');
+      if (status === 'pending_status' || status === 'completed_status') {
+        const prior = [...history].reverse().find(line => line.direction === 'inbound' && !smallTalkOnly(line.body));
+        if (prior && pendingWithdrawalTurn(prior.body)) {
+          withdrawalStatus = status;
+          priorWithdrawalSystem = systemFrom(prior.body);
+        }
+      }
+    }
     if (photo && !withdrawalStatus && !quotationWords.test(newest) &&
         /\b(?:pending|inachakatwa|inasubiri)\b/i.test(newest) &&
         !/\b(?:vocha|voucher|checkout|router|kifaa|device|invoice|receipt|risiti|paid|nimelipa)\b/i.test(newest)) {
@@ -1552,7 +1563,7 @@ async function answer(
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
     if (withdrawalStatus || asksAboutPendingFunds(newest, pendingDashboard === 'pending_payment_type')) {
-      const system = systemFrom(newest) || (withdrawalStatus && pendingDashboard === 'pending_withdrawal_details' ? memory.system : undefined) ||
+      const system = systemFrom(newest) || priorWithdrawalSystem || (withdrawalStatus && pendingDashboard === 'pending_withdrawal_details' ? memory.system : undefined) ||
         memory.systemInUse || memory.support?.system || memory.system ||
         (!newSite && memory.handoffPending ? memory.lastSupport?.system : undefined) || '';
       const help = pendingFundsHelp(withdrawalStatus ? 'Ombi la kutoa pesa' : newest, system, say);
@@ -1566,7 +1577,8 @@ async function answer(
           : withdrawalStatus === 'completed_status' ? 'Completed'
           : withdrawalStatus === 'pending_status' ? 'Pending' : withdrawalReportedStatus;
         if (withdrawalStatus === 'screenshot') return withdrawalScreenshotReply({ ...memory, language }, evidenceMediaId, say);
-        if (withdrawalStatus === 'timing' || withdrawalStatus === 'completed_missing' || withdrawalStatus === 'completed_status') {
+        if (withdrawalStatus === 'timing' || withdrawalStatus === 'delay_question' ||
+            withdrawalStatus === 'completed_missing' || withdrawalStatus === 'completed_status') {
           return { body: withdrawalTrackingHelp(system, say, withdrawalStatus), memory: { ...memory, language } };
         }
       }
