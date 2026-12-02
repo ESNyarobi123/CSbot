@@ -525,6 +525,7 @@ test('a short acknowledgement after an unreadable screenshot asks for the page t
 
 test('a brief correction recovers a pending package-edit question from the chat', async () => {
   const history = [
+    {direction:'inbound',body:'Natumia wotefy je naweza kubadir vifurushi'},
     {direction:'inbound',body:'Nataka unielekeze namna ya kubadili kifurushi mfano nilikuwa natumia masaa12 bila kikomo sasa nataka niweke masaa 24 bila kikomo'},
     {direction:'outbound',body:'Unaona ujumbe gani kwenye skrini unapojaribu?'},
     {direction:'inbound',body:'Duh'},
@@ -533,6 +534,8 @@ test('a brief correction recovers a pending package-edit question from the chat'
   const reply = await say('Mbona huelewi 😅',memory,history);
   assert.match(reply.body,/Packages.*saa 24/s);
   assert.equal(reply.handoff,undefined);
+  const restated = await say('Mbona huelewi nataka unielekeze namna ya kubadili kifurushi', { language: 'sw' }, history);
+  assert.match(restated.body,/Edit package.*saa 24.*Data limit type.*Unlimited/s);
   const denied = await say('Sijakuuliza bei ya waya',memory,history);
   assert.doesNotMatch(denied.body,/Packages.*saa 24/s);
 });

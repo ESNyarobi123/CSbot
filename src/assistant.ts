@@ -16,7 +16,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
 import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
-import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
+import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, recentCustomerRequest, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
@@ -1148,6 +1148,16 @@ function confirmedSystem(text: string, history: ChatLine[]) {
   return (topic && systemFrom(topic.body)) || undefined;
 }
 
+function confirmedSystemInHistory(history: ChatLine[]) {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const line = history[index];
+    if (line.direction !== 'inbound') continue;
+    const statement = line.body.split(/\b(?:je|can i|how (?:do|can) i)\b/i, 1)[0];
+    const system = confirmedSystem(statement, history.slice(0, index));
+    if (system) return system;
+  }
+}
+
 const wifiBusiness = /\b(?:biashara ya (?:wi-?fi|vocha|hotspot)|(?:kuuza|sell(?:ing)?) (?:wi-?fi|intaneti|internet|vocha|passes)|kuwa wakala|hotspot business|wi-?fi business)\b/i;
 const startsBusiness = (text: string) => /\b(?:wi-?fi|hotspot|intaneti|internet|billing|vocha|vouchers?)\b/i.test(text) &&
   /\b(?:nianze|kuanza|nianzie|start(?:ing)?|getting started)\b/i.test(text) &&
@@ -1716,7 +1726,8 @@ async function answer(
       return { body: ranking.body, memory: { ...memory, language } };
     }
     if (!smallTalkOnly(newest)) delete memory.salesRanking;
-    const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
+    const previousDashboardText = recentCustomerRequest(history) ?? previousCustomerText;
+    const previousTopic = previousDashboardText && dashboardTopic(previousDashboardText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);
     const dashboardContext = pendingDashboard || (previousQuestion === 'site_discovery' ? previousQuestion : undefined);
@@ -1727,19 +1738,20 @@ async function answer(
       const editingPackage = topic === 'package_change' || topic === 'portal_packages' || topic === 'subscription_change' || topic === 'package_speed';
       const systemStatement = editingPackage && confirmedSystem(newest.split(/\b(?:je|can i|how (?:do|can) i)\b/i, 1)[0], history);
       if (systemStatement) memory.systemInUse = systemStatement;
-      const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousCustomerText ? systemFrom(previousCustomerText) : '';
+      const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousDashboardText ? systemFrom(previousDashboardText) : '';
       const renewalSystem = topic === 'subscription_renewal' && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
       const statedSystem = systemFrom(newest);
       const system = topic === 'account_password' ? passwordSystemFor(newest) :
         statedSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+          (revisitingPackage && confirmedSystemInHistory(history)) ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (topic === 'subscription_renewal' && system) memory.system = system;
       if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
       if ((topic === 'package_change' || topic === 'speed_change' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;
-      return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousCustomerText : newest), memory: { ...memory, language } };
+      return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousDashboardText : newest), memory: { ...memory, language } };
     }
     if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {
       memory.support ??= { system: systemFrom(newest) || memory.systemInUse || memory.system };
@@ -1754,16 +1766,7 @@ async function answer(
     const inUse = !photo ? confirmedSystem(newest, history) : undefined;
     if (inUse) {
       memory.systemInUse = inUse;
-    } else if (!memory.systemInUse) {
-      for (let index = history.length - 1; index >= 0; index--) {
-        if (history[index].direction !== 'inbound') continue;
-        const previous = confirmedSystem(history[index].body, history.slice(0, index));
-        if (previous) {
-          memory.systemInUse = previous;
-          break;
-        }
-      }
-    }
+    } else if (!memory.systemInUse) memory.systemInUse = confirmedSystemInHistory(history);
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(newest, previousReply,
       systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '', say, pendingPaymentHelp);
@@ -2258,36 +2261,47 @@ async function answer(
       if (question && !quotationWords.test(question) && !supportQuestion(question)) {
         const topic = dashboardTopic(question);
         if (topic === 'portal_packages' || topic === 'package_change') {
-          const system = systemFrom(question) || memory.systemInUse || memory.system || '';
+          const system = systemFrom(question) || memory.systemInUse || memory.system || confirmedSystemInHistory(history) || '';
           memory.dashboardQuestion = pendingDashboardQuestion(topic, system);
           if (topic === 'package_change' && system) memory.dashboardPackageSystem = system;
           return { body: dashboardHelp(topic, system, say, question), memory: { ...memory, language } };
         }
-        const model = labelModel(question);
-        const matchesProduct = product && (model
-          ? labelModel(product)?.replace(/\W/g, '') === model.replace(/\W/g, '')
-          : !namesNewDevice(question));
-        if (matchesProduct && memory.product && !cableWords.test(question) && !installationWords.test(question)) {
-          const deviceOnly = priceWords.test(question) &&
-            /\b(?:kifaa pekee|vifaa pekee|device alone|device only|hardware only|on its own)\b/i.test(question);
-          const range = rangeWords.test(question) || /\binaenda\s+(?:mita|meters?)\s+ngapi\b/i.test(question);
-          if (deviceOnly || range) {
-            const current = await readProduct(memory.product.id).catch(() => undefined);
-            if (current && deviceOnly) return {
-              body: say(`Kwa kifaa pekee, *${current.product.name}* ni ${money(current.product.price)}.`,
-                `For the device alone, *${current.product.name}* is ${money(current.product.price)}.`),
-              memory: { ...memory, language },
-            };
-            if (current && range) {
+        const deviceOnly = priceWords.test(question) && equipmentOnly.test(question);
+        const range = rangeWords.test(question);
+        if ((deviceOnly || range) && !cableWords.test(question) && !installationWords.test(question)) {
+          const explicitModel = labelModel(question);
+          const recentModel = namesNewDevice(question) ? undefined : [...history].reverse()
+            .find(line => line.direction === 'inbound' && labelModel(line.body));
+          const model = explicitModel || (recentModel ? labelModel(recentModel.body) : undefined);
+          const modelKey = model?.replace(/\W/g, '');
+          const matchesModel = (value: string) => labelModel(value)?.replace(/\W/g, '') === modelKey;
+          const brand = requestedBrand(recentModel?.body ?? question);
+          let target = discussedProduct ?? memory.product;
+          if (modelKey && (!target || !matchesModel(target.name) || (brand && !brand.test(target.name)))) {
+            const items = (await searchProducts(model!, 12).catch(() => ({ items: [] }))).items.filter(item =>
+              soldAsDevice(item) && (matchesModel(item.name) || Boolean(item.sku && matchesModel(item.sku))) &&
+              (!brand || brand.test(`${item.name} ${item.brand ?? ''}`)));
+            target = items.length === 1 ? items[0] : undefined;
+            if (items.length > 1) return { body: say(
+              `Nimepata modeli kadhaa za ${model}. Ipi unayoulizia kati ya ${items.slice(0, 3).map(item => item.name).join(', ')}?`,
+              `I found several ${model} variants. Which one do you mean: ${items.slice(0, 3).map(item => item.name).join(', ')}?`),
+            memory: { ...memory, language } };
+          }
+          if (target && (!namesNewDevice(question) || explicitModel)) {
+            const current = await readProductRetry(target.id).catch(() => undefined);
+            if (current) {
+              const context = { ...memory, language, discussedProduct: { id: target.id, name: target.name } };
+              if (deviceOnly) return { body: say(`Kwa kifaa pekee, *${current.product.name}* ni ${money(current.product.price)}.`,
+                `For the device alone, *${current.product.name}* is ${money(current.product.price)}.`), memory: context };
               const sheet = await specsFor(current.product, client).catch(() => undefined);
-              const distance = coverageOf(current.product.description)?.high ?? sheet?.coverage_m;
-              return { body: say(`Nimechanganya swali lako la umbali wa Wi‑Fi wa ${product}. `,
-                `I misunderstood your question about the Wi-Fi range of ${product}. `) +
-                (distance ? say(`Kwenye taarifa za bidhaa, umbali uliorekodiwa ni hadi mita ${distance}. Ukuta na vizuizi vinaathiri umbali halisi.`,
+              const distance = (sheet?.verified ? sheet.coverage_m : undefined) ?? coverageOf(current.product.description)?.high;
+              return { body: say(`Nimechanganya swali lako kuhusu umbali wa Wi‑Fi wa ${target.name}. `,
+                `I misunderstood your question about the Wi-Fi range of ${target.name}. `) +
+                (distance ? say(`Kwenye taarifa za bidhaa, umbali uliorekodiwa ni hadi mita ${distance}. Kuta na vizuizi vinaathiri umbali halisi.`,
                   `The product information lists up to ${distance} m. Walls and other obstacles affect the actual range.`)
                   : say('Maelezo niliyonayo hayataji umbali maalum. Unahitaji Wi‑Fi ifike mita ngapi kwenye eneo lako?',
                     'I don’t have a recorded range for it. How far do you need the signal to reach at your site?')),
-              memory: { ...memory, language } };
+              memory: context };
             }
           }
         }

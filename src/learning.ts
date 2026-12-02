@@ -59,6 +59,10 @@ function withoutCorrectionOpening(text: string) {
 
 export function correctionQuestion(text: string, previous: readonly { body: string; direction: string }[]) {
   if (learningSignal(text) !== 'correction' || withoutCorrectionOpening(text)) return;
+  return recentCustomerRequest(previous);
+}
+
+export function recentCustomerRequest(previous: readonly { body: string; direction: string }[]) {
   return [...previous].reverse().find(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
     !learningSignal(line.body) &&
     !/^(?:du+h*|m+h*|eh+|ee+h?|aah+|wow|oh)?[\p{S}\s.?!,\uFE0F\u200D]*$/iu.test(line.body.trim()))?.body;

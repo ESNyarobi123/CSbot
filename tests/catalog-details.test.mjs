@@ -144,6 +144,23 @@ test('a brand-only price question offers that brand’s models and leaves the ch
   assert.doesNotMatch(selected.body, /AX1800/);
 });
 
+test('a customer correction can recover the exact product and question from recent messages', async () => {
+  const earlier = [{ direction: 'inbound', body: 'Access points EAP 650 bei gani' }];
+  const hardware = await customerTurn(client, conversation({}), 'Hujanielewa', [
+    ...earlier,
+    { direction: 'inbound', body: 'Io ni bei pamoja na mfumo sasa mim tayari mliniunganisha kwenye mfumo je natakiwa kulipia bei gani kwa kifaa pekee' },
+  ]);
+  assert.match(hardware.body, /Kwa kifaa pekee.*EAP 650.*450,000/);
+  const range = await customerTurn(client, conversation({ product: { id: 'ap3', name: 'TP LINK EAP 110' } }), 'Swahiba mbona huelewi 🤣', [
+    ...earlier,
+    { direction: 'inbound', body: 'Eap 650 inaenda umbali gani' },
+    { direction: 'inbound', body: 'Duh' },
+    { direction: 'inbound', body: 'Hunielewi🤣🤣' },
+  ]);
+  assert.match(range.body, /EAP 650.*(?:mita|umbali)/);
+  assert.doesNotMatch(range.body, /EAP 110|Ni sehemu gani/);
+});
+
 test('a request for the shop’s branded models, prices and photos returns the list and available images', async (t) => {
   includeRuijiePhoto = true;
   t.after(() => { includeRuijiePhoto = false; });
