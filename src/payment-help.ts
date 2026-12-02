@@ -39,6 +39,7 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (reportedWithdrawal && (late.test(text) || pendingFunds.test(text))) return 'report';
   if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
+  if (/^(?:(?:na)?tak[ai]?\s+(?:itoke|ifike|zi(?:toke|fike))\s+(?:halk|haraka|sasa|mapema|leo)|(?:i need|i want) (?:it|the funds|the money) (?:now|today|urgently|as soon as possible))[.! ]*$/i.test(text.trim())) return 'urgent';
   const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|ipo|iko|bado|it says|it shows|it is|i see|still)\s+)*(pending|completed|imekamilika)(?:\s+(?:(?:ni )?mu?da mrefu(?: sasa)?|(?:for )?a long time|naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
   if (status) return status === 'pending' ? 'pending_status' : 'completed_status';
   if (supportSystemAnswer(text)) return 'report';
@@ -46,7 +47,7 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
     (pendingFunds.test(text) && !/\b(?:vocha|voucher|wifi|wi-fi|payment|malipo|checkout)\b/i.test(text)))) return 'screenshot';
 }
 
-export function withdrawalTrackingHelp(system: ReturnType<typeof systemFrom>, say: Say, kind: 'timing' | 'delay_question' | 'completed_missing' | 'completed_status') {
+export function withdrawalTrackingHelp(system: ReturnType<typeof systemFrom>, say: Say, kind: 'timing' | 'delay_question' | 'completed_missing' | 'completed_status' | 'urgent') {
   const section = system === 'wotefy' ? '*Withdrawals*' : system === 'lubfy' ? say('historia ya kutoa pesa kwenye *Wallet*',
     'withdrawal history under *Wallet*') : say('historia ya kutoa pesa kwenye akaunti yako', 'your account’s withdrawal history');
   if (kind === 'completed_missing') return say(
@@ -58,6 +59,9 @@ export function withdrawalTrackingHelp(system: ReturnType<typeof systemFrom>, sa
   if (kind === 'delay_question') return say(
     `Ombi la kutoa pesa linaweza kusubiri ukaguzi kwenye mfumo au uthibitisho wa muamala kutoka kwa mtoa huduma wa malipo. Sababu ya ombi lako inahitaji kuangaliwa. Fungua ${section}. Ombi linaonyesha *Pending*, *Completed* au hali gani?`,
     `A withdrawal can wait for review in the system or for confirmation from the payment provider. The request status is the starting point for checking yours. Open ${section}. Does it show *Pending*, *Completed*, or something else?`);
+  if (kind === 'urgent') return say(
+    `Naelewa unahitaji fedha hizo haraka. Ili timu ifuatilie ombi, tuma tarehe na kiasi kama vinavyoonekana kwenye ${section}. Hali ikibadilika, niambie pia.`,
+    `I understand you need the funds urgently. Send the date and amount from ${section} so the team can trace the request. If the status changes, let me know.`);
   return say(
     `Sina muda uliothibitishwa wa fedha hizo kufika. Fungua ${section} na uchague ombi hilo. Linaonyesha *Pending*, *Completed* au hali nyingine?`,
     `I can’t confirm when those funds will arrive. Open ${section} and select the request. Does it show *Pending*, *Completed*, or another status?`);

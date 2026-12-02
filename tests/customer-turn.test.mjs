@@ -725,6 +725,14 @@ test('informal questions about payout delays explain the process and keep the wi
   ]);
   assert.equal(recovered.memory.dashboardQuestion, 'pending_withdrawal_details');
   assert.equal(recovered.memory.withdrawalReportedStatus, 'Pending');
+  const urgent = await say('natak itoke halk', pending.memory);
+  assert.match(urgent.body, /unahitaji fedha hizo haraka.*tuma tarehe na kiasi/);
+  assert.equal(urgent.memory.withdrawalReportedStatus, 'Pending');
+  const recoveredUrgency = await say('natak itoke halk', {}, [
+    { direction: 'inbound', body: message },
+    { direction: 'inbound', body: seen },
+  ]);
+  assert.equal(recoveredUrgency.memory.withdrawalReportedStatus, 'Pending');
   const platform = await say('LubFy', report.memory);
   assert.match(platform.body, /Wallet.*Pending.*Tarehe.*Kiasi/);
   const review = await say('2026-12-02, TZS 20,000', platform.memory);

@@ -1426,13 +1426,18 @@ async function answer(
     let withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo),
       withdrawalReportedStatus === 'Completed' || withdrawalReportedStatus === 'CompletedNotReceived');
     let priorWithdrawalSystem: ReturnType<typeof systemFrom> | undefined;
+    let priorWithdrawalPending = false;
     if (!withdrawalStatus && !newSite && !pendingDashboard && !photo && !symptomOf(newest)) {
       const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details');
-      if (status === 'pending_status' || status === 'completed_status') {
-        const prior = [...history].reverse().find(line => line.direction === 'inbound' && !smallTalkOnly(line.body));
+      if (status === 'pending_status' || status === 'completed_status' || status === 'urgent') {
+        const recent = [...history].reverse().filter(line => line.direction === 'inbound' && !smallTalkOnly(line.body));
+        const followsPending = status === 'urgent' && recent[0] &&
+          pendingWithdrawalTurn(recent[0].body, 'pending_withdrawal_details') === 'pending_status';
+        const prior = recent[followsPending ? 1 : 0];
         if (prior && pendingWithdrawalTurn(prior.body)) {
           withdrawalStatus = status;
           priorWithdrawalSystem = systemFrom(prior.body);
+          priorWithdrawalPending = Boolean(followsPending);
         }
       }
     }
@@ -1575,9 +1580,9 @@ async function answer(
         if (evidenceMediaId) memory.withdrawalEvidenceMediaId = evidenceMediaId;
         memory.withdrawalReportedStatus = withdrawalStatus === 'completed_missing' ? 'CompletedNotReceived'
           : withdrawalStatus === 'completed_status' ? 'Completed'
-          : withdrawalStatus === 'pending_status' ? 'Pending' : withdrawalReportedStatus;
+          : withdrawalStatus === 'pending_status' || priorWithdrawalPending ? 'Pending' : withdrawalReportedStatus;
         if (withdrawalStatus === 'screenshot') return withdrawalScreenshotReply({ ...memory, language }, evidenceMediaId, say);
-        if (withdrawalStatus === 'timing' || withdrawalStatus === 'delay_question' ||
+        if (withdrawalStatus === 'timing' || withdrawalStatus === 'delay_question' || withdrawalStatus === 'urgent' ||
             withdrawalStatus === 'completed_missing' || withdrawalStatus === 'completed_status') {
           return { body: withdrawalTrackingHelp(system, say, withdrawalStatus), memory: { ...memory, language } };
         }
