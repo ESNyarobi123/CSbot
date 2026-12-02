@@ -247,9 +247,10 @@ export function emailOf(text: string) {
  * A customer telling the bot to stop. Proactive follow-ups must honour this or
  * the number gets reported and banned, so the message is short and unambiguous.
  */
-const optOutPhrases = /^(?:(?:tafadhali|please) )?(?:acha|niachie|stop|unsubscribe|opt[ -]?out|mute|sitaki (?:ujumbe|kuendelea|kupokea ujumbe)|acha (?:kunijibu|kunitumia(?: ujumbe)?|kunitaarifu)|usinijibu|usinitumie(?: ujumbe)?|stop (?:messaging|contacting|texting)(?: me)?|stop sending me messages)(?:\s+(?:tena|tafadhali|please))?$/i;
+const optOutPhrases = /^(?:(?:tafadhali|please) )?(?:acha|niachie|achana na mimi|stop|leave me alone|unsubscribe|opt[ -]?out|mute|sitaki (?:ujumbe|kuendelea|kupokea ujumbe)|acha (?:kunijibu|kunitumia(?: ujumbe)?|kunitaarifu)|usinijibu|usinitumie(?: ujumbe)?|stop (?:messaging|contacting|texting)(?: me)?|stop sending me messages)(?:\s+(?:tena|tafadhali|please))?$/i;
 export function optOutRequest(text: string) {
-  const normalized = text.trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
+  const normalized = text.trim().replace(/^(?:bye|goodbye|kwaheri|kwa heri)(?:[,.!]+\s*|\s+)/i, '')
+    .replace(/[.!]+$/, '').replace(/\s+/g, ' ');
   return optOutPhrases.test(normalized);
 }
 

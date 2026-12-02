@@ -12,13 +12,14 @@ const { customerOptedOut, setCustomerOptedOut, scheduleFollowUp, dueFollowUps, c
 
 test('opt-out is recognised only for short, unambiguous stop requests', () => {
   for (const text of ['acha', 'STOP', 'acha kunijibu', 'sitaki ujumbe', 'usinitumie',
-    'opt-out', 'unsubscribe', 'niachie', 'usinitumie ujumbe tena']) {
+    'opt-out', 'unsubscribe', 'niachie', 'usinitumie ujumbe tena', 'bye achana na mimi',
+    'Kwaheri, achana na mimi tafadhali!', 'Goodbye. Please leave me alone.']) {
     assert.equal(optOutRequest(text), true, text);
   }
   // False positives must not silence a real customer.
   for (const text of ['acha nikufahamishe bei', 'nitaacha kuuliza kuhusu kifaa hicho',
     'acha nimtafute mtu wa installation', 'acha nikutumie picha', 'router inaandika stop', 'nisamehe', 'bei ya router na installation kiasi gani?',
-    'STOP? hapana, endelea', 'je mna kifaa cha acha?']) {
+    'STOP? hapana, endelea', 'je mna kifaa cha acha?', 'bye', 'achana na hiyo router, nitumie ya pili']) {
     assert.equal(optOutRequest(text), false, text);
   }
 });

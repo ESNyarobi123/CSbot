@@ -322,7 +322,7 @@ await onChannel(account, optedPhone, 'optout-check', 'Taa ya power inazima pia')
 const stoppedState = await waitFor(stoppedPath, value => value.outbound.some(
   item => item.origin === 'alert' && item.state === 'sent' && /Msaada wa kiufundi/.test(item.body)));
 const stoppedAlert = stoppedState.outbound.find(item => item.origin === 'alert' && /Msaada wa kiufundi/.test(item.body));
-await onChannel(account, optedPhone, 'optout-stop', 'Usinitumie ujumbe');
+await onChannel(account, optedPhone, 'optout-stop', 'bye achana na mimi');
 await waitFor(stoppedPath + '/messages', value => value.some(item => item.actor === 'bot' && /sitakutumia/.test(item.body)));
 await onChannel(account, adminPhone, 'optout-admin-request', 'Mjibu hivi: Ujumbe wa majaribio.', stoppedAlert.provider_id);
 const opted = await waitFor(stoppedPath, value => value.outbound.some(
