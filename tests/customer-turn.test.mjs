@@ -13,6 +13,23 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('a location answer is understood in the context of the preceding question', async () => {
+  const history = [{ direction: 'outbound', body: 'Uko wapi boss' }];
+  const memory = { language: 'sw', support: { system: 'lubfy', problem: 'Portal haifunguki' } };
+  const answer = await say('Nipo Tabora', memory, history);
+  assert.match(answer.body, /uko Tabora/);
+  assert.deepEqual(answer.memory.support, memory.support);
+  assert.match((await say('Niko Dar es Salaam mkuu', {}, history)).body, /uko Dar es Salaam\./);
+  assert.match((await say('I’m based in Arusha', { language: 'en' }, [
+    { direction: 'outbound', body: 'Where are you based?' },
+  ])).body, /you’re in Arusha/);
+  for (const text of ['Nipo kwenye dashboard', 'Nipo Tabora lakini nataka router', 'Nipo Tabora. Bei gani?']) {
+    assert.doesNotMatch((await say(text, {}, history)).body, /Nimeelewa kuwa uko/);
+  }
+  assert.doesNotMatch((await say('Nipo Tabora', {}, [...history, { direction: 'inbound', body: 'router' }])).body,
+    /Nimeelewa kuwa uko/);
+});
+
 test('live chat follow-ups answer the assistant name and bot meaning as distinct questions', async () => {
   const name = await say('Vp  kilefu chake CSbot  ni nini');
   assert.match(name.body, /CSolution Bot/);

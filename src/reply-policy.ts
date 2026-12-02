@@ -15,6 +15,13 @@ export interface ReplyHistoryLine {
   body: string;
 }
 
+export function replyToLocationQuestion(text: string, previous?: ReplyHistoryLine) {
+  if (previous?.direction !== 'outbound' ||
+      !/^(?:(?:habari|hi|sawa)[,! ]+)?(?:uko wapi|upo wapi|unapatikana wapi|where are you(?: (?:located|based))?|what city are you in)(?:[, ]+(?:mkuu|boss|kaka|dada))?[.!? ]*$/i.test(previous.body.trim())) return;
+  const location = /^(?:nipo|niko|ninapatikana|i(?:['’]m| am)(?: (?:based|located))? in)\s+([\p{L}][\p{L}'’-]*(?:[ \t]+[\p{L}][\p{L}'’-]*){0,3}?)(?:[, ]+(?:mkuu|boss|kaka|dada))?[.! ]*$/iu.exec(text.trim())?.[1];
+  if (location && !/\b(?:kwenye|kwa|ndani|nje|nina\w*|nataka|nahitaji|lakini|ila|bei|app|dashboard|portal|setup|trouble|but|need|want)\b/i.test(location)) return location;
+}
+
 const opening = /^(?:kaka|dada|mkuu|boss|bro|brother|chief|mzee|mambo+|habari|vipi|vpp|niaje|hujambo|sijambo|sasa|hello+|hi+|hey+|yo|sup|shikamoo|salama|asubuhi|mchana|jioni|(?:good )?(?:morning|afternoon|evening))\b/i;
 
 export function openingGreeting(text: string) {

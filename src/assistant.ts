@@ -10,7 +10,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, 
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
-import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
+import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -1054,6 +1054,9 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
     const greeting = openingGreeting(newest);
     const quote = conversation.memory;
+    const location = !onlyDetect && !quote.survey && replyToLocationQuestion(newest, history.at(-1));
+    if (location) return { body: say(`Asante. Nimeelewa kuwa uko ${location}.`, `Thanks. I understand you’re in ${location}.`),
+      memory: { ...quote, language, replyStatus: 'answered' } };
     const reaction = conversationalReaction(newest);
     const commissionPending = quote.commissionCheck || offeredCommissionCheck([...history].reverse()
       .find(line => line.direction === 'outbound')?.body ?? '');
