@@ -22,7 +22,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1505,6 +1505,9 @@ async function answer(
       }
     }
     const pendingScreen = !newSite && pendingStatusScreen(newest, memory);
+    if (!newSite && !photo && !pendingDashboard && !withdrawalStatus) {
+      memory.support = pendingDeviceFromHistory(newest, history, memory.support, say) ?? memory.support;
+    }
     if (!newSite && memory.support && confirmsActivePlanDuringDeviceCheck(newest, memory.support)) {
       const step = firstSupportStep(memory.support, say);
       if (step) {

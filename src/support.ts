@@ -263,9 +263,27 @@ export function confirmsActivePlanDuringDeviceCheck(text: string, support: Intak
     active.test(text) && paid.test(text) && !/[?]|\b(?:not active|haiko active|haipo active|inactive|will it|itawezekana)\b/i.test(text);
 }
 
+const briefPendingStatus = /^(?:(?:bado|iko|kiko|ni|still|it is|it.s)\s+)*pending(?:\s+(?:muda mrefu|for a long time|mkuu|boss))?[.! ]*$/i;
+
+export function pendingDeviceFromHistory(text: string, history: readonly {direction: 'inbound' | 'outbound'; body: string}[], support: Intake | undefined, say: Say): Intake | undefined {
+  if ((!briefPendingStatus.test(text.trim()) && !supportSystemAnswer(text)) ||
+      (support?.problem && !briefPendingStatus.test(support.problem.trim()))) return;
+  const recent = history.slice(-8);
+  for (let index = recent.length - 1; index >= 0; index--) {
+    const line = recent[index];
+    if (line.direction === 'outbound' || briefPendingStatus.test(line.body.trim())) continue;
+    const reply = recent[index + 1];
+    if (reply?.direction !== 'outbound' || !/^\[WhatsApp (?:image|album)\]$/i.test(line.body.trim())) return;
+    const deviceScreen = symptomOf(reply.body.replaceAll('*', '')) === 'device_pending' ||
+      /\b(?:kifaa|device)\b/i.test(reply.body) && /\bpending\b/i.test(reply.body) && /\bretry\b/i.test(reply.body) && /\bforget\b/i.test(reply.body);
+    if (!deviceScreen) return;
+    return { ...support, problem: say('Kifaa kinaonyesha Pending', 'The device shows Pending'), waitingFor: 'system' };
+  }
+}
+
 export function pendingDeviceReply(text: string, support: Intake | undefined, say: Say) {
   if (!support || symptomOf(support.problem ?? '') !== 'device_pending') return;
-  const briefPending = /^(?:(?:bado|iko|kiko|ni|still|it is|it.s)\s+)*pending(?:\s+(?:muda mrefu|for a long time|mkuu|boss))?[.! ]*$/i.test(text.trim());
+  const briefPending = briefPendingStatus.test(text.trim());
   if (support.waitingFor === 'system' && briefPending) return { body: say(
     'Nimekupata, kifaa bado kiko *Pending*. Unaona hali hiyo kwenye WoteFy au LubFy?',
     'Got it, the device is still *Pending*. Do you see that in WoteFy or LubFy?') };

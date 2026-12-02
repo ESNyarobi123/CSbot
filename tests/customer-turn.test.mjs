@@ -900,6 +900,30 @@ test('a Pending device screen remains a device check when the customer confirms 
   assert.match(other.body, /LubFy.*model.*Pending/);
 });
 
+test('a short Pending reply recovers the device screen from older conversation history', async () => {
+  const history = [
+    { direction: 'inbound', body: '[WhatsApp image]' },
+    { direction: 'outbound', body: 'Nimeiona picha: Skrini inaonyesha kifaa cha mtandao kilicho katika hali ya PENDING, pamoja na vitufe vya Retry, Portal, Reboot, Forget na Delete.' },
+  ];
+  const restored = await say('Pending', {}, history);
+  assert.match(restored.body, /kifaa bado kiko.*Pending.*WoteFy au LubFy/);
+  const followups = [...history,
+    { direction: 'inbound', body: 'Pending' },
+    { direction: 'outbound', body: 'Ni hatua ipi inakwama?' },
+    { direction: 'inbound', body: 'Bado iko pending muda mrefu' },
+    { direction: 'outbound', body: 'Linapotokea kwenye WoteFy au LubFy?' },
+  ];
+  const platform = await say('Wotefy', { support: { waitingFor: 'system', problem: 'Bado iko pending muda mrefu' } }, followups);
+  assert.match(platform.body, /Devices.*Omada Controller/);
+  assert.doesNotMatch(platform.body, /muamala|ukurasa wa malipo/);
+  assert.match((await say('Hapana iko active nimelipia', platform.memory)).body, /Active.*Omada Controller/s);
+  const payment = await say('Pending', {}, [history[0], { direction: 'outbound', body: 'Picha inaonyesha muamala wa kutoa fedha uko Pending.' }]);
+  assert.doesNotMatch(payment.body, /kifaa bado kiko/);
+  const changed = await say('Pending', {}, [...history, { direction: 'inbound', body: 'Ninaulizia withdrawal yangu' },
+    { direction: 'outbound', body: 'Ombi la kutoa fedha linaonyesha nini?' }]);
+  assert.doesNotMatch(changed.body, /kifaa bado kiko/);
+});
+
 test('a pending funds caption keeps its payment meaning when an image is attached', async () => {
   const lastSupport = {system:'wotefy',problem:'Swali la gateway'};
   const memory = {language:'sw',lastSupport,handoffPending:true};
