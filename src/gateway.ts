@@ -13,6 +13,7 @@ import { seal } from './secrets.js';
 import { protectSignalLogs } from './signal-log.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
+import { emptyWhatsAppRichMessage, whatsappMessageText } from './whatsapp-message.js';
 import { classifyWhatsAppUpsert, reconnectWindow } from './whatsapp-upsert.js';
 
 interface Account {
@@ -162,15 +163,19 @@ class Session {
       }
       return;
     }
+    const text = whatsappMessageText(content);
+    const key = Object.keys(content).find(value => value.endsWith('Message')) ?? 'text';
+    const rawKind = key.replace(/Message$/, '');
+    const isRichMessage = emptyWhatsAppRichMessage(`[WhatsApp ${rawKind}]`);
+    if (isRichMessage && !text) {
+      if (!historical && !message.key.fromMe) log.info({ account: this.account.id, reason: 'rich_message_without_visible_text' },
+        'WhatsApp event has no customer turn');
+      return;
+    }
+    const kind = content.conversation || content.extendedTextMessage || isRichMessage ? 'text' : rawKind;
     const jid = jidNormalizedUser(rawJid);
     const alt = message.key.remoteJidAlt ??
       (isLidUser(jid) ? await socket.signalRepository.lidMapping.getPNForLID(jid) : undefined);
-    const text = content.conversation ?? content.extendedTextMessage?.text ?? content.imageMessage?.caption
-      ?? content.videoMessage?.caption ?? content.documentMessage?.caption
-      ?? content.buttonsResponseMessage?.selectedDisplayText ?? content.listResponseMessage?.title
-      ?? content.interactiveResponseMessage?.body?.text;
-    const key = Object.keys(content).find(value => value.endsWith('Message')) ?? 'text';
-    const kind = content.conversation || content.extendedTextMessage ? 'text' : key.replace(/Message$/, '');
     const timestamp = Number(message.messageTimestamp ?? 0);
     const image = !historical && !message.key.fromMe && content.imageMessage
       ? await this.readImage(content.imageMessage) : undefined;
@@ -183,7 +188,7 @@ class Session {
       accountId: this.account.id, providerId: id, jid,
       alternateJid: alt && (isPnUser(alt) || isLidUser(alt)) ? jidNormalizedUser(alt) : undefined,
       name: message.key.fromMe ? undefined : message.pushName?.slice(0, 100) ?? undefined,
-      body: text?.trim().slice(0, 3500) || `[WhatsApp ${kind}]`, kind,
+      body: text?.slice(0, 3500) || `[WhatsApp ${kind}]`, kind,
       occurredAt: timestamp > 0 && timestamp < 4102444800 ? new Date(timestamp * 1000) : new Date(),
       fromMe: Boolean(message.key.fromMe), historical, recovered, sessionVersion: this.account.session_version,
       quotedProviderId: content.extendedTextMessage?.contextInfo?.stanzaId ?? undefined,

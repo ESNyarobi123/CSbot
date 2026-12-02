@@ -6,6 +6,7 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { customerTurn as respond, type Outcome } from './assistant.js';
 import { replyEligible } from './reply-policy.js';
+import { emptyWhatsAppRichMessage } from './whatsapp-message.js';
 import { awaitsProforma, confirmsProforma, requestsOrderPdf } from './quotation.js';
 import { config } from './config.js';
 import { shop } from './csolution-pos.js';
@@ -168,7 +169,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         FROM messages WHERE conversation_id=$1 AND processing='pending' ORDER BY id LIMIT 20`, [conversationId])).rows;
       if (batch[0]?.id !== firstMessage) return;
       const ids = batch.map(message => message.id);
-      const pending = batch.filter(message => message.kind !== 'text' || !platformNotice(message.body));
+      const pending = batch.filter(message => !emptyWhatsAppRichMessage(message.body) &&
+        (message.kind !== 'text' || !platformNotice(message.body)));
       if (!pending.length) {
         await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
         return;
@@ -210,7 +212,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         .reverse().flatMap(line => {
           if (line.direction !== 'inbound') return [line];
           const body = stripRideShare(line.body) ?? line.body;
-          return body && !platformNotice(body) ? [{ ...line, body }] : [];
+          return body && !platformNotice(body) && !emptyWhatsAppRichMessage(body) ? [{ ...line, body }] : [];
         });
       const newest = pending.filter(message => message.kind !== 'missed_call')
         .map(message => message.body.slice(0, 1200)).filter(Boolean).join('\n').slice(-4500);

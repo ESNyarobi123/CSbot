@@ -1,5 +1,6 @@
 import { normalizedSmallTalk, smallTalkOnly } from './customer-text.js';
 import { pendingVoice } from './voice.js';
+import { emptyWhatsAppRichMessage } from './whatsapp-message.js';
 
 const unrelated = /\b(?:game|gme|mpira|football|birthday|familia|family|chakula|dinner|lunch)\b/i;
 const domain = /\b(?:router|hotspot|wi-?fi|portal|wotefy|lubfy|internet|intaneti|switch|access point|omada|mikrotik)\b/i;
@@ -33,5 +34,5 @@ export function openingGreeting(text: string) {
 
 export function replyEligible(text: string, photo: boolean) {
   const value = text.trim();
-  return photo || (/[\p{L}\p{N}\p{S}]/u.test(value) && !pendingVoice(value));
+  return photo || (/[\p{L}\p{N}\p{S}]/u.test(value) && !pendingVoice(value) && !emptyWhatsAppRichMessage(value));
 }
