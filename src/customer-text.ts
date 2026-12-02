@@ -191,12 +191,21 @@ export function rideShareReceipt(language: 'sw' | 'en' | undefined) {
   return language === 'sw' ? 'Asante kwa taarifa. Safari njema!' : 'Thanks for the update. Safe travels!';
 }
 
+const languageName = '(kiswahili?|swahili|english|kiingereza)';
+const bareLanguage = new RegExp(`^${languageName}(?:[ ,]+(?:uhakika|tafadhali|please))?[.!? ]*$`, 'i');
+const spokenLanguage = new RegExp(
+  `^${languageName}(?:\\s+language?)?(?:[ ,]+(?:tafadhali|please))?(?:[ ,]+(?:kwa sababu|maana|because|since|co[sz]|cuz)\\s+[^\\n]+)?[.!? ]*$`, 'i',
+);
+const swLanguageChoice = /^(?:(?:mimi|mm|tafadhali)\s+)?(?:naongea|ninazungumza|unaweza (?:kuongea|kuzungumza|kujibu)|tuongee|tuzungumze|tuendelee|nijibu|jibu)\s+(?:kwa\s+)?/i;
+const enLanguageChoice = /^(?:(?:can|could|may|shall) (?:we|you)|(?:we|you) (?:can|could)|let['’]s|please|i)\s+(?:speak|reply|write|talk|chat|discuss?|communicate|continue)\s+(?:(?:in|using)\s+)?/i;
+
 export function languagePreference(text: string): 'sw' | 'en' | undefined {
   const value = text.trim();
-  if (/^(?:kiswahili?|swahili)(?:[ ,]+(?:uhakika|tafadhali|please))?[.!? ]*$/i.test(value)) return 'sw';
-  if (/^(?:english|kiingereza)(?:[ ,]+(?:tafadhali|please))?[.!? ]*$/i.test(value)) return 'en';
-  if (/^(?:(?:mimi|mm)\s+)?(?:naongea|ninazungumza|unaweza (?:kuongea|kuzungumza)|tuongee|tuzungumze|nijibu kwa|tafadhali jibu kwa|can you (?:speak|reply in))\s+(?:kiswahili|swahili)[.!? ]*$/i.test(value)) return 'sw';
-  if (/^(?:i speak|can you (?:speak|reply in)|please (?:speak|reply in)|nijibu kwa|unaweza kuongea)\s+(?:english|kiingereza)[.!? ]*$/i.test(value)) return 'en';
+  const bare = bareLanguage.exec(value);
+  const conversation = swLanguageChoice.exec(value) ?? enLanguageChoice.exec(value);
+  const requested = conversation && spokenLanguage.exec(value.slice(conversation[0].length));
+  const chosen = bare?.[1] ?? requested?.[1];
+  if (chosen) return /^(?:english|kiingereza)$/i.test(chosen) ? 'en' : 'sw';
 }
 
 /**

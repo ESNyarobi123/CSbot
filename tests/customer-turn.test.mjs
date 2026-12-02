@@ -1370,6 +1370,10 @@ test('a customer who asks to speak Kiswahili switches an English chat immediatel
   const english = await say('English',question.memory);
   assert.equal(english.memory.preferredLanguage,'en');
   assert.match(english.body,/continue in English/);
+  const colloquial = await say('We can discus in kiswahil languag coz am not perfect in engils language',english.memory);
+  assert.equal(colloquial.memory.preferredLanguage,'sw');
+  assert.deepEqual(colloquial.memory.support,support);
+  assert.doesNotMatch((await say('Can guests use Kiswahili on the portal?')).body,/kuendelea kwa Kiswahili/);
 });
 
 test('withdrawal navigation follows the verified dashboard menu without losing a pending case', async () => {
