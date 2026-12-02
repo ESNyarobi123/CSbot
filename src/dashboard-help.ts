@@ -1,6 +1,6 @@
 import { supportQuestion, symptomOf, systemFrom } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
 export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
@@ -105,15 +105,36 @@ const renewalTerms = /\b(?:renew(?:al|ing)?|reactivat\w+|kuhuisha|kuongeza muda|
 const paymentSteps = /\b(?:jinsi (?:ya\s*|yakulipa)|namna (?:ya\s*)?(?:kulipa|kulipia)|nalipa(?:je| vipi)|nilipa(?:je| vipi)|hatua gani|step gani|how (?:to|do i|can i)|what (?:do i|steps?))\b/i;
 const payingPlan = /\b(?:(?:ya)?kulip(?:a|ia)|nalip(?:a|aje|ie)|nilip(?:a|aje)|pay(?:ing|ment)?)\b/i;
 
+function comparedRates(text: string) {
+  const [configured, test] = text.split(/\s+\b(?:ila|lakini|but|while)\b\s+|,\s+/, 2);
+  if (!test || !/\b(?:nimeweka|nimeset|nime-set|niliweka|niliset|kikomo|limit|set|configured|capped)\b/i.test(configured) ||
+      !/\b(?:na(?:pata|soma|pima)|ina(?:pata|soma|onyesha)|wanapata|speed\s*test|test|measured|getting|get|gets|got|shows?|reading)\b/i.test(test)) return;
+  const reading = (clause: string) => {
+    const matches = [...clause.matchAll(/\b(\d+(?:[.,]\d+)?)\s*Mbps\b/gi)];
+    const value = matches.length === 1 ? Number(matches[0][1].replace(',', '.')) : NaN;
+    return Number.isFinite(value) ? value : undefined;
+  };
+  const limit = reading(configured);
+  const measured = reading(test);
+  if (limit === undefined || measured === undefined) return;
+  const download = /\b(?:download|downlink)\b/i;
+  const upload = /\b(?:upload|uplink)\b/i;
+  const mixed = download.test(configured) && upload.test(test) || upload.test(configured) && download.test(test);
+  return { limit, measured, mixed };
+}
+
 function speedTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
   if (symptomOf(text) || /\b(?:bei|price|cost|invoice|proforma|ninunue|nunua|buy)\b/i.test(text)) return;
-  const change = /\b(?:ongeza|kuongeza|iongeze(?:ke)?|kubadilisha|weka|kupandisha|increas\w*|rais\w*|boost\w*|upgrad\w*|chang\w*|set|adjust\w*)\b/i.test(text);
+  if (comparedRates(text)) return 'speed_mismatch';
+  const change = /\b(?:ongeza|kuongeza|iongeze(?:ke)?|kubadilisha|weka|kupandisha|ku[ -]?seti?|increas\w*|rais\w*|boost\w*|upgrad\w*|chang\w*|set|adjust\w*)\b/i.test(text);
   const guest = !accountPlan.test(text) && /\b(?:vocha|vouchers?|kifurushi|vifurushi|packages?|kwa kila (?:mteja|mtumiaji)|per (?:user|guest|customer)|for (?:each|my) (?:customers?|guests?|users?))\b/i.test(text);
   const upstream = /\b(?:isp|fiber|fibre|mtoa huduma|line ya intaneti|internet line|broadband|eneo zima|site nzima|whole (?:site|network))\b/i.test(text);
   const rate = /\b(?:mbps|bandwidth|speed limit|kikomo cha kasi)\b/i.test(text) ||
     (/\b(?:kasi|speed)\b/i.test(text) && (guest || upstream || /\b(?:wi-?fi|router|intaneti|internet|access point|device|kifaa)\b/i.test(text)));
   if (rate && change) {
-    if (guest && !upstream) return 'package_speed';
+    const comparesSetting = /\b(?:zile zile|zilezile|the same as|match (?:the setting|what i set))\b/i.test(text) &&
+      /\b(?:apps?|dashboard|settings)\b/i.test(text);
+    if ((guest || comparesSetting) && !upstream) return 'package_speed';
     if (upstream && !guest) return 'connection_speed';
     return 'speed_change';
   }
@@ -406,8 +427,26 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       'In LubFy, edit the customer package under *Packages*. Under *Speed*, choose a level or select *Custom* to set your own.') : say(
       'Kwenye dashboard, fungua kifurushi cha wateja na uangalie mipangilio ya kasi ya download na upload (Mbps).',
       'In your dashboard, open the customer package and look for its download and upload speed limits in Mbps.');
-    return settings + ' ' + say('Chagua kiwango ambacho intaneti ya eneo inaweza kubeba hata wateja kadhaa wakiwa mtandaoni.',
-      'Choose a limit your connection can handle when several customers are online.');
+    return settings + '\n\n' + say(
+      'Mbps unazoweka ni kikomo cha kifurushi. Kasi ya mteja inaweza kuwa chini kutokana na kasi ya intaneti, mawimbi ya Wi-Fi au matumizi ya wateja wengine. Linganisha download na *Down Mbps*, na upload na *Up Mbps*.',
+      'The Mbps you set is the package limit. A customer may get less depending on the internet connection, Wi-Fi signal, and what other guests are using. Compare download with the download limit and upload with the upload limit.');
+  }
+  if (topic === 'speed_mismatch') {
+    const rates = comparedRates(text);
+    if (rates?.mixed) return say(
+      'Vipimo hivyo ni vya pande tofauti. Linganisha download ya speed test na kikomo cha download, na upload na kikomo cha upload, ukitumia vocha ya kifurushi hicho.',
+      'Those readings are for different directions. Test using a voucher for that package, then compare download with the download limit and upload with the upload limit.');
+    if (rates && rates.measured > rates.limit) return say(
+      `Kipimo cha ${rates.measured} Mbps kiko juu ya kikomo ulichoweka cha ${rates.limit} Mbps. Pima kwenye SSID ya wageni baada ya kuingia kwa vocha ya kifurushi hicho. Linganisha upande uleule wa download au upload. Ikiendelea kuwa juu, kagua kama kifurushi sahihi kimetumika kwenye session hiyo na kama kifaa kinatumia kikomo chake.`,
+      `The test showed ${rates.measured} Mbps against the ${rates.limit} Mbps limit you set. Test on the guest SSID while signed in with that package’s voucher. Compare the same direction, download or upload. If it’s still higher, check that the session is on the right package and that the device is applying its limit.`);
+    if (rates && rates.measured === rates.limit) return say(
+      `Kipimo cha ${rates.measured} Mbps kinalingana na kikomo ulichoweka, ikiwa vyote ni download au vyote ni upload.`,
+      `The ${rates.measured} Mbps reading matches the configured limit if both figures are for the same direction, download or upload.`);
+    if (rates) return say(
+      `Kikomo cha ${rates.limit} Mbps hakihakikishi mteja atapata kasi hiyo. Kwa kipimo cha ${rates.measured} Mbps, pima kwanza intaneti kwa waya kwenye router. Kisha pima kwa simu karibu na AP, kwenye SSID ya wageni na vocha ya kifurushi hicho. Linganisha upande uleule wa download au upload.`,
+      `A ${rates.limit} Mbps limit doesn’t guarantee that speed. For the ${rates.measured} Mbps result, first run a wired test at the internet router. Then test on a phone near the AP using the guest SSID and a voucher for that package. Compare the same direction, download or upload.`);
+    return say('Niambie Mbps ulizoweka na Mbps ulizopata ukipima. Je, vipimo vyote viwili ni vya download au vya upload?',
+      'What Mbps limit did you set and what Mbps did you measure? Are both figures for download or both for upload?');
   }
   if (topic === 'connection_speed') return say(
     'Pima kasi kwa kompyuta iliyounganishwa kwa waya kwenye router ya intaneti, kisha linganisha na kasi ya mpango wako kwa mtoa huduma. Ikiwa kwa waya unapata kasi inayotarajiwa lakini Wi-Fi iko chini, tuangalie signal na mpangilio wa AP. Ukihitaji kasi zaidi ya mpango wako, uliza mtoa huduma kuhusu kuongeza kiwango.',

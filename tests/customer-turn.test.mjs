@@ -13,6 +13,24 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('package speed explains the limit and diagnoses lower and higher measured Mbps separately', async () => {
+  const memory = { language: 'sw', systemInUse: 'wotefy' };
+  const settings = await say('Naulizia kwenye apps naweza kuset Mbps na zikasoma zile zile nilizoset', memory);
+  assert.match(settings.body, /Speed & sort order.*Down Mbps.*Up Mbps/);
+  assert.match(settings.body, /Mbps unazoweka ni kikomo.*Kasi ya mteja inaweza kuwa chini/);
+  const lower = await say('Nimeweka 10 Mbps ila wateja wanapata 3 Mbps', settings.memory);
+  assert.match(lower.body, /10 Mbps.*3 Mbps.*pima kwanza intaneti kwa waya.*SSID ya wageni/);
+  assert.equal(lower.handoff, undefined);
+  const higher = await say('Nimeweka 5 Mbps lakini speed test inasoma 12 Mbps', settings.memory);
+  assert.match(higher.body, /12 Mbps.*5 Mbps.*SSID ya wageni.*kifurushi sahihi/);
+  assert.equal(higher.handoff, undefined);
+  const mixed = await say('I set download to 10 Mbps, but the speed test shows 3 Mbps upload.',
+    { language: 'en', systemInUse: 'lubfy' });
+  assert.match(mixed.body, /different directions.*compare download.*upload/);
+  const matches = await say('Nimeweka 5Mbps lakini napata 5 Mbps', settings.memory);
+  assert.match(matches.body, /5 Mbps kinalingana.*download.*upload/);
+});
+
 test('registered site count points to the Sites page and remembers a requested platform', async () => {
   const ask = await say('How many sites do i have', { language: 'en' });
   assert.match(ask.body, /registered site count.*WoteFy or LubFy/);
