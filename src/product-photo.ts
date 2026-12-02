@@ -154,6 +154,11 @@ export function supportPhotoInquiry(text: string, memory: Conversation['memory']
     /\b(?:haifunguki|inagoma|imegoma|imekwama|error|hitilafu|tatizo|shida|(?:can.t|cannot) log ?in|not working)\b/i.test(text);
 }
 
+export function referencesImageContext(text: string) {
+  return /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
+    /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text);
+}
+
 export function isCaseScreenshot(text: string) {
   const caption = text.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim();
   if (/\b(?:risiti|receipt|nimelipa|nimeshalipa|payment sent|bei|price|stock|nunua|buy)\b/i.test(caption)) return false;

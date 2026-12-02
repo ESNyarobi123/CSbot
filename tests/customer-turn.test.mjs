@@ -27,6 +27,20 @@ test('a typed device Pending status goes directly to the controller support flow
   assert.match(system.body, /Pending.*Devices.*Omada Controller/);
 });
 
+test('a follow-up about a previous support screenshot keeps WoteFy and asks what the screen shows', async () => {
+  const history = [
+    { direction: 'inbound', body: 'Hi SSDomada support, I need help with:' },
+    { direction: 'inbound', body: '[WhatsApp image]' },
+  ];
+  const reply = await say('Nifanye nn kumdhibiti huyu', {}, history);
+  assert.match(reply.body, /picha ya awali.*jina la ukurasa na ulichoona/);
+  assert.equal(reply.memory.support.system, 'wotefy');
+  const observed = await say('Kifaa kinaandikia Pending', reply.memory, history);
+  assert.match(observed.body, /Pending.*Devices.*Omada Controller/);
+  const separate = await say('Bei ya Ruijie RAP 52 OD ni ngapi?', {}, history);
+  assert.doesNotMatch(separate.body, /picha ya awali/);
+});
+
 test('voucher creation requests use the platform form and keep actual generation failures in support', async () => {
   const first = await say('Hi SSDomada support, I need help with:\n\nCreating vocher', { language: 'en' });
   assert.match(first.body, /WoteFy.*Vouchers → Generate vouchers.*batch name.*package.*quantity/);

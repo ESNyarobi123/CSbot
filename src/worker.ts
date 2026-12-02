@@ -22,7 +22,7 @@ import { offerDiagnostic } from './support-diagnostics.js';
 import { passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
-import type { IncomingPhoto } from './product-photo.js';
+import { referencesImageContext, type IncomingPhoto } from './product-photo.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
 
 interface Presence { accountId: string; jid: string }
@@ -384,8 +384,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       // Show typing and decode images only when this batch is eligible for a reply.
       if (eligible && canReply && !presence) presence = beginPresence(conversationId).catch(() => undefined);
       const imageIds = pending.filter(message => message.kind === 'image' && (awaitingAgent || message.auto_reply)).map(message => message.id);
-      if (eligible && canReply && !imageIds.length && /\b(?:hii|hiki|hiyo|this|that)\b/i.test(newest)) {
-        // Forwarded product photos and their question can arrive in different batches.
+      if (eligible && canReply && !imageIds.length && referencesImageContext(newest)) {
+        // An attachment and the customer's question can be processed in separate batches.
         const previous = await row<{ id: string; kind: string; direction: string; body: string }>(client,
           `SELECT id,kind,direction,body FROM messages WHERE conversation_id=$1 AND id<$2
            AND occurred_at BETWEEN $3::timestamptz - interval '3 minutes' AND $3 ORDER BY id DESC LIMIT 1`,

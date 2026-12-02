@@ -10,7 +10,7 @@ import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, 
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
+import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -1356,6 +1356,21 @@ async function answer(
         : say('Niko hapa kukusaidia. Niambie kinachotokea au ujumbe unaouona kwenye skrini.',
           'I’m here to help. Tell me what’s happening or share the message you see on screen.');
       return { body, memory: { ...memory, language, recentTopic: conversation.memory.recentTopic } };
+    }
+    if (referencesImageContext(newest) && !symptomOf(newest) &&
+        !/\b(?:bei|stock|price|buy|nunua|malipo|receipt|risiti|payment)\b/i.test(newest)) {
+      const recent = history.filter(line => line.direction === 'inbound').slice(-3).map(line => line.body);
+      const lastInbound = recent.at(-1) ?? '';
+      const intro = newest.split('\n').find(supportIntroductionOnly) ?? [...recent].reverse().find(supportIntroductionOnly);
+      const bundledScreenshot = /(?:^|\n)\[WhatsApp (?:image|album)\](?:\n|$)/i.test(newest);
+      if ((bundledScreenshot || /^\[WhatsApp (?:image|album)\]$/i.test(lastInbound)) && (intro || memory.support)) {
+        const system = systemFrom(newest) || memory.support?.system || (intro && systemFrom(intro)) || memory.systemInUse;
+        memory.support = { waitingFor: 'problem', ...memory.support, system };
+        if (!photo) return { body: say(
+          'Swali lako linahusu kilicho kwenye picha ya awali. Sijaweza kusoma maelezo yake hapa. Niandikie jina la ukurasa na ulichoona kwenye picha, ili nikuelekeze hatua inayofaa.',
+          'Your question refers to the earlier screenshot. I can’t read its details here. Tell me the screen name and what it shows so I can guide you through the right next step.'),
+        memory: { ...memory, language } };
+      }
     }
     const surveyPlace = !photo && memory.survey?.waitingFor === 'site' && !memory.survey.purpose && surveySite.exec(newest.trim())?.[1];
     if (surveyPlace) {
