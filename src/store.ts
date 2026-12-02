@@ -125,6 +125,7 @@ export interface Incoming {
   occurredAt: Date;
   fromMe?: boolean;
   historical?: boolean;
+  recovered?: boolean;
   sessionVersion?: number;
   quotedProviderId?: string;
 }
@@ -135,7 +136,8 @@ export function phoneOf(jid: string) {
 
 export async function ingest(message: Incoming) {
   return transaction(async client => {
-    const { accountId, jid, fromMe, historical } = message;
+    const { accountId, jid, fromMe } = message;
+    let historical = message.historical;
     const account = await row(client, 'SELECT enabled,session_version FROM accounts WHERE id=$1', [accountId]);
     if (!account?.enabled || (message.sessionVersion !== undefined && account.session_version !== message.sessionVersion)) return;
     // Serializes contact identity resolution while allowing other accounts to ingest independently.
@@ -164,6 +166,11 @@ export async function ingest(message: Incoming) {
     }
     await client.query(`INSERT INTO contact_aliases (account_id,jid,conversation_id)
       SELECT $1, unnest($2::text[]), $3 ON CONFLICT DO NOTHING`, [accountId, aliases, conversation.id]);
+    if (message.recovered && !historical) {
+      // A reply from the phone or a more recent live turn can supersede an offline delivery.
+      historical = Boolean(await row(client, `SELECT 1 FROM messages WHERE conversation_id=$1 AND occurred_at>$2
+        AND (direction='outbound' OR kind NOT LIKE 'history:%') LIMIT 1`, [conversation.id, message.occurredAt]));
+    }
     if (!fromMe && !historical) {
       // Every real inbound message refreshes the customer 360 record.
       await upsertCustomer(client, accountId, jid, message.occurredAt,
@@ -174,12 +181,12 @@ export async function ingest(message: Incoming) {
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
       ON CONFLICT (conversation_id,direction,provider_id) DO UPDATE SET processing='pending', auto_reply=EXCLUDED.auto_reply
       WHERE $8='pending' AND messages.processing='done'
-        AND messages.received_at > clock_timestamp() - interval '5 minutes'
+        AND ($10::boolean OR messages.received_at > clock_timestamp() - interval '5 minutes')
         AND messages.kind LIKE 'history:%'
       RETURNING id, kind`,
     [conversation.id, message.providerId, fromMe ? 'outbound' : 'inbound', fromMe ? 'admin' : 'customer',
       message.body, historical ? `history:${message.kind}` : message.kind, message.occurredAt,
-      historical || fromMe ? 'done' : 'pending', conversation.mode === 'bot']);
+      historical || fromMe ? 'done' : 'pending', conversation.mode === 'bot', Boolean(message.recovered)]);
     if ((message.image || message.audio) && !fromMe && !historical) {
       // Make the attachment visible to the worker in the same commit as the pending turn.
       const attachment = message.image ?? message.audio!;

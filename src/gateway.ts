@@ -13,7 +13,7 @@ import { seal } from './secrets.js';
 import { protectSignalLogs } from './signal-log.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
-import { isHistoricalUpsert } from './whatsapp-upsert.js';
+import { classifyWhatsAppUpsert, reconnectDrainMs } from './whatsapp-upsert.js';
 
 interface Account {
   id: string;
@@ -78,6 +78,7 @@ class Session {
   private failures = 0;
   private blocked = false;
   private lastBadSessionRetryAt?: number;
+  private disconnectedAt?: number;
 
   constructor(public account: Account) {
     this.blocked = blockedLinkStates.includes(account.status);
@@ -122,7 +123,7 @@ class Session {
     });
   }
 
-  private async consume(socket: Socket, message: WAMessage, historical: boolean) {
+  private async consume(socket: Socket, message: WAMessage, historical: boolean, recovered = false) {
     const actual = socket.user?.id && phoneOf(jidNormalizedUser(socket.user.id));
     // Before a QR link completes the account has no number yet; consume adopts it on connect.
     if (this.account.phone && actual !== this.account.phone) return;
@@ -174,7 +175,7 @@ class Session {
       name: message.key.fromMe ? undefined : message.pushName?.slice(0, 100) ?? undefined,
       body: text?.trim().slice(0, 3500) || `[WhatsApp ${kind}]`, kind,
       occurredAt: timestamp > 0 && timestamp < 4102444800 ? new Date(timestamp * 1000) : new Date(),
-      fromMe: Boolean(message.key.fromMe), historical, sessionVersion: this.account.session_version,
+      fromMe: Boolean(message.key.fromMe), historical, recovered, sessionVersion: this.account.session_version,
       quotedProviderId: content.extendedTextMessage?.contextInfo?.stanzaId ?? undefined,
     });
     if (!conversationId || historical || message.key.fromMe) return;
@@ -310,11 +311,19 @@ class Session {
       shouldIgnoreJid: jid => isIgnoredJid(jid),
     });
     let hadConnected = false;
+    const connectedAttemptAt = Date.now();
+    const recovery = this.disconnectedAt === undefined ? undefined
+      : { from: this.disconnectedAt, until: connectedAttemptAt + reconnectDrainMs };
+    let drained = false;
     this.socket = socket;
     socket.ev.on('creds.update', () => this.onEvent(async () => { await auth.saveCreds(); }));
     socket.ev.on('connection.update', update => {
       if (this.socket !== socket || this.stopped) return;
-      if (update.connection === 'close') this.open = false;
+      if (update.receivedPendingNotifications) drained = true;
+      if (update.connection === 'close') {
+        this.open = false;
+        if (hadConnected && (!recovery || drained || Date.now() > recovery.until)) this.disconnectedAt = Date.now();
+      }
       this.onEvent(async () => {
         if (this.socket !== socket) return;
         if (update.isNewLogin) {
@@ -389,15 +398,25 @@ class Session {
       if (this.socket !== socket || this.stopped) return;
       const receivedAt = Date.now();
       let recentInbound = 0;
+      let recoveredInbound = 0;
+      const recoveredMessages: WAMessage[] = [];
       for (const message of event.messages) {
-        const historical = isHistoricalUpsert(event.type, Boolean(message.key.fromMe),
-          Number(message.messageTimestamp), receivedAt);
+        const classification = classifyWhatsAppUpsert(event.type, Boolean(message.key.fromMe),
+          Number(message.messageTimestamp), receivedAt, recovery);
+        const historical = classification === 'history';
+        const recovered = classification === 'recovered';
         const jid = message.key.remoteJid;
         if (!historical && !message.key.fromMe && message.message && jid &&
-            !isIgnoredJid(jid) && (isPnUser(jid) || isLidUser(jid))) recentInbound += 1;
-        this.onEvent(() => this.consume(socket, message, historical));
+            !isIgnoredJid(jid) && (isPnUser(jid) || isLidUser(jid))) {
+          recentInbound += 1;
+          if (recovered) recoveredInbound += 1;
+        }
+        if (recovered) recoveredMessages.push(message);
+        else this.onEvent(() => this.consume(socket, message, historical));
       }
-      if (recentInbound) log.info({ account: this.account.id, upsert: event.type, count: recentInbound },
+      // Index staff messages in the same catch-up batch before considering a delayed reply.
+      for (const message of recoveredMessages) this.onEvent(() => this.consume(socket, message, false, true));
+      if (recentInbound) log.info({ account: this.account.id, upsert: event.type, count: recentInbound, recovered: recoveredInbound },
         'WhatsApp inbound messages received');
     });
     socket.ev.on('messages.update', updates => {
