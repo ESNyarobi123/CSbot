@@ -46,6 +46,9 @@ const supportWords = /\b(shida|tatizo|matatizo|haifanyi kazi|haifanyi vizuri|hai
 const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:haifunguki|haifungui|haionekani|inachelewa|inachukua muda|nzito kufunguka|inafunguka taratibu|haitokei|inaonyesha hitilafu|shows an error|(?:doesn.t|won.t) (?:open|load|appear))\b|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
 const joinAction = /\b(?:(?:uki|niki|waki)(?:bonyeza|jiunga|unganisha)|baada ya ku(?:jiunga|unganisha)|tap(?:s|ping)?|select\w*|(?:after|when) .{0,24}(?:join\w*|connect\w*))\b/i;
 const wifiNetwork = /\b(?:wi-?fi|ssid|mtandao|network)\b/i;
+const wifiJoinBlocked = /\b(?:wanashindwa|hawawezi|[an]ashindwa|siwezi|haziwezi|haiwezi|inakataa|zinakataa|hazikubali|haikubali)\s+ku(?:jiunga|unganisha|connect|rudi)\b|\b(?:can.t|cannot|unable to|won.t|doesn.t|don.t|(?:does|do) not|fail(?:s|ed)? to)\s+(?:reconnect|connect|join)\b/i;
+const joinsWifi = /\b(?:ku(?:jiunga|unganisha|connect|rudi)|reconnect|connect|join)\s+(?:(?:na|kwenye|kwa|to)\s+)?(?:(?:the|my|our|site.s|jina la)\s+)?(?:wi[ -]?fi|ssid|mtandao|(?:wireless )?network)\b/i;
+const wifiRejoin = /\b(?:wakitolewa|wakikatishwa|baada ya kukatika|kuconnect tena|kuunganisha tena|kujiunga tena|kurudi(?: tena)?|reconnect|join again|after (?:being )?disconnected)\b/i;
 const signInPage = /\b(?:(?:ukurasa|sehemu).{0,20}(?:vocha|kuingia|login)|(?:kwa|kwenye) (?:(?:kuweka|kuingiza) )?(?:vocha|portal)|(?:voucher|sign[ -]?in|login) (?:page|screen)|captive portal)\b/i;
 const signInDelay = /\b(?:ha(?:i|u)(?:ku|ni|m|tu|wa)?peleki|ha(?:i|u)funguki|haiendi|haitoki|haionekani|inachelewa|inachukua (?:muda|mda)|(?:doesn.t|won.t) (?:open|appear|load|redirect|pop up)|never (?:opens?|appears?|loads?|redirects?|pops? up)|(?:takes? (?:too long|a long time)|slow to (?:open|appear|load)))\b/i;
 const slowPortalOpening = /\b(?:kuchelewa|inachelewa|kinachelewa|unachelewa|haifunguk[ia]|slow (?:opening|loading|to (?:open|load)))\s+(?:(?:ku|i)funguka\s+|(?:the|this)\s+)?(?:portal|(?:voucher|sign[ -]?in|login) (?:page|screen))\b/i;
@@ -128,6 +131,10 @@ export function symptomOf(text: string) {
     /\b(?:(?:is|has been|still) slow to (?:open|appear|load)|takes? (?:too long|a long time) to (?:open|appear|load))\b/i.test(line);
   if (portalFailure.test(line) || slowPortalOpening.test(line) || slowSignIn || stuckOnJoin) {
     return 'redirect';
+  }
+  if (wifiJoinBlocked.test(line)) {
+    if (wifiRejoin.test(line) && wifiNetwork.test(line)) return 'wifi_rejoin';
+    if (joinsWifi.test(line)) return 'wifi_join';
   }
   if (signInPage.test(line) && referencesSupportScreenshot(line) &&
       /\b(?:ku(?:mu)?ung(?:a|anisha) (?:mtu|mteja|simu)|wi-?fi|(?:connect|sign in).{0,25}(?:the|a|my) (?:guest|customer|phone))\b/i.test(line) &&

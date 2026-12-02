@@ -339,6 +339,10 @@ export function supportCheckHelp(support: Intake, say: Say): string {
     case 'power': return say(
       'Angalia taa yenye maandishi “Power” au alama ya umeme kwenye kifaa. Tatizo likitokea, niambie kama taa hiyo inazima au inabaki ikiwaka.',
       'Look for the light marked “Power” or the power symbol on the device. When the issue occurs, tell me whether that light goes out or stays on.');
+    case 'wifi_join':
+    case 'wifi_rejoin': return say(
+      'Kwenye simu yenye tatizo, fungua *Mipangilio → Wi‑Fi* na gusa jina la Wi‑Fi ya site. Inaonyesha imeunganishwa, au inatoa ujumbe gani?',
+      'On an affected phone, open *Settings → Wi-Fi* and tap the site’s Wi-Fi name. Does it show as connected, or what message appears?');
     case 'redirect': return say(
       'Kwenye simu ya majaribio, fungua *Settings → Wi‑Fi* na ubonyeze jina la Wi‑Fi la site. Ikishaunganishwa, fungua browser uangalie kama ukurasa wa vocha unaonekana. Ukikwama, niambie simu inaonyesha nini baada ya kubonyeza jina la Wi‑Fi.',
       'On a test phone, open *Settings → Wi-Fi* and tap the site’s Wi-Fi name. Once connected, open a browser and check whether the voucher page appears. If you get stuck, tell me what appears right after you tap the Wi-Fi name.');
@@ -433,6 +437,12 @@ export function firstSupportStep(
   if (symptom === 'power') return say(
     'Tuangalie umeme kwanza. Tatizo likitokea, taa ya power inazimika pia au ni Wi-Fi tu inayopotea?',
     'Let’s start with power. When it happens, does the power light also go out, or does only Wi-Fi drop?');
+  if (symptom === 'wifi_join') return say(
+    'Tujaribu simu moja yenye tatizo. Ikigusa jina la Wi-Fi, inashindwa kuunganishwa kabisa au inaunganishwa halafu ukurasa wa kuingia haufunguki?',
+    'Let’s check one affected phone. When it taps the Wi-Fi name, does it fail to connect, or does it connect and then fail to open the sign-in page?');
+  if (symptom === 'wifi_rejoin') return say(
+    'Tujaribu simu moja inayoshindwa kurudi. Baada ya kukatika, inashindwa kuunganishwa tena kwenye Wi-Fi, au inaunganishwa lakini ukurasa wa kuingia haufunguki?',
+    'Let’s check one phone that has trouble rejoining. After it drops, does it fail to reconnect to Wi-Fi, or does it reconnect but the sign-in page stays closed?');
   if (symptom === 'voucher_stage_unknown') return say(
     'Tatizo linaonekana kabla mteja hajaingiza vocha, au baada ya kuiingiza?',
     'Does the issue appear before the customer enters their voucher, or after they submit it?');

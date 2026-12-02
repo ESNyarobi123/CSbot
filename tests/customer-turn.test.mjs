@@ -1564,6 +1564,29 @@ test('guest checkout failure gets a payment-prompt check and retains the custome
   assert.match(english.body, /Does the payment prompt reach the phone/);
 });
 
+test('guest Wi-Fi joining and rejoining stay in troubleshooting and advance to the portal check', async () => {
+  const joined = await say('Watu wanashindwa kujiunga na wifi', {
+    language: 'sw', systemInUse: 'wotefy', handoffPending: true,
+    lastSupport: { system: 'wotefy', problem: 'Akaunti inasubiri uthibitisho' },
+  });
+  assert.match(joined.body, /simu moja.*kuunganishwa kabisa.*ukurasa wa kuingia/);
+  assert.equal(joined.memory.support.system, 'wotefy');
+  assert.equal(joined.memory.support.waitingFor, 'check');
+  assert.equal(joined.handoff, undefined);
+  const next = await say('Inaunganisha ila portal haifunguki', joined.memory);
+  assert.match(next.body, /WoteFy.*browser.*kwa mkono/);
+  assert.equal(next.memory.support.system, 'wotefy');
+  assert.equal(next.memory.support.waitingFor, 'check');
+  assert.equal(next.handoff, undefined);
+  const reconnect = await say('Mimi nimteja wa lubfy lakini tatizo la wateja wangu wakitolewa kwenye mtandao wengine simu hazikubali kurudi au kuconnect tena');
+  assert.match(reconnect.body, /simu moja inayoshindwa kurudi.*kuunganishwa tena.*ukurasa wa kuingia/);
+  assert.equal(reconnect.memory.support.system, 'lubfy');
+  assert.equal(reconnect.handoff, undefined);
+  const en = await say('Our customers can’t join the Wi-Fi', { language: 'en' });
+  assert.match(en.body, /fail to connect.*sign-in page/);
+  assert.doesNotMatch((await say('Nataka kujiunga na mfumo wa WoteFy')).body, /simu moja yenye tatizo/);
+});
+
 test('checkout page problems distinguish opening the portal from reaching payment', async () => {
   const greeting = await say('Kwema');
   assert.match(greeting.body,/^Habari/);
