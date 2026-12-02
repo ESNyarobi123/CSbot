@@ -24,7 +24,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksAboutPendingFunds, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1959,8 +1959,20 @@ async function answer(
       memory.systemInUse = inUse;
     } else if (!memory.systemInUse) memory.systemInUse = confirmedSystemInHistory(history);
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
-    const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(newest, previousReply,
-      systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '', say, pendingPaymentHelp);
+    const paymentSystem = systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '';
+    const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(
+      newest, previousReply, paymentSystem, say, pendingPaymentHelp, () => {
+        const withdrawalCase = openWithdrawalCase(memory);
+        const lastSystem = withdrawalCase?.system || memory.system || memory.systemInUse;
+        if (lastSystem && paymentSystem && lastSystem !== paymentSystem) return false;
+        if (withdrawalReportedStatus) return withdrawalReportedStatus === 'Pending';
+        const recentStatus = history.filter(line => line.direction === 'inbound').slice(-3).reverse()
+          .find(line => reportsPendingWithdrawal(line.body) || withdrawalFundsArrived(line.body) ||
+            pendingWithdrawalTurn(line.body, 'pending_withdrawal_details') === 'completed_status');
+        return recentStatus ? reportsPendingWithdrawal(recentStatus.body)
+          : /\bHali Pending\b/i.test(withdrawalCase?.checkResult ?? '');
+      },
+    );
     if (paymentAnswer) {
       if (pendingDashboard === 'pending_withdrawal_details' && paymentAnswer.pending.kind.startsWith('withdrawal') &&
           (!paymentAnswer.pending.system || !memory.system || paymentAnswer.pending.system === memory.system)) {
@@ -1971,6 +1983,7 @@ async function answer(
       if (paymentAnswer.review) {
         memory.dashboardQuestion = paymentAnswer.review;
         if (paymentAnswer.pending.system) memory.system = paymentAnswer.pending.system;
+        if (paymentAnswer.review === 'pending_withdrawal_details') memory.withdrawalReportedStatus = 'Pending';
       }
       return { body: paymentAnswer.body, memory: { ...memory, language, paymentHelp: paymentAnswer.pending } };
     }

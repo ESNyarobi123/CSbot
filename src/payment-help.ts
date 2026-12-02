@@ -99,6 +99,11 @@ export function asksAboutPendingFunds(text: string, choosingType = false) {
     (transaction.test(text) || /\b(?:hela|ela|money|funds)\b/i.test(text));
 }
 
+export function reportsPendingWithdrawal(text: string) {
+  return withdrawal.test(text) && asksAboutPendingFunds(text) &&
+    !/\b(?:what if|kama niki|ikipata|haiko pending|not pending|no longer pending)\b/i.test(text);
+}
+
 export function pendingFundsHelp(text: string, system: ReturnType<typeof systemFrom>, say: Say) {
   const payout = withdrawal.test(text);
   const payment = /\b(?:malipo|payments?|muamala wa kulipa|transfer|nililipa|nimelipa|niliyolipa|paid)\b/i.test(text);
@@ -183,11 +188,14 @@ export function withdrawalScreenshotReply(memory: Conversation['memory'], eviden
 export type PaymentHelpContext = { kind: 'destination' | 'withdrawal' | 'withdrawal_navigation' | 'balance'; system: ReturnType<typeof systemFrom> };
 
 /** Explain collection and payout from the customer's point in the payment flow. */
-export function paymentHelp(text: string, previousReply: string, system: ReturnType<typeof systemFrom>, say: Say, pending?: PaymentHelpContext) {
+export function paymentHelp(
+  text: string, previousReply: string, system: ReturnType<typeof systemFrom>, say: Say,
+  pending?: PaymentHelpContext, payoutPending?: () => boolean,
+) {
   if (reportsUnauthorizedPayment(text)) return;
-  type BalanceReview = 'pending_balance_details' | 'pending_balance_overview';
-  const answer = (body: string, kind: PaymentHelpContext['kind'], review?: BalanceReview):
-    { body: string; pending: PaymentHelpContext; review?: BalanceReview } =>
+  type Review = 'pending_balance_details' | 'pending_balance_overview' | 'pending_withdrawal_details';
+  const answer = (body: string, kind: PaymentHelpContext['kind'], review?: Review):
+    { body: string; pending: PaymentHelpContext; review?: Review } =>
     ({ body, pending: { kind, system }, review });
   const asksWithdrawalLocation = withdrawal.test(text) && !fundsArrival.test(text) && !fees.test(text) &&
     /\b(?:wapi|sehemu gani|menyu gani|menu gani|where (?:is|are|do i find|can i find)|which menu)\b/i.test(text);
@@ -232,7 +240,10 @@ export function paymentHelp(text: string, previousReply: string, system: ReturnT
       previousReply === withdrawalPlatform.sw || previousReply === withdrawalPlatform.en);
   const asksWithdrawalFee = fees.test(text) && (withdrawal.test(text) || withdrawal.test(previousReply) &&
     /\b(?:hiyo|hayo|hivyo|haya|that|those|the fee)\b/i.test(text));
-  const asksWithdrawalSteps = withdrawal.test(text) &&
+  const asksForWalletFunds = /\b(?:wallet|pochi)\b/i.test(text) && /\b(?:pesa|hela|fedha|money|funds)\b/i.test(text) &&
+    /\b(?:(?:na|nita)(?:zi|i)(?:pata|toa|chukua)(?:je|\s+vipi)|nawezaje\s+ku(?:zi|i)?(?:pata|toa|chukua)|nahamishaje|how (?:do|can) (?:i|we) (?:access|get|move|transfer|take out))\b/i.test(text) &&
+    !/\b(?:deposit|top up|kuweka|into (?:my |our |the )?(?:(?:wote[ -]?fy|lub[ -]?fy|ss[ -]?domada) )?wallet)\b/i.test(text);
+  const asksWithdrawalSteps = asksForWalletFunds || withdrawal.test(text) &&
     /\b(?:jinsi|namna|nafanyaje|nawezaje|nitoaje|how (?:do|can|to)|steps to)\b/i.test(text);
   const minimum = /\b(?:minimum|kiwango cha chini|kiasi (?:cha chini|kidogo zaidi))\b/i.test(text);
   const asksWithdrawalBreakdown = pending?.kind === 'withdrawal' &&
@@ -246,6 +257,13 @@ export function paymentHelp(text: string, previousReply: string, system: ReturnT
       'Kwenye LubFy, fungua *Wallet* kisha sehemu ya kutoa fedha. Angalia kiwango cha chini cha kutoa kinachoonyeshwa kwenye fomu kabla ya kuendelea.',
       'In LubFy, open *Wallet* and go to withdrawals. Check the minimum shown on the form before continuing.'), 'withdrawal');
     if (asksWithdrawalSteps || answeringPlatform) {
+      if (payoutPending?.()) {
+        const page = system === 'wotefy' ? '*Sales → Withdrawals*' : '*Payments → Withdraw*';
+        return answer(say(
+          `Fungua ${page} kwenye dashboard, kisha chagua ombi lako kwenye historia. Ikiwa bado linaonyesha *Pending*, subiri ombi hilo likaguliwe kabla ya kuwasilisha jingine. Likibadilika, hali mpya itaonekana kwenye historia hiyo.`,
+          `Open ${page} in your dashboard and select the request in your history. If it still shows *Pending*, wait for that request to be reviewed before submitting another one. Any status change will appear in that history.`),
+        'withdrawal', 'pending_withdrawal_details');
+      }
       return answer(system === 'wotefy' ? say(
         'Kwenye WoteFy, fungua *Withdrawals → Request payout*. Ingiza kiasi, chagua *Mobile money* au *Bank*, kisha jaza taarifa za mpokeaji kwenye fomu. Hakiki *Fee* na *Total from wallet* kabla ya kubonyeza *Submit request*. Unaweza kufuatilia hali ya ombi kwenye ukurasa huo.',
         'In WoteFy, open *Withdrawals → Request payout*. Enter the amount, choose *Mobile money* or *Bank*, and fill in the recipient details on the form. Review *Fee* and *Total from wallet* before selecting *Submit request*. You can track the request on the same page.') : say(

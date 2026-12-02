@@ -722,6 +722,41 @@ test('a payment gateway follow-up distinguishes where revenue goes from the with
   assert.equal(delayed.memory.dashboardQuestion, 'pending_withdrawal_details');
 });
 
+test('a request to get wallet funds distinguishes a new payout from an unresolved request', async () => {
+  const question = 'Pesa za wallet yangu nazipataje';
+  const fresh = await say(question,{language:'sw',system:'wotefy'});
+  assert.match(fresh.body,/Withdrawals → Request payout.*Fee.*Total from wallet/);
+  assert.equal(fresh.handoff,undefined);
+  const memory = {language:'sw',system:'wotefy',dashboardQuestion:'pending_withdrawal_details',
+    withdrawalReportedStatus:'Pending',withdrawalEvidenceMediaId:'44'};
+  const pending = await say(question,memory);
+  assert.match(pending.body,/Sales → Withdrawals.*Pending.*kabla ya kuwasilisha jingine/);
+  assert.doesNotMatch(pending.body,/Submit request/);
+  assert.equal(pending.memory.withdrawalEvidenceMediaId,'44');
+  assert.equal(pending.memory.withdrawalReportedStatus,'Pending');
+  const history = [
+    {direction:'inbound',body:'Kwanini binapotaka kutoa pesa kwenye wallet yangu inaniambia pending ??'},
+    {direction:'outbound',body:'Fungua Withdrawals ili kuangalia ombi.'},
+    {direction:'inbound',body:'Hiyo withdrawals ipo sehemu gani?'},
+    {direction:'outbound',body:'Kwenye menyu ya dashboard nenda Sales → Withdrawals.'},
+  ];
+  const remembered = await say(question,{language:'sw',system:'wotefy'},history);
+  assert.match(remembered.body,/chagua ombi lako kwenye historia.*ikiwa bado linaonyesha \*Pending\*/i);
+  assert.equal(remembered.memory.dashboardQuestion,'pending_withdrawal_details');
+  assert.equal(remembered.memory.withdrawalReportedStatus,'Pending');
+  const arrived = await say('Pesa zimeingia',remembered.memory);
+  assert.match(arrived.body,/fedha zimefika|pesa zimefika/);
+  const settled = await say('How can I get my funds out of my WoteFy wallet?',{language:'en',system:'wotefy'},[
+    ...history,{direction:'inbound',body:'Pesa zimeingia'},
+  ]);
+  assert.match(settled.body,/Withdrawals → Request payout/);
+  const unknown = await say(question);
+  assert.match(unknown.body,/WoteFy au LubFy/);
+  const lubfy = await say('LubFy',unknown.memory);
+  assert.match(lubfy.body,/LubFy.*Wallet.*Ada ya Muamala/);
+  assert.doesNotMatch((await say('How do I get money into my LubFy wallet?')).body,/Review the transaction fee and wallet debit/);
+});
+
 test('an unauthorized wallet transaction interrupts routine withdrawal and support flows', async () => {
   const memory = {language:'sw',support:{system:'wotefy',problem:'Portal haifunguki',waitingFor:'check'},
     supportUpdate:{status:'details'},diagnosticRequest:{id:'old'}};
