@@ -6,7 +6,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, passwordRecoveryHelp, passwordRecoveryIssue, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
@@ -1316,7 +1316,7 @@ async function answer(
     delete memory.priceNegotiation;
     history = [];
   }
-  const pendingDashboard = memory.dashboardQuestion;
+  const pendingDashboard = memory.dashboardQuestion ?? (!onlyDetect && !photo ? passwordScopeFromHistory(history) : undefined);
   const pendingExpansion = memory.omadaExpansion;
   const pendingCapacityCheck = !newSite ? memory.omadaCapacityCheck : undefined;
   if (!onlyDetect) delete memory.omadaCapacityCheck;

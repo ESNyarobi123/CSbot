@@ -958,6 +958,22 @@ test('password help clarifies mailbox versus platform and never needs the custom
   const follow = await say('Sijui pa kuanzia',first.memory);
   assert.match(follow.body,/ukurasa unaotumia kuingia kawaida/);
   assert.equal(follow.memory.dashboardQuestion,'password_scope');
+  const originalHistory = [
+    { direction: 'inbound', body: 'Nataka kubadili password ya email' },
+    { direction: 'outbound', body: 'Pole kwa usumbufu. Ni hatua ipi inakwama?' },
+  ];
+  assert.match((await say('Sijui pa kuanzia', {}, originalHistory)).body,/ukurasa unaotumia kuingia kawaida/);
+  const restored = await say('Wotefy', {}, [...originalHistory,
+    { direction: 'inbound', body: 'Sijui pa kuanzia' },
+    { direction: 'outbound', body: 'Linatokea kwenye WoteFy au LubFy?' },
+  ]);
+  assert.match(restored.body,/WoteFy.*Settings → Password.*Forgot password/);
+  assert.equal(restored.handoff,undefined);
+  assert.match((await say('Gmail yangu', {}, originalHistory)).body,/tovuti rasmi ya huduma ya email/);
+  assert.doesNotMatch((await say('WoteFy', {}, [...originalHistory,
+    { direction: 'inbound', body: 'Portal haifunguki' },
+    { direction: 'outbound', body: 'Unatumia mfumo upi?' },
+  ])).body,/Forgot password/);
   const answer = await say('Wotefy',follow.memory);
   assert.match(answer.body,/WoteFy.*Settings → Password.*Forgot password/);
   assert.equal(answer.memory.dashboardQuestion,undefined);

@@ -65,6 +65,18 @@ export function passwordSystemFor(text: string) {
   return mailboxPassword.test(text) ? '' : systemFrom(text);
 }
 
+export function passwordScopeFromHistory(history: readonly { direction: 'inbound' | 'outbound'; body: string }[]) {
+  const preceding = history.at(-2);
+  if (history.at(-1)?.direction !== 'outbound' || preceding?.direction !== 'inbound') return;
+  // The customer can ask where to start before giving the account name.
+  const request = whereToStart.test(preceding.body.trim()) && history.at(-3)?.direction === 'outbound'
+    ? history.at(-4) : preceding;
+  if (request?.direction === 'inbound' && dashboardTopic(request.body) === 'account_password' &&
+      pendingDashboardQuestion('account_password', passwordSystemFor(request.body), request.body) === 'password_scope') {
+    return 'password_scope' as const;
+  }
+}
+
 export function passwordRecoveryIssue(text: string, platform?: Exclude<System, ''>) {
   if (/\b(?:pin|malipo|payment|checkout|wallet|muamala|transaction|voucher|vocha|invoice)\b/i.test(text) ||
       (systemFrom(text) && !passwordSystemFor(text))) return;
