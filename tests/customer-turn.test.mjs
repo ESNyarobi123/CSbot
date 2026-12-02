@@ -131,6 +131,33 @@ test('paid but still disconnected starts a transaction check, even during an ear
   assert.equal(english.memory.support.waitingFor, 'check');
 });
 
+test('a short disconnection follow-up keeps the earlier paid-guest issue in context', async () => {
+  const problem = 'Mteja kalipia lakini hajaunganishwa';
+  const history = [
+    { direction: 'inbound', body: problem },
+    { direction: 'outbound', body: 'Ni hatua ipi inakwama?' },
+  ];
+  const recovered = await say('Hajaunganishwa', {}, history);
+  assert.match(recovered.body, /bado hajaunganishwa baada ya kulipa.*muamala.*Pending.*Completed/);
+  assert.equal(recovered.memory.support.problem, problem);
+  assert.equal(recovered.handoff, undefined);
+  const active = await say('My guest paid but could not get online on LubFy', { language: 'en' });
+  const repeat = await say('They still can’t get online', active.memory);
+  assert.match(repeat.body, /still can’t get online after paying.*transaction.*Pending/);
+  assert.equal(repeat.memory.support.system, 'lubfy');
+  const other = await say('Hajaunganishwa', { support: { problem: 'Kifaa kinaonyesha Pending', system: 'wotefy' } }, history);
+  assert.doesNotMatch(other.body, /baada ya kulipa/);
+});
+
+test('a portal reported as slow to open stays on guest sign-in checks', async () => {
+  const report = 'Portal inakuwa nzito kufunguka mnaweza ancalia hilo? Maranyingi unavo muunga mteja poral inakuwa haijafunguka lakini muda huo utasikia nitification za whatsap fb zinzingia kwenyesimu ya mteja';
+  const initial = await say(report);
+  assert.match(initial.body, /Ukurasa wa kuingia.*unachelewa.*WoteFy au LubFy/);
+  const followUp = await say('Ni WoteFy', initial.memory);
+  assert.match(followUp.body, /browser.*kwa mkono/);
+  assert.equal(followUp.handoff, undefined);
+});
+
 test('guest payment wording distinguishes checkout failure from a deduction without access', async () => {
   const unable = await say('My clients can not pay for the 250Tsh, why?', { language: 'en', systemInUse: 'wotefy' });
   assert.match(unable.body, /selects a package.*Does the payment prompt reach the phone/);

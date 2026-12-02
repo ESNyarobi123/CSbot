@@ -134,6 +134,10 @@ export function voucherCheckoutContext(text: string, support: Conversation['memo
   return symptom === 'voucher_purchase' || symptom === 'guest_checkout_failure';
 }
 
+export function paidAccessStillMissing(text: string) {
+  return /^(?:(?:bado|mteja|simu yake|still|the guest|the customer|they|it)\s+)*(?:hajaunganishwa|hajaunga|haijaunganishwa|haunganishwi|hapati intaneti|(?:hasn.t|isn.t) (?:been )?connected|not connected|can.t get online|no internet)(?:\s+(?:bado|mkuu|kaka|yet))?[.! ]*$/i.test(text.trim());
+}
+
 export function voucherPaymentStatus(text: string) {
   return /^(?:(?:muamala|malipo|hali|naona|inaonyesha|yanaonyesha|status|it shows|it says|payment(?: is)?)[\s:]+)*(pending|completed|successful|failed|declined|imekamilika|yamekamilika|inasubiri|yanasubiri|imefeli|imekataliwa)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
 }

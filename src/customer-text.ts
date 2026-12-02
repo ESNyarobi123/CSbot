@@ -43,7 +43,7 @@ export function confirmsSystemUse(text: string) {
 const supportWords = /\b(shida|tatizo|matatizo|haifanyi kazi|haifanyi vizuri|haifunguki|haionekani|haiongei|haifikii|umesimama|imesimama|imekwama|imegoma|imefeli|imefail|imekataliwa na mtandao|siwezi kuingia|sijaweza kuingia|haikubali|inaleta error|naipata error|imebadilika ghafla|sina internet|hakuna internet|haipati internet|problem|issue|not working|doesn't work|does not work|can't log ?in|cannot log ?in|can't login|cannot login|failed|stuck|support|troubleshoot)\b/i;
 
 /** A first-line technical report, e.g. "Portal haifunguki kwenye simu". */
-const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:haifunguki|haifungui|haionekani|inachelewa|inachukua muda|haitokei|inaonyesha hitilafu|shows an error|(?:doesn.t|won.t) (?:open|load|appear))\b|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
+const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:haifunguki|haifungui|haionekani|inachelewa|inachukua muda|nzito kufunguka|inafunguka taratibu|haitokei|inaonyesha hitilafu|shows an error|(?:doesn.t|won.t) (?:open|load|appear))\b|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
 const joinAction = /\b(?:(?:uki|niki|waki)(?:bonyeza|jiunga|unganisha)|baada ya ku(?:jiunga|unganisha)|tap(?:s|ping)?|select\w*|(?:after|when) .{0,24}(?:join\w*|connect\w*))\b/i;
 const wifiNetwork = /\b(?:wi-?fi|ssid|mtandao|network)\b/i;
 const signInPage = /\b(?:(?:ukurasa|sehemu).{0,20}(?:vocha|kuingia|login)|(?:kwa|kwenye) (?:(?:kuweka|kuingiza) )?(?:vocha|portal)|(?:voucher|sign[ -]?in|login) (?:page|screen)|captive portal)\b/i;

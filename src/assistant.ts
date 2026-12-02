@@ -24,7 +24,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksAboutPendingFunds, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1553,6 +1553,17 @@ async function answer(
       return { body: say('Niandikie kiasi cha salio kinachoonekana na kiasi ulichotarajia kwenye ujumbe mmoja, pamoja na sarafu ya kila kimoja.',
         'Send both the shown balance and the expected balance in one message, with the currency for each.'),
       memory: { ...memory, language, paymentHelp: pendingPaymentHelp } };
+    }
+    if (!photo && !newSite && (!pendingDashboard || pendingDashboard === 'pending_payment_details') && paidAccessStillMissing(newest)) {
+      const previous = memory.support?.problem ?? recentCustomerRequest(history);
+      if (previous && symptomOf(previous) === 'access_payment') {
+        const system = memory.support?.system || systemFrom(previous) || memory.systemInUse || undefined;
+        const instruction = say(
+          'Nimeelewa, mteja bado hajaunganishwa baada ya kulipa. Angalia hali ya muamala kwenye portal au dashboard. Unaona *Pending*, *Completed* au ujumbe mwingine? Pesa ikiwa imekatwa, subiri ukaguzi kabla ya kulipa tena.',
+          'I understand your guest still can’t get online after paying. Check the transaction in the portal or dashboard. Does it show *Pending*, *Completed*, or something else? If they were charged, wait for the check before paying again.');
+        memory.support = { ...memory.support, system, problem: previous, waitingFor: 'check', checkInstruction: instruction };
+        return { body: instruction, memory: { ...memory, language } };
+      }
     }
     const checkout = !photo && !newSite && !quotationWords.test(newest) && voucherCheckoutObservation(newest, memory);
     if (checkout === 'charged' || checkout === 'status') {
