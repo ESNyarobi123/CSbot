@@ -20,7 +20,7 @@ import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackP
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
-  referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCheckStage,
+  referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { supportConfirmation } from './admin-support.js';
@@ -1643,6 +1643,40 @@ async function answer(
         'I’ve sent your request to reconnect the EAP to Omada Controller to our technical team. ' +
           (portal ? 'They’ll also check the guest portal and follow up here.' : 'They’ll follow up here once they’ve reviewed it.')),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
+    }
+    const currentUsageReport = memory.support?.waitingFor === 'check' && usageCarryover(memory.support.problem ?? '')
+      ? memory.support : undefined;
+    const dailyReport = /\b(?:analytics|ripoti|report)\b/i.test(newest) && /\b(?:leo|today)\b/i.test(newest);
+    if (usageCarryover(newest) && !(currentUsageReport && dailyReport)) {
+      const screenshot = photo && ('count' in photo ? photo.images?.[0] : photo);
+      const fromScreen = screenshot && systemFrom((await readPhotoText(screenshot.base64) ?? '').replace(/\s+/g, ' '));
+      const system = systemFrom(newest) || fromScreen || memory.support?.system || memory.systemInUse || undefined;
+      const body = system === 'wotefy' ? say(
+        'Nimeelewa. Unasema jumla ya jana imeingia kwenye matumizi ya leo. WoteFy pia ina *Data used* kwenye kadi ya kifurushi, ambapo inaonyesha matumizi ya kifurushi kizima. Je, kiasi hiki umekiona kwenye kadi ya kifurushi cha mteja au kwenye *Analytics* ukiangalia leo pekee?',
+        'I understand. You’re seeing yesterday’s total carried into today. WoteFy also has a *Data used* field on the package card, showing usage for the whole package. Did you see this amount on the guest’s package card or in *Analytics* with only today selected?') : say(
+        'Nimeelewa. Unasema matumizi ya jana yameingia kwenye jumla ya leo. Kiasi hicho kinaonekana kwenye kadi ya kifurushi cha mteja au kwenye ripoti uliyochagua kuonyesha leo pekee?',
+        'I understand. You’re seeing yesterday’s usage included in today’s total. Is that amount on the guest’s package card or in a report filtered to today only?');
+      delete memory.paidUsageFeedbackPending;
+      memory.support = { problem: newest.slice(0, 500), system, waitingFor: 'check', checkInstruction: body,
+        evidenceMediaId: screenshotMediaId(photo) ?? currentUsageReport?.evidenceMediaId };
+      return { body, memory: { ...memory, language } };
+    }
+    if (currentUsageReport) {
+      const packageCard = /\b(?:kadi ya (?:kifurushi|mteja)|kwenye kifurushi|package card|customer card|current access|on (?:the )?package)\b/i.test(newest);
+      const system = systemFrom(newest) || currentUsageReport.system;
+      if (dailyReport) {
+        memory.lastSupport = { ...currentUsageReport, system, checkResult: newest.slice(0, 280),
+          evidenceMediaId: screenshotMediaId(photo) ?? currentUsageReport.evidenceMediaId };
+        delete memory.support;
+        return { body: say(
+          'Nimeandika kuwa umeona tofauti kwenye ripoti ya leo. Timu itakagua kipindi kilichochaguliwa na namna matumizi yalivyohesabiwa.',
+          'I’ve noted that the difference appears in today’s report. The team can check the selected period and how usage was calculated.'),
+        memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
+      }
+      if (!photo && packageCard && system === 'wotefy') return { body: say(
+        'Kwenye kadi ya kifurushi cha WoteFy, *Data used* ni jumla ya kifurushi hicho. Inaweza kujumuisha matumizi ya jana ikiwa kifurushi kilianza jana. Kwa ripoti ya site, fungua *Analytics → Peak hours* na chagua kipindi cha leo.',
+        'On WoteFy’s package card, *Data used* is the total for the package. It can include yesterday’s usage if the package began yesterday. For the site report, open *Analytics → Peak hours* and select today.'),
+      memory: { ...memory, language } };
     }
     if (!photo && memory.paidUsageFeedbackPending && !smallTalkOnly(newest)) {
       delete memory.paidUsageFeedbackPending;

@@ -77,7 +77,14 @@ export function referencesSupportScreenshot(text: string) {
   return /\b(?:(?:hiyo|iyo|ile) picha|picha (?:niliyotuma|niliyokutumia)|nilivyokutumia|(?:the|that) screenshot|screen(?:shot)? i sent)\b/i.test(text);
 }
 
+export function usageCarryover(text: string) {
+  return /\b(?:data (?:ya )?usage|matumizi ya data|data used|usage report|usage total)\b/i.test(text) &&
+    /\b(?:jana|yesterday|previous day)\b/i.test(text) && /\b(?:leo|today|current day)\b/i.test(text) &&
+    /\b(?:imeendelea|yalipoishia|alipoishia|inaendelea|inabeba|imebeba|imejumlisha|siyo|sio|carri(?:es|ed) over|includes?|adds?|still count\w*)\b/i.test(text);
+}
+
 export function paidUsageFeedback(text: string) {
+  if (usageCarryover(text)) return 'issue';
   const usage = /\b(?:data usage|matumizi ya data|usage report|usage total)\b/i;
   const payment = /\b(?:mobile pay(?:ment)?s?|mobile money|kwa simu|walipa|wana(?:po)?lipia|amelipia|paid|paying|payment|checkout)\b/i;
   const period = /\b(?:siku|leo|jana|tarehe|(?:to|yester)day|date|daily|day|period)\b/i;

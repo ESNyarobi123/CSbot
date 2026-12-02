@@ -158,6 +158,24 @@ test('a portal reported as slow to open stays on guest sign-in checks', async ()
   assert.equal(followUp.handoff, undefined);
 });
 
+test('usage carried over from yesterday distinguishes a package total from a daily report and keeps the screenshot', async () => {
+  const report = 'Unaona mfano hii data ya usage imeendelea alipoishia jana izi gb 5 sio alizotumia leo';
+  const image = { count: 1, images: [{ mediaId: '71', base64: '', mimetype: 'image/png' }] };
+  const turn = await customerTurn(client, chat({ systemInUse: 'wotefy' }), report, [], false, image);
+  assert.match(turn.body, /jumla ya jana.*Data used.*kadi.*Analytics/);
+  assert.equal(turn.memory.support.evidenceMediaId, '71');
+  assert.equal(turn.handoff, undefined);
+  const packageTotal = await say('Ni kwenye kadi ya kifurushi',turn.memory);
+  assert.match(packageTotal.body, /jumla ya kifurushi hicho.*Analytics → Peak hours/);
+  assert.equal(packageTotal.handoff, undefined);
+  const daily = await say('Ni kwenye Analytics, nimechagua leo',turn.memory);
+  assert.equal(daily.supportAlert, 'handoff');
+  assert.equal(daily.memory.lastSupport.evidenceMediaId, '71');
+  assert.match(daily.memory.lastSupport.problem,/imeendelea alipoishia jana/);
+  assert.match((await say('The data usage report still counts yesterday’s usage today.', { language: 'en' })).body,
+    /package card.*filtered to today only/);
+});
+
 test('guest payment wording distinguishes checkout failure from a deduction without access', async () => {
   const unable = await say('My clients can not pay for the 250Tsh, why?', { language: 'en', systemInUse: 'wotefy' });
   assert.match(unable.body, /selects a package.*Does the payment prompt reach the phone/);
