@@ -1004,6 +1004,18 @@ test('a vague IP request clarifies which address and follows the platform answer
   assert.match(model.body,/EAP 225.*Devices.*IP Address.*MAC/);
   assert.doesNotMatch(model.body,/TZS|stock/);
   assert.equal(model.memory.dashboardQuestion,undefined);
+  const originalHistory = [
+    { direction: 'inbound', body: 'Nataka I.p adress' },
+    { direction: 'outbound', body: 'Kwa IP ya router yako, unganisha simu kwenye Wi-Fi yake kisha angalia Gateway.' },
+  ];
+  const restored = await say('TP LINK EAP 225', {}, originalHistory);
+  assert.match(restored.body,/EAP 225.*Devices.*IP Address.*MAC/);
+  assert.doesNotMatch(restored.body,/TZS|stock/);
+  assert.doesNotMatch((await say('Bei ya EAP 225', {}, originalHistory)).body,/IP Address/);
+  assert.doesNotMatch((await say('TP LINK EAP 225', {}, [...originalHistory,
+    { direction: 'inbound', body: 'Naomba bei ya access point' },
+    { direction: 'outbound', body: 'Modeli ipi?' },
+  ])).body,/IP Address/);
   const price = await say('Bei ya EAP 225',actual.memory);
   assert.doesNotMatch(price.body,/IP Address/);
   assert.equal(price.memory.dashboardQuestion,undefined);
@@ -1537,6 +1549,15 @@ test('extending a network continues through a short yes, distance, and building 
   const acknowledgement = await say('Ndy', request.memory);
   assert.match(acknowledgement.body, /takribani mita ngapi/);
   assert.doesNotMatch(acknowledgement.body, /HAP AX2|stock/);
+  const originalHistory = [
+    { direction: 'inbound', body: 'Na kifaa kingine cha kuongeza umbali wa intranet' },
+    { direction: 'outbound', body: 'Unatafuta kifaa cha kusambaza Wi-Fi au router ya kuunganisha intaneti?' },
+  ];
+  const restored = await say('Ndy', memory, originalHistory);
+  assert.match(restored.body, /takribani mita ngapi/);
+  assert.doesNotMatch(restored.body, /HAP AX2|stock/);
+  assert.match((await say('Kama mita 80', memory, originalHistory)).body, /mita 80.*jengo hilohilo/);
+  assert.doesNotMatch((await say('Bei ya waya wa mita 80', memory, originalHistory)).body, /jengo hilohilo/);
   const distance = await say('Kama mita 80', acknowledgement.memory);
   assert.match(distance.body, /mita 80.*jengo hilohilo au jengo lingine/);
   const bare = await say('80', acknowledgement.memory);

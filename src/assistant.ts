@@ -1326,6 +1326,9 @@ async function answer(
   const previousDeviceAddress = !newSite ? memory.deviceAddress : undefined;
   if (!onlyDetect) delete memory.deviceAddress;
   const lastReply = history.at(-1);
+  const priorTurn = history.at(-2);
+  const previousRequest = lastReply?.direction === 'outbound' && priorTurn?.direction === 'inbound'
+    ? priorTurn.body : undefined;
   const earlierPasswordSystem = lastReply?.direction === 'outbound' &&
     /^(?:Ukiwa bado ndani ya|If you’re signed in to) (?:WoteFy|LubFy)\b.*Forgot password\?/i.test(lastReply.body)
     ? systemFrom(lastReply.body) : undefined;
@@ -1744,8 +1747,10 @@ async function answer(
       'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
     memory: { ...memory, language } };
     if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const coverageContext = memory.coverageExtension ?? (previousRequest && !pendingDashboard
+        ? extendCoverage(previousRequest, undefined, say)?.pending : undefined);
       const extension = !supportQuestion(newest) && !/\b(?:nunua|kuagiza|nauza|mnauza|buy|sell|order|stock)\b/i.test(newest) &&
-        extendCoverage(newest, memory.coverageExtension, say);
+        extendCoverage(newest, coverageContext, say);
       if (extension) {
         if (extension.pending?.unitRange) {
           if (previousFacts.coverage_m && !newSite) memory.facts.coverage_m = previousFacts.coverage_m;
@@ -1769,7 +1774,9 @@ async function answer(
     const previousCustomerText = [...history].reverse().find(line => line.direction === 'inbound')?.body;
     if (!photo && !purchaseWords.test(newest) && !quotationWords.test(newest) && !supportQuestion(newest)) {
       const model = labelModel(newest);
-      if (pendingDashboard === 'network_address' && model && isModelReference(newest)) {
+      const previousAddressTopic = !pendingDashboard && model && previousRequest ? dashboardTopic(previousRequest) : undefined;
+      const addressContext = pendingDashboard ?? (previousAddressTopic ? pendingDashboardQuestion(previousAddressTopic) : undefined);
+      if (addressContext === 'network_address' && model && isModelReference(newest)) {
         const address = /^eap[ -]?\d/i.test(model) ? deviceAddressHelp({ model }, say) : undefined;
         memory.deviceAddress = address?.context;
         delete memory.dashboardQuestion;
