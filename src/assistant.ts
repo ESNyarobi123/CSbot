@@ -388,7 +388,7 @@ const deviceTypeWords = /\b(access points?|ap|aps|router|routers|switch|switches
 // Words that turn a length into a distance the customer needs covered.
 const coverageWords = /\b(coverage|range|umbali|urefu|eneo|enjo|area|radius|kufikia|cover|reach|signal)\b/i;
 // The category word a customer uses instead of a model.
-const devicePhrase = /\b(access points?|switches?|routers?|gateways?|repeaters?|antennas?|antena|outdoor cpe|cpe)\b/i;
+const devicePhrase = /\b(access po?ints?|switches?|routers?|gateways?|repeaters?|antennas?|antena|outdoor cpe|cpe)\b/i;
 // Type B applies when the customer already owns the hardware.
 
 /**
@@ -670,6 +670,7 @@ export function quantityOf(text: string) {
 /** The category word the customer used ("access point"), used as the catalog query. */
 function deviceQuery(text: string) {
   const match = devicePhrase.exec(text)?.[1]?.toLowerCase();
+  if (match?.startsWith('access ')) return 'access point';
   if (match) return match.replace(/s$/, '');
   // "nahitaji AP" is the same request written short.
   return /\b(?:ap|aps)\b/i.test(text) ? 'access point' : '';
@@ -2364,8 +2365,12 @@ async function answer(
       : `Orodha ya mwisho ina machaguo ${total}. Niambie namba ya chaguo, kwa mfano “namba 1”, au jina la kifaa.`;
     return { body, memory: { ...memory, language } };
   }
+  const referringToAp = deviceQuery(newest) === 'access point' && /\b(?:hiyo|iyo|ile|hii|that|this)\b/i.test(newest) &&
+    !modelQuery(newest) && !requestedBrand(newest);
+  const previousApQuestion = referringToAp ? recentCustomerRequest(history) : undefined;
+  const priorBrand = previousApQuestion && requestedBrand(previousApQuestion)?.exec(previousApQuestion)?.[0];
   const brandText = memory.productOptions?.length && /^(?:(?:za|ya|by|from)\s+)?to[ -]?link[.!? ]*$/i.test(newest.trim())
-    ? 'TP Link' : newest;
+    ? 'TP Link' : priorBrand ? `${newest} ${priorBrand}` : newest;
   const statedBrand = requestedBrand(brandText);
   const brandName = statedBrand?.exec(brandText)?.[0];
   const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
@@ -3232,12 +3237,23 @@ async function answer(
       'For mesh, you need an internet connection and router, APs that support the same mesh system, and power for each AP. Wire the first AP to the router. Distance and obstacles determine whether the remaining APs should use wired or wireless links.') + '\n\n' + next);
   }
   const brandedRange = Boolean(statedBrand && !modelQuery(newest) && !installationWords.test(newest) && siteDistance(newest));
+  const previousApList = memory.optionQuery === 'access point' ||
+    deviceQuery(recentCustomerRequest(history) ?? '') === 'access point';
   const coverageFollowup = Boolean(rememberedCoverage) || planning && !memory.awaitingService && !!siteDistance(newest) &&
-    (memory.optionQuery === 'access point' || memory.planning === 'mesh' || brandedRange);
+    (previousApList || memory.planning === 'mesh' || brandedRange);
   if (coverageFollowup) {
     decision.intent = 'product';
     decision.query = 'access point';
-    memory.requirements = { ...memory.requirements, coverageMeters: rememberedCoverage ?? siteDistance(newest) };
+    const outdoor = /\b(?:nje|outdoors?)\b/i.test(newest);
+    const indoor = /\b(?:ndani|indoors?)\b/i.test(newest);
+    memory.requirements = { ...memory.requirements, coverageMeters: rememberedCoverage ?? siteDistance(newest),
+      environment: outdoor ? 'outdoor' : indoor ? 'indoor' : memory.requirements?.environment };
+    if (outdoor && distance >= 300 && /\b(?:zaidi? ya|more than|over)\s+(?:mita|metres?|meters?)?\s*\d/i.test(newest)) {
+      memory.planning = 'coverage';
+      return result(say(
+        `Kwa eneo la nje la zaidi ya mita ${distance}, tuangalie mpangilio kabla ya kuchagua kifaa. Kwa simu za wateja, panga AP karibu na maeneo wanayotumia. Kwa kuunganisha sehemu mbili, tunaweza kuangalia vifaa vya kiungo cha point-to-point. Unataka Wi-Fi itumike eneo lote, au unapeleka intaneti kutoka sehemu moja hadi nyingine?`,
+        `For more than ${distance} m outdoors, start with the layout before choosing equipment. For customer phones, plan APs near where people use Wi-Fi. For two fixed locations, we can look at a point-to-point link. Do you need Wi-Fi across the whole area, or internet between two locations?`));
+    }
   }
   if (!monthly && !profitQuestion(newest) && /\b(?:mnayo|mnao|na\s?weza (?:ku)?pata|can i get|do you stock)\b/i.test(newest) && /\b(?:hii|hiyo|hiki|this|that)\b/i.test(newest) && !modelQuery(newest)) {
     decision.intent = 'product';
@@ -3441,10 +3457,11 @@ async function answer(
       // The model often keeps the shared model number and drops the brand, so
       // "Comfast AP 3000" was searched as "AP 3000" and answered with Cudy.
       const lookup = decision.query && customerBrand && !customerBrand.test(decision.query) && !rememberedCoverage ? newest : decision.query;
-      const isApList = Boolean(rememberedCoverage) || (brandFilter && (selectingBrand ? memory.optionQuery === 'access point' : deviceQuery(newest) === 'access point')) ||
+      const isApList = Boolean(rememberedCoverage) || (!modelQuery(newest) && !cableWords.test(newest) &&
+        (deviceQuery(newest) === 'access point' || decision.query === 'access point' || (selectingBrand && memory.optionQuery === 'access point'))) ||
         (brandedRange && coverageFollowup);
       const items = choice && (!customerBrand || customerBrand.test(`${choice.name} ${choice.sku ?? ''}`))
-        ? [choice] : lookup ? (await searchProducts(lookup, rememberedCoverage ? 60 : undefined)).items : [memory.product!];
+        ? [choice] : lookup ? (await searchProducts(lookup, isApList ? 60 : undefined)).items : [memory.product!];
       // A category request ("access point") is answered with devices; the loose
       // catalog search also returns the cable and the fitting services.
       const categoryOnly = !modelQuery(newest) && Boolean(deviceQuery(newest)) && !cableWords.test(newest);

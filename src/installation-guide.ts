@@ -217,13 +217,15 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
     const requirements = omadaRequirements(text, memory, say);
     if (requirements) return requirements;
   }
-  const explicit = setupRequest.test(text) || addingDevice.test(text);
   const system = systemFrom(text);
-  // A device the customer explicitly wants to avoid is not the one being installed.
-  const named = familyOf(text.replace(withoutMikroTik, ' '));
+  const writtenModel = modelOf(text);
+  // A model identifies the device even when the question mentions other equipment as a constraint.
+  const named = (writtenModel && familyOf(writtenModel)) || familyOf(text.replace(withoutMikroTik, ' '));
+  const directQuestion = Boolean(system && named) &&
+    /\b(?:naweza (?:ku)?unganisha|inaweza (?:ku)?unganishwa|can (?:i|we) connect|can it connect|does it connect)\b/i.test(text);
+  const explicit = setupRequest.test(text) || addingDevice.test(text) || directQuestion;
   const asksAdoptionSteps = /\b(?:jinsi ya|namna ya|hatua za|how (?:to|do i|can i|should i))\s+(?:ku[ -]?)?(?:re[ -]?)?adopt\b/i.test(text);
   if (named === 'omada' && asksAdoptionSteps && !pricing.test(text) && !supportQuestion(text)) return omadaAdoptionHelp(say);
-  const writtenModel = modelOf(text);
   const writtenFirmware = firmwareOf(text);
   const portalAnswer = memory.setup?.waitingForCudyPortal &&
     /^(?:ndiyo|ndio|yes|ipo|ninaiona|naiona|i see it|it.s there|hapana|no|haipo|sioni|siioni|i don.t see it)(?:\s+(?:(?:hiyo |the )?external portal server|mkuu|boss))?[.!? ]*$/i.exec(text.trim())?.[0];
@@ -267,8 +269,8 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   // LubFy lists RAP62-OD in web/lib/ruijie-ap.ts and provides the WiFiDog wizard steps after enrollment.
   if (family === 'ruijie' && target === 'lubfy' && /^(?:rg[- ]?)?rap[- ]?62[- ]?od$/i.test(model ?? '')) {
     if (!firmware) return say(
-      'Ndiyo, RG-RAP62-OD inaweza kuunganishwa na portal ya LubFy kupitia *External Auth WiFiDog* bila MikroTik, ikiwa firmware yako ina chaguo hilo. Angalia kwenye Ruijie Cloud au ukurasa wa kifaa. Toleo la *ReyeeOS* linaandikwaje?',
-      'Yes. The RG-RAP62-OD can connect to the LubFy portal via *External Auth WiFiDog* without a MikroTik when its firmware offers that option. What *ReyeeOS* version does Ruijie Cloud or the device page show?');
+      'Ndiyo, RG-RAP62-OD inaweza kuunganishwa na portal ya LubFy kupitia *External Auth WiFiDog* bila MikroTik au gateway ya ziada ya portal, ikiwa firmware ina chaguo hilo. AP bado inahitaji muunganisho wa intaneti kutoka kwenye mtandao wako. Ruijie Cloud au ukurasa wa kifaa unaonyesha toleo gani la *ReyeeOS*?',
+      'Yes. The RG-RAP62-OD can connect to the LubFy portal via *External Auth WiFiDog* without a MikroTik or a separate portal gateway when its firmware offers that option. The AP still needs an internet connection from your network. What *ReyeeOS* version does Ruijie Cloud or the device page show?');
     delete memory.setup;
     return say(
       `Kwa RG-RAP62-OD yenye ReyeeOS ${firmware}, kagua *Captive Portal* kwenye project ya Ruijie Cloud. Ukiiona *External → Reyee AP → WiFiDog*, ongeza kifaa kwenye site husika ya LubFy kama *Ruijie / Reyee → AP → WiFiDog*. Tumia URL ambayo LubFy itatoa, kisha jaribu portal kwa simu moja ili uhakikishe ukurasa wa kuingia unafunguka. Ukikosa chaguo la WiFiDog, niambie chaguo unazoona.`,

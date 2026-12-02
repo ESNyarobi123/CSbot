@@ -161,6 +161,20 @@ test('a customer correction can recover the exact product and question from rece
   assert.doesNotMatch(range.body, /EAP 110|Ni sehemu gani/);
 });
 
+test('a misspelled access point price request stays in its brand and device category', async () => {
+  const history = [{ direction: 'inbound', body: 'Ruijie kuweka huu mfumo ni kiasi gani' }];
+  const priced = await customerTurn(client, conversation({}), 'na iyo access pint bei gan', history);
+  assert.match(priced.body, /RG RAP 52 OD.*210,000.*\n.*RUIJIE AX1800.*600,000/);
+  assert.doesNotMatch(priced.body, /CAT 6|COMFAST|TP LINK/);
+  assert.equal(priced.memory.optionQuery, 'access point');
+  const scope = await customerTurn(client, conversation(priced.memory), 'Eneo la nje zaid ya mita 300', []);
+  assert.match(scope.body, /zaidi ya mita 300.*point-to-point.*eneo lote/);
+  assert.equal(scope.memory.requirements.environment, 'outdoor');
+  assert.equal(scope.memory.requirements.coverageMeters, 300);
+  const unbranded = await customerTurn(client, conversation({}), 'How much for an access pint?', []);
+  assert.doesNotMatch(unbranded.body, /CAT 6|INSTALLATION/);
+});
+
 test('a request for the shop’s branded models, prices and photos returns the list and available images', async (t) => {
   includeRuijiePhoto = true;
   t.after(() => { includeRuijiePhoto = false; });

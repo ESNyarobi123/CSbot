@@ -2043,6 +2043,9 @@ test('Ruijie portal installation treats a device the customer wants to avoid as 
   const different = await say('How do I connect my RG-RAP52-OD to LubFy without a MikroTik?', { language: 'en' });
   assert.equal(different.memory.setup.family, 'ruijie');
   assert.doesNotMatch(different.body, /RG-RAP62-OD|can connect to the LubFy portal/);
+  const direct = await say('Ruijie RAP62 OD naweza unganisha bila direct na mfumo wa lubfy bila ya kifaa kingine chochote kama, gateway au mikrotik??');
+  assert.match(direct.body, /WiFiDog.*bila MikroTik au gateway ya ziada ya portal.*muunganisho wa intaneti.*ReyeeOS/);
+  assert.doesNotMatch(direct.body, /POS|GIGABIT/);
 });
 
 test('selecting equipment for billing is distinct from selecting the billing platform', async () => {
