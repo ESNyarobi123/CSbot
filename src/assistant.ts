@@ -2221,8 +2221,12 @@ async function answer(
   const statedBrand = requestedBrand(brandText);
   const brandName = statedBrand?.exec(brandText)?.[0];
   const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
-  const browsingBrand = namesEquipment && !modelQuery(newest) &&
-    /\b(?:mnazouza|mnazouzia|mnazo|mlizonazo|nionyeshe|zilizo stock|show me|do you (?:sell|stock|carry)|you (?:sell|stock|carry))\b/i.test(newest);
+  const listsBrandModels = Boolean(brandName) && /\b(?:aina|orodha|models?|modeli|types|options|list)\b/i.test(newest);
+  const browsingBrand = (namesEquipment || listsBrandModels) && !modelQuery(newest) &&
+    /\b(?:mnazouza|mnazouzia|mnazo|[um]lizo\s*na\s*zo|nipe|nionyeshe|nioneshe|zilizo stock|show me|give me|do you (?:sell|stock|carry)|you (?:sell|stock|carry))\b/i.test(newest);
+  const brandListPhotos = listsBrandModels && browsingBrand &&
+    (asksForProductPhoto(newest) || /\b(?:na|and)\s+(?:picha|photos?|images?|pictures?)\b/i.test(newest)) &&
+    !/\b(?:bila|sitaki|usitume|without|no|don.t send)\s+(?:the\s+)?(?:picha|photos?|images?|pictures?)\b/i.test(newest);
   const selectingBrand = memory.productOptions?.length &&
     brandText.trim().replace(/[.!?]+$/, '').trim().replace(/^(?:za|ya|by|from)\s+/i, '').toLowerCase() === brandName?.toLowerCase();
   const brandPrice = Boolean(brandName) && !modelQuery(newest) &&
@@ -2388,7 +2392,7 @@ async function answer(
     decision.intent = 'product';
     decision.query = '';
   }
-  decision.sendImage = asksForProductPhoto(newest) ||
+  decision.sendImage = brandListPhotos || asksForProductPhoto(newest) ||
     Boolean((selectedOption || (brandFilter && selectingBrand)) && memory.optionPhotosRequested);
   if (decision.sendImage && decision.intent === 'general') {
     decision.intent = 'product';
@@ -3296,7 +3300,7 @@ async function answer(
       // A category request ("access point") is answered with devices; the loose
       // catalog search also returns the cable and the fitting services.
       const categoryOnly = !modelQuery(newest) && Boolean(deviceQuery(newest)) && !cableWords.test(newest);
-      if (categoryOnly || brandPrice) {
+      if (categoryOnly || brandPrice || listsBrandModels && browsingBrand) {
         const requestedCategory = brandPrice ? deviceQuery(newest) : '';
         const devices = items.filter(item => soldAsDevice(item) &&
           (!requestedCategory || requestedCategory === 'access point' ||
@@ -3349,7 +3353,7 @@ async function answer(
       // item the customer means.
       if (!scored.length) return result(await missingProduct(decision.query ?? '', newest, memory, say, voice));
       const best = !brandFilter && !coverageFollowup && scored[0]?.score > 0 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].item : undefined;
-      if ((items.length > 1 && (brandPrice || exact.length !== 1 && !best)) || (isApList && coverageFollowup)) {
+      if ((items.length > 1 && (brandPrice || brandListPhotos || exact.length !== 1 && !best)) || (isApList && coverageFollowup)) {
         const meters = rememberedCoverage ?? coverageMeters(newest);
         // A stated distance is a requirement, so the datasheet decides the order:
         // "mita 300" must lead with the device that reaches 300 m even when the
@@ -3462,6 +3466,20 @@ async function answer(
           return result(parts.join('\n\n'));
         }
         const choices = optionLines(listed);
+        if (brandListPhotos) {
+          const details = await Promise.allSettled(listed.map(item => readProductRetry(item.id)));
+          const additionalImages = details.flatMap(item => {
+            if (item.status !== 'fulfilled') return [];
+            const { product } = item.value;
+            const imageUrl = (product.images.find(image => image.primary) ?? product.images[0])?.url;
+            return imageUrl ? [{ body: product.name, imageUrl }] : [];
+          });
+          const lead = say(`Hizi ni modeli za ${brandName} na bei zake`, `${brandName} models and prices`);
+          const missing = additionalImages.length < listed.length ? say(
+            '\n\nPicha za baadhi ya modeli hazipatikani kwenye katalogi kwa sasa.',
+            '\n\nCatalog photos are currently unavailable for some models.') : '';
+          return result(lead + '\n' + choices + missing, { additionalImages });
+        }
         if (brandPrice) return result(say(`Bei za vifaa vya ${brandName} kwenye katalogi`, `${brandName} equipment prices in the catalog`)
           + '\n' + choices + say('\n\nNi modeli ipi unayotaka nikueleze zaidi?', '\n\nWhich model would you like to know more about?'));
         const fleetLine = shownOffFleet.length

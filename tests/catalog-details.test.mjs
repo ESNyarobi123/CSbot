@@ -50,6 +50,7 @@ const products = [
     brand: 'TP LINK', category: 'GATEWAY', price: { amount: 280000, currency: 'TZS' }, images: [] },
 ];
 
+let includeRuijiePhoto = false;
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://fixture');
   const tokens = (url.searchParams.get('search') ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -64,6 +65,9 @@ const server = createServer((req, res) => {
     return reply({ available_to_sell: item?.type === 'Service' ? 0 : 5 });
   }
   const product = products.find(item => url.pathname === `/products/${item.id}`);
+  if (product?.id === 'ruijie-ax' && includeRuijiePhoto) {
+    return reply({ ...product, images: [{ url: 'https://assets.example.test/ruijie-ax1800.jpg' }] });
+  }
   if (product) return reply(product);
   res.writeHead(404).end('{}');
 });
@@ -138,6 +142,15 @@ test('a brand-only price question offers that brand’s models and leaves the ch
   const selected = await respond(client, conversation(quote.memory), 'Namba 1', []);
   assert.match(selected.body, /RG RAP 52 OD — TZS 210,000/);
   assert.doesNotMatch(selected.body, /AX1800/);
+});
+
+test('a request for the shop’s branded models, prices and photos returns the list and available images', async (t) => {
+  includeRuijiePhoto = true;
+  t.after(() => { includeRuijiePhoto = false; });
+  const turn = await respond(client, conversation({}), 'Nipe aina za ruijie ulizo na zo na beo zake na picha zake', []);
+  assert.match(turn.body, /RG RAP 52 OD.*210,000.*\n.*RUIJIE AX1800.*600,000/);
+  assert.match(turn.body, /Picha za baadhi ya modeli hazipatikani/);
+  assert.deepEqual(turn.additionalImages, [{ body: 'RUIJIE AX1800', imageUrl: 'https://assets.example.test/ruijie-ax1800.jpg' }]);
 });
 
 test('plural photos after a numbered list use the listed models rather than the previous product', async () => {
