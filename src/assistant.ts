@@ -1227,8 +1227,25 @@ const discountRequest = /\b(?:punguzo|discount|(?:u|m)?nipunguzie|(?:ha)?m[un]?i
 const endsNegotiation = /\b(?:naondoka|baki na|sitanunua|siwezi kununua|no deal|i(?:'m| am) leaving|keep (?:it|your)|i won.t buy)\b/i;
 const offerNumber = /\b(?:nina|niko na|bajeti(?: yangu)?(?: ni)?|budget(?: is| of)?|i (?:only )?have|i can (?:pay|offer)|naweza kutoa)\s*(?:tzs|tsh|sh)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|elfu)?\b/i;
 
+async function recentlyPricedDevice(history: ChatLine[]): Promise<Conversation['memory']['product']> {
+  for (const line of history.slice(-8).reverse()) {
+    if (line.direction === 'inbound') {
+      if (!discountRequest.test(line.body) && !offerNumber.test(line.body) && !smallTalkOnly(line.body)) return;
+      continue;
+    }
+    const quoted = [...line.body.matchAll(/^\s*(?:[•-]\s*|\d+\.\s*)?\*?([^\n*]{2,100}?)\*?\s+[—–]\s+(?:TZS|TSH|USD|KES|UGX)\s*\d/gim)];
+    if (!quoted.length) continue;
+    if (quoted.length !== 1) return;
+    const name = quoted[0][1].trim();
+    const matches = (await searchProducts(name, 12).catch(() => undefined))?.items.filter(item =>
+      soldAsDevice(item) && item.name.trim().toLowerCase() === name.toLowerCase());
+    if (matches?.length === 1) return { id: matches[0].id, name: matches[0].name };
+    return;
+  }
+}
+
 async function negotiatePrice(text: string, memory: Conversation['memory'], device: Conversation['memory']['product'],
-  say: (sw: string, en: string) => string): Promise<Omit<Outcome, 'memory'> | undefined> {
+  say: (sw: string, en: string) => string, history: ChatLine[]): Promise<Omit<Outcome, 'memory'> | undefined> {
   const previous = device && memory.priceNegotiation?.productId === device.id ? memory.priceNegotiation : undefined;
   const asksDiscount = discountRequest.test(text);
   const offer = offerNumber.exec(text);
@@ -1241,6 +1258,11 @@ async function negotiatePrice(text: string, memory: Conversation['memory'], devi
   }
   const amount = offer ? Number(offer[1].replaceAll(',', '')) * (offer[2] ? 1000 : 1) : previous?.amount;
   const budget = amount && Number.isSafeInteger(amount) && amount > 0 ? amount : undefined;
+  const subject = offer ? text.replace(offer[0], ' ') : text;
+  if (!device && (asksDiscount || (budget ?? 0) >= 1000) && !namesNewDevice(subject) && !labelModel(subject)) {
+    device = await recentlyPricedDevice(history);
+    if (device) memory.discussedProduct = device;
+  }
   if (!asksDiscount && !(offer && device && budget && (previous || budget >= 1000))) return;
   const customerOffer = budget ? money({ amount: budget, currency: 'TZS' }) : undefined;
   if (!device) return { body: say(
@@ -2440,7 +2462,7 @@ async function answer(
       !['paid', 'completed', 'payment_reported'].includes(conversation.stage)) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const negotiation = await negotiatePrice(newest, memory, discussedProduct ?? memory.product,
-      (sw, en) => language === 'en' ? en : sw);
+      (sw, en) => language === 'en' ? en : sw, history);
     if (negotiation) return { ...negotiation, memory: { ...memory, language } };
   }
   const askingToPayBeforeApproval = memory.documentRequest?.order &&

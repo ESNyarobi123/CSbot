@@ -194,6 +194,24 @@ test('a counteroffer keeps the quoted model and only offers verified catalog alt
   const repeat = await customerTurn(client, conversation(first.memory), 'Mm nauliza unipunguzie nina 300k', []);
   assert.equal(repeat.notify, undefined);
   assert.equal(repeat.memory.priceNegotiation.amount, 300000);
+  const quoted = { direction: 'outbound', body: 'RUIJIE AX1800 — TZS 599,000\nIpo stock kwa sasa.' };
+  const recovered = await customerTurn(client, conversation({}), 'Mm nauliza unipunguzie nina 300k', [
+    { direction: 'inbound', body: 'Ok namaanisha AX 1800' }, quoted,
+    { direction: 'inbound', body: 'Naomba unipunguzie mm nina 300000' },
+    { direction: 'outbound', body: 'Ukiweza, tuma picha ya kifaa.' },
+  ]);
+  assert.match(recovered.body, /300,000 kwa \*RUIJIE AX1800\*.*600,000/);
+  assert.doesNotMatch(recovered.body, /599,000|Ni modeli ipi/);
+  const repeated = await customerTurn(client, conversation(recovered.memory), 'Naomba unipunguzie, nina 300k', [quoted]);
+  assert.equal(repeated.notify, undefined);
+  for (const history of [
+    [{ direction: 'outbound', body: quoted.body + '\nTP LINK EAP 650 — TZS 450,000' }],
+    [quoted, { direction: 'inbound', body: 'Nina tatizo la portal' }, { direction: 'outbound', body: 'Unaona ujumbe gani?' }],
+  ]) {
+    const ambiguous = await customerTurn(client, conversation({}), 'Naomba unipunguzie nina 300k', history);
+    assert.match(ambiguous.body, /Ni modeli ipi/);
+    assert.doesNotMatch(ambiguous.body, /RUIJIE/);
+  }
   const updated = await customerTurn(client, conversation(repeat.memory), 'Naweza kutoa 350k', []);
   assert.equal(updated.notify, true);
   assert.equal(updated.memory.priceNegotiation.amount, 350000);
