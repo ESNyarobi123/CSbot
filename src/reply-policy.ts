@@ -24,11 +24,11 @@ export function replyToLocationQuestion(text: string, previous?: ReplyHistoryLin
 }
 
 const opening = /^(?:kaka|dada|mkuu|boss|bro|brother|chief|mzee|mambo+|habari|vipi|vpp|niaje|hujambo|sijambo|sasa|hello+|hi+|hey+|yo|sup|shikamoo|salama|asubuhi|mchana|jioni|(?:good )?(?:morning|afternoon|evening))\b/i;
+const timeGreeting = /^habari za (?:(?:mu?da|wakati|saa) hu[ou]|(?:hivi )?sasa|leo|asubuhi|mchana|jioni|usiku)(?:[ ,]+(?:mkuu|kaka|dada|ndugu|boss))?[.!? ]*$/i;
 
 export function openingGreeting(text: string) {
   const lines = text.split('\n').map(line => normalizedSmallTalk(line.trim())).filter(Boolean);
-  if (!lines.every(line => salutation.test(line) || smallTalkOnly(line) ||
-    /^habari za (?:muda|mda|wakati|saa) hu[ou][.!? ]*$/i.test(line))) return;
+  if (!lines.every(line => salutation.test(line) || smallTalkOnly(line) || timeGreeting.test(line))) return;
   return lines.find(line => opening.test(line));
 }
 

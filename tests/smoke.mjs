@@ -211,7 +211,7 @@ console.log('Passed: printed model identified from a product photograph, priced 
 const simulateNamed = (messageId, text, extra = {}) =>
   api(`/v1/accounts/${account}/simulate`, { method: 'POST', status: 202,
     data: { phone: '+255700100032', name: 'Asha Juma', messageId, text, ...extra } });
-const named = await simulateNamed('named-greeting', 'Habari za muda huu');
+const named = await simulateNamed('named-greeting', 'Habari kiongozi');
 const namedPath = '/v1/conversations/' + named.conversationId;
 const namedMessages = namedPath + '/messages';
 assert.match(outbound(await waitFor(namedMessages, value => outbound(value).length === 1))[0].body, /Habari, Asha!/);

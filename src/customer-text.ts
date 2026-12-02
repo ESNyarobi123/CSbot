@@ -290,6 +290,7 @@ export function normalizedSmallTalk(text: string) {
   return text.toLowerCase().replace(/\b(?:hbar|habar|habali)\b/g, 'habari')
     .replace(/\bmamb\b/g, 'mambo').replace(/\b(?:vp|vpp|vip)\b/g, 'vipi')
     .replace(/\b(?:pow|powa)\b/g, 'poa').replace(/\b(?:usku|usik)\b/g, 'usiku')
+    .replace(/\b(?:kiongozi|bosi|kamanda|tajiri|mheshimiwa)\b/g, 'mkuu')
     .replace(/\bkwema\b/g, 'salama').replace(/\bhellow\b/g, 'hello');
 }
 
@@ -405,7 +406,7 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   if (explicit) return explicit;
   if (smallTalkOnly(text)) {
     const greeting = normalizedSmallTalk(text);
-    if (/\b(?:habari|mambo|vipi|niaje|salama|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
+    if (/\b(?:habari|mambo|vipi|niaje|salama|hujambo|sijambo|shikamoo|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
     if (/\b(?:good night|hello)\b/.test(greeting)) return 'en';
   }
   const sw = swMarkers.test(text) || powerCycle.test(text);

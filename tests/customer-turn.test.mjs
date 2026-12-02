@@ -1496,9 +1496,15 @@ test('greeting shorthand and well-being questions get a reply in Kiswahili', asy
     assert.equal(reply.memory.language, 'sw');
   }
   assert.equal((await say('.')).body, '');
-  for (const text of ['Habali yako', 'Habar ndugu']) {
+  for (const text of ['Habali yako', 'Habar ndugu', 'Habari kiongozi', 'Habari za leo, kamanda!', 'Habari za hivi sasa bosi', 'Habari za mda huu mheshimiwa']) {
     assert.match((await say(text, {language:'en'})).body, /^Habari/);
   }
+  assert.match((await say('Shikamoo kiongozi', {language:'en'})).body, /^Marahaba/);
+  const purchase = await say('Habari kiongozi, Wi-Fi billing system ni nini?');
+  assert.match(purchase.body, /Wi-Fi billing ni mfumo/);
+  const help = await say('Habari bosi\nKwenye WoteFy vifaa vyangu vinawaka na kuzima.');
+  assert.match(help.body, /taa ya power/);
+  assert.equal(help.memory.support.system, 'wotefy');
   const memory = { support: { waitingFor:'check', system:'wotefy' } };
   const farewell = await say('Pow usku mwema', memory);
   assert.equal(farewell.body, 'Asante, usiku mwema pia!');
@@ -2325,7 +2331,7 @@ test('a repeated greeting keeps the open quote and support intake', async () => 
   const memory = { product: { id: 'ap', name: 'EAP 650' }, lastQuote: 'EAP 650 · TZS 200,000',
     support: { system: 'wotefy', problem: 'Kifaa kimezimika', waitingFor: 'email' } };
   const history = [{ direction: 'outbound', body: 'Habari! Karibu.' }];
-  for (const message of ['Habari', 'Habari mkuu', 'Habari\nHabari mkuu', 'Hujambo']) {
+  for (const message of ['Habari', 'Habari mkuu', 'Habari\nHabari mkuu', 'Hujambo', 'Habari kiongozi']) {
     const reply = await say(message, memory, history);
     assert.match(reply.body, /karibu|kusaidia/i, message);
     assert.equal(reply.memory.lastQuote, memory.lastQuote);
