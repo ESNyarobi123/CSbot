@@ -1924,6 +1924,19 @@ test('Cudy configuration keeps the model and firmware before asking which authen
   assert.doesNotMatch(price.body, /Authentication.*External Portal Server/);
 });
 
+test('selecting equipment for billing is distinct from selecting the billing platform', async () => {
+  const actual = await say('hivi cudy ipi ni nzuri kwa wifi billing system');
+  assert.match(actual.body, /access point.*External Portal Server/);
+  assert.match(actual.body, /una router.*au unaanza/);
+  assert.doesNotMatch(actual.body, /ningependekeza \*LubFy\*/);
+  const existing = await say('Which Cudy would you recommend for my hotspot?', { language: 'en', systemInUse: 'wotefy' });
+  assert.match(existing.body, /Omada Controller.*upstream internet router/);
+  const platform = await say('Mfumo gani ni bora kwa Cudy?', { language: 'sw' });
+  assert.match(platform.body, /ningependekeza \*LubFy\*/);
+  const quote = await say('Bei ya router gani kwa wifi billing?', { language: 'sw' });
+  assert.doesNotMatch(quote.body, /kazi mbili/);
+});
+
 test('a generic router or Comfast gets no automatic compatibility recommendation', async () => {
   const { systemFit } = await import('../dist/assistant.js');
   assert.equal(systemFit({ name: 'Generic router', category: 'Router' }), '');

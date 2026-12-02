@@ -39,7 +39,7 @@ export type ChatLine = ReplyHistoryLine;
 
 const replyEvidence = z.array(z.object({ id: z.string().max(100), quote: z.string().min(10).max(400) })).max(3);
 const decisionSchema = z.object({
-  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity', 'billing_recommendation']),
+  intent: z.enum(['general', 'product', 'plan', 'ambiguous_package', 'ready_to_pay', 'payment_reported', 'human', 'support', 'document_preview', 'business_viability', 'off_topic', 'assistant_identity', 'dashboard_help', 'site_selection', 'device_identity', 'billing_equipment', 'billing_recommendation']),
   language: z.enum(['sw', 'en']),
   query: z.string().max(100),
   system: z.enum([...systemName.options, '']).default(''),
@@ -307,6 +307,7 @@ Classify based on the newest customer messages. product covers purchase, price, 
 When deviceIdentification.purpose is help, use device_identity for a brand or model the customer is supplying about their own equipment, or for a request to find its label. Copy only the literal model they stated into query. Leave query empty when they share only a brand, a Wi-Fi speed class or ask where to find the label. Explicit pricing, setup and troubleshooting requests still follow their usual intent.
 Use business_viability when the person is asking whether their proposed Wi-Fi or voucher business could earn money or cover its running costs. A question about paying their bill, buying a plan, or requesting a price is another intent. For business_viability, copy the location literally into statedLocation if they named one in the newest message. Leave it empty otherwise.
 Use billing_recommendation when the customer is choosing, comparing or asking for a recommendation between Wi-Fi billing platforms. This includes informal questions asking which performs best or which would suit their existing gear. Use general for geographic availability, business_viability for profit, and plan for subscription prices.
+Use billing_equipment when they want help choosing a device or hardware model to run or extend a Wi-Fi billing network. Determine what is being selected: "Cudy ipi ni nzuri kwa Wi-Fi billing" selects hardware; "mfumo upi unafaa kwa Cudy" selects a platform. A direct price, stock, or installation question keeps its own intent.
 Use off_topic for clear requests unrelated to networking equipment, Wi-Fi businesses, Connect Solution, WoteFy or LubFy. A short place name, quantity, greeting or other relevant answer to a pending question remains part of the conversation.
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
@@ -744,6 +745,35 @@ export function systemAdvice(
       `\n\nLubFy offers setup paths for this device family. The model and firmware determine the right steps.`);
   }
   return '';
+}
+
+async function billingEquipment(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string, classified = false) {
+  const platform = /\b(?:wi[ -]?fi|hotspot|billing|vocha|vouchers?|wote[ -]?fy|lub[ -]?fy|ss[ -]?domada)\b/i;
+  const selectingPlatform = /\b(?:mfumo|system|platform)\s+(?:upi|gani)\b|\bwhich\s+(?:billing\s+)?(?:platform|system)\b/i;
+  const equipment = '(?:cudy|mikrotik|omada|ruijie|reyee|unifi|ubiquiti|cambium|comfast|modeli?|router|access point|kifaa|vifaa|device|equipment)';
+  const selection = new RegExp(`\\b${equipment}\\s+(?:ipi|gani|upi|kipi|vipi|bora)\\b|\\b(?:which|what|best|recommend(?: a)?)\\s+${equipment}\\b`, 'i');
+  if (!(platform.test(text) || (classified && memory.systemInUse)) || selectingPlatform.test(text) ||
+      (!classified && !selection.test(text)) || priceWords.test(text) || quotationWords.test(text) ||
+      supportQuestion(text) || profitQuestion(text) || regionQuestion(text)) return;
+
+  const system = systemFrom(text) || memory.systemInUse;
+  const cudy = /\bcudy\b/i.test(text);
+  if (system === 'wotefy' && cudy) return say(
+    'Kwa portal ya WoteFy, chagua access point ya TP-Link Omada inayounganishwa kwenye Omada Controller. Cudy inaweza kubaki router inayopokea intaneti, halafu Omada ikasambaza Wi-Fi ya wageni. Tayari una Cudy ya modeli gani?',
+    'For the WoteFy portal, choose a TP-Link Omada access point managed by Omada Controller. A Cudy can still be your upstream internet router while Omada provides guest Wi-Fi. What Cudy model do you already have, if any?');
+
+  const roles = say('Kwa Wi-Fi ya vocha, angalia kazi mbili: kusimamia kuingia kupitia portal na kusambaza Wi-Fi kwa wateja kupitia access point (AP).',
+    'For voucher Wi-Fi, plan for two jobs: handling sign-in through the portal and providing Wi-Fi coverage through an access point (AP).');
+  const fit = cudy ? say('Kwa Cudy inayotakiwa kushughulikia portal ya LubFy moja kwa moja, hakiki modeli na firmware yenye chaguo la *External Portal Server* kabla ya kununua.',
+    'For a Cudy that handles the LubFy portal directly, confirm the exact model and firmware offer *External Portal Server* before buying.') : '';
+  const devices = cudy ? (await catalog('cudy', 20).catch(() => ({ items: [] }))).items : [];
+  const stockedAp = devices.find(item => /\bcudy\b/i.test(item.name) && /\baccess point\b/i.test(item.category ?? '') &&
+    (item.available_to_sell ?? 0) > 0 && item.type !== 'Service');
+  const option = stockedAp && say(`Kwenye katalogi, *${stockedAp.name}* ipo kwa kusambaza Wi-Fi.`,
+    `In our catalog, *${stockedAp.name}* is available for Wi-Fi coverage.`);
+  return [roles, fit, option].filter(Boolean).join(' ') + '\n\n' + say(
+    'Tayari una router ya kusimamia vocha unayotaka kuongezea Wi-Fi, au unaanza bila kifaa chochote?',
+    'Do you already have a voucher gateway and need more Wi-Fi coverage, or are you starting without equipment?');
 }
 
 function billingRecommendation(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string, classified = false) {
@@ -2258,6 +2288,8 @@ async function answer(
       supportSystemAnswer(newest);
     const setup = !namingSupportSystem && installationGuide(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (setup) return { body: setup, memory: { ...memory, language } };
+    const equipment = !photo && await billingEquipment(newest, memory, (sw, en) => language === 'en' ? en : sw);
+    if (equipment) return { body: equipment, memory: { ...memory, language } };
     const recommendation = billingRecommendation(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (recommendation) return { body: recommendation, memory: { ...memory, language } };
     if (pendingBillingChoice && !photo && !priceWords.test(newest) && !quotationWords.test(newest) &&
@@ -2371,6 +2403,10 @@ async function answer(
   if (!onlyDetect && !photo && decision.intent === 'billing_recommendation') {
     const recommendation = billingRecommendation(newest, memory, say, true);
     if (recommendation) return result(recommendation);
+  }
+  if (!onlyDetect && !photo && decision.intent === 'billing_equipment') {
+    const equipment = await billingEquipment(newest, memory, say, true);
+    if (equipment) return result(equipment);
   }
   if (!onlyDetect && !photo && decision.intent === 'dashboard_help' && decision.dashboardTopic && !supportQuestion(newest) &&
       (!['sales_payment', 'sales_demand'].includes(decision.dashboardTopic) ||
