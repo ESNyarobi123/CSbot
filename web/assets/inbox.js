@@ -90,19 +90,24 @@ function encodePdf(file) {
   });
 }
 
-export async function inbox(container, signal, segments, initialSearch = '') {
+export async function inbox(container, signal, segments, initialSearch = '', routeFilters = new URLSearchParams()) {
   const accounts = await api('/accounts', { signal });
   if (signal.aborted) return;
-  let account = segments[0] === 'account' ? segments[1] : '';
-  let mode = segments[0] === 'human' ? 'human' : '';
+  let account = segments[0] === 'account' ? segments[1] : routeFilters.get('account') || '';
+  if (!accounts.some((item) => item.id === account)) account = '';
+  let mode = segments[0] === 'human' ? 'human' : routeFilters.get('mode') || '';
+  if (!['bot', 'human'].includes(mode)) mode = '';
   let selected = /^\d+$/.test(segments[0] || '') ? segments[0] : '';
-  let query = initialSearch;
+  let query = initialSearch || routeFilters.get('q')?.slice(0, 80) || '';
+  let unread = routeFilters.get('unread') === '1';
   let chats = [];
-  let listVersion = 0;
-  let threadVersion = 0;
+  let listRead;
+  let threadRead;
+  let loadedOlderChats = false;
   let thread;
   let history = [];
-  let latestSnapshot = '';
+  let detailSnapshot = '';
+  let messageSnapshot = '';
   let seen = new Set();
   let canLoadMore = false;
   let oldestReached = true;
@@ -114,12 +119,14 @@ export async function inbox(container, signal, segments, initialSearch = '') {
   let lastListPaint = '';
   let searchTimer;
   let pollTimer;
-  container.innerHTML = `${heading('Inbox', 'Customer conversations across your WhatsApp numbers.')}
+  container.innerHTML = `${heading('Inbox', 'Customer conversations across your WhatsApp numbers.', btn('Refresh', 'refresh', 'data-refresh'))}
     <section class="card inbox-panel ${selected ? 'has-active' : ''}">
       <aside class="chat-list" aria-label="Conversations"><div class="inbox-filters">
         <div class="list-head"><h2>Chats</h2><select aria-label="Filter by WhatsApp number"><option value="">All numbers</option>${accounts.map((item) => `<option value="${esc(item.id)}" ${item.id === account ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></div>
         <label class="field-search">${icon('search', 16)}<input type="search" aria-label="Search conversations" placeholder="Search chats" maxlength="80" value="${esc(query)}"></label>
-        <div class="reply-filters" role="group" aria-label="Filter by reply mode">${[['', 'All'], ['bot', 'CSbot'], ['human', 'Agent inbox']].map(([value, label]) => `<button type="button" data-mode="${value}" aria-pressed="${mode === value}">${label}</button>`).join('')}</div>
+        <div class="inbox-filter-row"><div class="reply-filters" role="group" aria-label="Filter by reply mode">${[['', 'All'], ['bot', 'CSbot'], ['human', 'Agent inbox']].map(([value, label]) => `<button type="button" data-mode="${value}" aria-pressed="${mode === value}">${label}</button>`).join('')}</div>
+        <button type="button" class="inbox-unread" data-unread aria-pressed="${unread}">Unread</button></div>
+        <div class="inbox-sync" data-list-status role="status"></div>
         </div><div id="conversation-list" class="conversation-list"></div></aside>
       <section id="conversation-pane" class="conversation-pane" aria-label="Conversation"></section>
       <aside id="conversation-details" class="conversation-details" aria-label="Customer brief"></aside>
@@ -131,6 +138,9 @@ export async function inbox(container, signal, segments, initialSearch = '') {
   const accountFilter = container.querySelector('.inbox-filters select');
   const modeFilters = container.querySelectorAll('[data-mode]');
   const search = container.querySelector('.inbox-filters input');
+  const listStatus = container.querySelector('[data-list-status]');
+  const unreadFilter = container.querySelector('[data-unread]');
+  const refreshButton = container.querySelector('[data-refresh]');
 
   function listView(animate = false) {
     if (signal.aborted) return;
@@ -143,7 +153,7 @@ export async function inbox(container, signal, segments, initialSearch = '') {
             return `<button type="button" class="conversation-item ${chat.id === selected ? 'selected' : ''}" data-conversation="${esc(chat.id)}" aria-pressed="${chat.id === selected}">
         ${person(name)}<span class="conversation-preview"><span class="chat-line"><b>${esc(name)}</b><small>${dateLabel(chat.last_at || chat.updated_at)}</small></span>
         <span class="preview-text">${esc(chat.last_body || 'Conversation started')}</span>
-        <span class="chat-line">${modePill(chat.mode, chat.memory?.handoffPending)}${chat.unread_count ? `<span class="unread-count" aria-label="${esc(chat.unread_count)} unread">${esc(chat.unread_count)}</span>` : ''}</span></span>
+        <span class="chat-line">${modePill(chat.mode, chat.memory?.handoffPending)}<span class="chat-channel">${esc(accounts.find((item) => item.id === chat.account_id)?.label || chat.account_id)}</span>${chat.unread_count ? `<span class="unread-count" aria-label="${esc(chat.unread_count)} unread">${esc(chat.unread_count)}</span>` : ''}</span></span>
       </button>`;
           })
           .join('') +
@@ -152,7 +162,7 @@ export async function inbox(container, signal, segments, initialSearch = '') {
           : '')
       : empty(
           'No chats found',
-          query || mode || account ? 'Try changing the inbox filters.' : 'New customer chats appear here.',
+          query || mode || account || unread ? 'Try changing the inbox filters.' : 'New customer chats appear here.',
           'inbox',
         );
     if (lastListPaint === markup) return;
@@ -174,7 +184,7 @@ export async function inbox(container, signal, segments, initialSearch = '') {
       load.onclick = async () => {
         load.disabled = true;
         try {
-          await loadList(true);
+          await loadList('append');
         } catch (error) {
           handleError(error);
         } finally {
@@ -183,26 +193,54 @@ export async function inbox(container, signal, segments, initialSearch = '') {
       };
   }
 
-  async function loadList(append = false, animate = false) {
-    const generation = ++listVersion;
-    const filters = new URLSearchParams({ limit: String(limit) });
+  async function loadList(kind = 'refresh') {
+    if (kind === 'refresh' && listRead) return;
+    listRead?.abort();
+    const controller = new AbortController();
+    listRead = controller;
+    const requestSignal = AbortSignal.any([signal, controller.signal]);
+    const filters = new URLSearchParams({ limit: String(limit), view: 'summary' });
     if (account) filters.set('account', account);
     if (mode) filters.set('mode', mode);
     if (query) filters.set('q', query.slice(0, 80));
-    if (append && chats.length) {
+    if (unread) filters.set('unread', '1');
+    if (kind === 'append' && chats.length) {
       filters.set('before', chats.at(-1).cursor_at);
       filters.set('beforeId', chats.at(-1).id);
     }
-    const incoming = await api('/conversations?' + filters, { signal });
-    if (signal.aborted || generation !== listVersion) return;
-    canLoadMore = incoming.length === limit;
-    if (append) {
-      const old = new Set(chats.map((chat) => chat.id));
-      chats.push(...incoming.filter((chat) => !old.has(chat.id)));
-    } else {
-      chats = incoming;
+    if (kind === 'replace') listStatus.textContent = 'Loading conversations…';
+    try {
+      const incoming = await api('/conversations?' + filters, { signal: requestSignal });
+      if (requestSignal.aborted) return;
+      const ids = new Set(incoming.map((chat) => chat.id));
+      if (kind === 'append') {
+        const known = new Set(chats.map((chat) => chat.id));
+        chats.push(...incoming.filter((chat) => !known.has(chat.id)));
+        loadedOlderChats = true;
+        canLoadMore = incoming.length === limit;
+      } else if (kind === 'refresh' && loadedOlderChats && incoming.length === limit) {
+        const last = incoming.at(-1);
+        chats = [...incoming, ...chats.filter((chat) => !ids.has(chat.id) &&
+          (chat.cursor_at < last.cursor_at || (chat.cursor_at === last.cursor_at && BigInt(chat.id) < BigInt(last.id))))];
+      } else {
+        chats = incoming;
+        loadedOlderChats = false;
+        canLoadMore = incoming.length === limit;
+      }
+      listStatus.textContent = '';
+      listView(kind === 'replace');
+    } catch (error) {
+      if (requestSignal.aborted) return;
+      listStatus.innerHTML = `<span>${kind === 'append' ? 'Could not load older chats.' : 'Could not refresh chats.'}</span>
+        <button type="button" class="text-button">Retry</button>`;
+      listStatus.querySelector('button').onclick = () => void loadList(kind);
+      if (kind === 'replace') {
+        lastListPaint = '';
+        list.innerHTML = empty('Chats unavailable', error.message, 'alert');
+      }
+    } finally {
+      if (listRead === controller) listRead = undefined;
     }
-    listView(animate);
   }
 
   function resetThread() {
@@ -212,6 +250,7 @@ export async function inbox(container, signal, segments, initialSearch = '') {
         <div class="thread-customer"></div><div class="thread-actions">
         <button type="button" class="btn small" data-handoff disabled></button>
         <button type="button" class="icon-btn brief-trigger" data-brief aria-haspopup="dialog" aria-label="Open customer brief" title="Customer brief" disabled>${icon('book', 17)}</button></div></header>
+        <div class="inbox-sync" data-thread-status role="status"></div>
         <div class="thread-messages" role="region" aria-label="Message history" tabindex="0"></div>
         <form class="composer"><div class="compose-box"><textarea placeholder="Write a reply…" aria-label="Reply message" aria-describedby="compose-hint" maxlength="3500" rows="2" required></textarea>
           <label class="composer-attachment">Invoice PDF <input type="file" accept=".pdf,application/pdf" aria-describedby="compose-hint"></label>
@@ -396,53 +435,74 @@ export async function inbox(container, signal, segments, initialSearch = '') {
   async function loadThread(initial = false) {
     if (!selected) return;
     const active = selected;
-    const generation = ++threadVersion;
-    const [next, recent] = await Promise.all([
-      api('/conversations/' + active, { signal }),
-      api('/conversations/' + active + '/messages?limit=60', { signal }),
-    ]);
-    if (signal.aborted || active !== selected || generation !== threadVersion) return;
-    const fingerprint = JSON.stringify([next, recent]);
-    if (!initial && fingerprint === latestSnapshot) return;
-    latestSnapshot = fingerprint;
-    thread = next;
-    const found = new Set(recent.map((item) => item.id));
-    history = [...recent, ...history.filter((item) => !found.has(item.id))];
-    if (initial) oldestReached = recent.length < 60;
-    infoView();
-    messagesView();
+    threadRead?.abort();
+    const controller = new AbortController();
+    threadRead = controller;
+    const requestSignal = AbortSignal.any([signal, controller.signal]);
+    const feedback = pane.querySelector('[data-thread-status]');
+    try {
+      const [next, recent] = await Promise.all([
+        api('/conversations/' + active + '?view=inbox', { signal: requestSignal }),
+        api('/conversations/' + active + '/messages?limit=60', { signal: requestSignal }),
+      ]);
+      if (requestSignal.aborted || active !== selected) return;
+      const firstLoad = !thread;
+      const detail = JSON.stringify([next.customer_name, next.customer_phone, next.mode, next.memory, next.sale]);
+      const messages = JSON.stringify([recent, next.outbound]);
+      thread = next;
+      if (detail !== detailSnapshot) {
+        detailSnapshot = detail;
+        infoView();
+      }
+      if (messages !== messageSnapshot) {
+        messageSnapshot = messages;
+        const found = new Set(recent.map((item) => item.id));
+        history = [...recent, ...history.filter((item) => !found.has(item.id))];
+        if (firstLoad) oldestReached = recent.length < 60;
+        messagesView();
+      }
+      feedback.textContent = '';
+      if (initial || firstLoad) {
+        void api('/conversations/' + active + '/read', { method: 'PATCH', signal }).then(() => {
+          if (signal.aborted) return;
+          chats = unread ? chats.filter((chat) => chat.id !== active)
+            : chats.map((chat) => chat.id === active ? { ...chat, unread_count: 0 } : chat);
+          listView();
+        }).catch(handleError);
+      }
+    } catch (error) {
+      if (requestSignal.aborted || active !== selected) return;
+      controller.abort();
+      feedback.innerHTML = '<span>Could not refresh this conversation.</span><button type="button" class="text-button">Retry</button>';
+      feedback.querySelector('button').onclick = () => void loadThread(initial);
+      if (!thread) pane.querySelector('.thread-messages').innerHTML = empty('Messages unavailable', error.message, 'alert');
+    } finally {
+      if (threadRead === controller) threadRead = undefined;
+    }
   }
 
   async function selectChat(id) {
     if (selected === id && thread) return;
+    threadRead?.abort();
     selected = id;
     history = [];
     seen = new Set();
     thread = undefined;
-    latestSnapshot = '';
+    detailSnapshot = '';
+    messageSnapshot = '';
     listView();
     resetThread();
     historyReplace(activeHash(id));
-    if (!selected) return;
-    try {
-      await api('/conversations/' + id + '/read', { method: 'PATCH', signal });
-      if (selected !== id || signal.aborted) return;
-      await Promise.all([loadThread(true), loadList(false, true)]);
-    } catch (error) {
-      if (!signal.aborted && selected === id) {
-        pane.querySelector('.thread-messages').innerHTML = empty(
-          'Couldn’t load messages',
-          error.message,
-          'alert',
-        );
-      }
-    }
+    if (selected) await loadThread(true);
   }
 
   function activeHash(id) {
-    if (id) return '#inbox/' + id;
-    if (account) return '#inbox/account/' + account;
-    return mode === 'human' ? '#inbox/human' : '#inbox';
+    const filters = new URLSearchParams();
+    if (account) filters.set('account', account);
+    if (mode) filters.set('mode', mode);
+    if (query) filters.set('q', query);
+    if (unread) filters.set('unread', '1');
+    return '#inbox' + (id ? '/' + id : '') + (filters.size ? '?' + filters : '');
   }
   function historyReplace(hash) {
     window.history.replaceState(null, '', hash);
@@ -474,44 +534,67 @@ export async function inbox(container, signal, segments, initialSearch = '') {
       await api('/conversations/' + active + '/messages', { method: 'POST', data: request });
       retryRequests.delete(active);
       if (drafts.get(active)?.trim() === text) drafts.delete(active);
+      if (!signal.aborted) notify('Reply queued.');
       if (selected === active && !signal.aborted) {
-        const current = pane.querySelector('textarea');
-        if (current.value.trim() === text) current.value = '';
+        if (input.isConnected && input.value.trim() === text) input.value = '';
         if (attachment.files[0] === file) attachment.value = '';
         await loadThread();
       }
-      if (!signal.aborted) notify('Reply queued.');
     } catch (error) { handleError(error); }
     finally {
       sending.delete(active);
       if (!signal.aborted) updateComposer();
     }
   }
+  function refilter(delay = 0) {
+    clearTimeout(searchTimer);
+    listRead?.abort();
+    historyReplace(activeHash(selected));
+    chats = [];
+    canLoadMore = false;
+    loadedOlderChats = false;
+    lastListPaint = '';
+    list.innerHTML = '';
+    listStatus.textContent = 'Loading conversations…';
+    searchTimer = setTimeout(() => {
+      searchTimer = undefined;
+      void loadList('replace');
+    }, delay);
+  }
   search.oninput = () => {
     query = search.value.trim();
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void loadList(false, true).catch(handleError), 230);
+    refilter(230);
   };
   accountFilter.onchange = () => {
     account = accountFilter.value;
-    void loadList(false, true).catch(handleError);
+    refilter();
   };
   for (const button of modeFilters) button.onclick = () => {
     mode = button.dataset.mode;
     for (const other of modeFilters) other.setAttribute('aria-pressed', String(other === button));
-    void loadList(false, true).catch(handleError);
+    refilter();
+  };
+  unreadFilter.onclick = () => {
+    unread = !unread;
+    unreadFilter.setAttribute('aria-pressed', String(unread));
+    refilter();
+  };
+  async function refresh() {
+    if (searchTimer) return;
+    await Promise.all([loadList(), threadRead ? Promise.resolve() : loadThread()]);
+  }
+  refreshButton.onclick = async () => {
+    refreshButton.disabled = true;
+    try { await refresh(); }
+    finally { refreshButton.disabled = false; }
   };
   const handleError = (error) => {
     if (!signal.aborted) notify(error.message, true);
   };
   resetThread();
-  if (selected) await selectChat(selected);
-  else await loadList(false, true);
+  await Promise.all([loadList('replace'), selected ? loadThread(true) : Promise.resolve()]);
   if (signal.aborted) return;
-  pollTimer = setInterval(() => {
-    const listRefresh = chats.length <= limit ? loadList() : Promise.resolve();
-    void Promise.all([listRefresh, loadThread()]).catch(() => {});
-  }, 5000);
+  pollTimer = setInterval(() => { if (!document.hidden) void refresh(); }, 5000);
   signal.addEventListener(
     'abort',
     () => {

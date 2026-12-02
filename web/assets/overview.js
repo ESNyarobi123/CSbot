@@ -12,7 +12,6 @@ import {
   customer,
   initials,
   phoneLabel,
-  countUp,
   reducedMotion,
 } from './ui.js';
 
@@ -22,11 +21,17 @@ const secondaryDate = new Intl.DateTimeFormat('en-GB', {
 });
 const dayLabel = (item) => secondaryDate.format(new Date(item.date + 'T12:00:00Z'));
 const number = (value) => nf.format(value ?? 0);
+function replyTime(value) {
+  if (!Number.isFinite(value) || value < 0) return '—';
+  if (value < 60) return `${number(value)} s`;
+  if (value < 3600) return `${number(Math.floor(value / 60))} min ${value % 60} s`;
+  return `${number(Math.floor(value / 3600))} h ${Math.floor(value / 60) % 60} min`;
+}
 
 function metric(label, value, symbol, color, supporting, href) {
   return `<a href="${href}" class="card metric"><span class="metric-icon ${color}">${icon(symbol, 20)}</span>
     <span class="metric-arrow">${icon('arrow', 16)}</span><span class="metric-label">${esc(label)}</span>
-    <strong data-count="${Number(value) || 0}">${number(value)}</strong><span class="metric-note">${supporting}</span></a>`;
+    <strong>${esc(typeof value === 'number' ? number(value) : value ?? '—')}</strong><span class="metric-note">${supporting}</span></a>`;
 }
 
 /** Ring segments share one circumference, so each percentage maps straight to a dash length. */
@@ -47,7 +52,7 @@ function donut(marks, total) {
   return `<div class="donut" role="img" aria-label="${total} ${total === 1 ? 'number' : 'numbers'}">
     <svg class="donut-ring" viewBox="0 0 42 42" aria-hidden="true">
       <circle class="donut-track" cx="21" cy="21" r="15.9155"/>${segments}</svg>
-    <div><strong data-count="${Number(total) || 0}">${number(total)}</strong><span>Total numbers</span></div></div>`;
+    <div><strong>${number(total)}</strong><span>Total numbers</span></div></div>`;
 }
 
 function chart(data, days) {
@@ -80,8 +85,8 @@ export async function overview(container, signal) {
   const [stats, accounts, conversation, daily] = await Promise.all([
     api('/stats', { signal }),
     api('/accounts', { signal }),
-    api('/conversations?limit=5', { signal }),
-    api('/dashboard/activity?days=7', { signal }),
+    api('/conversations?limit=5&view=summary', { signal }).catch(() => null),
+    api('/dashboard/activity?days=7', { signal }).catch(() => null),
   ]);
   if (signal.aborted) return;
   const connected = accounts.filter((account) => status(account).group === 'connected').length;
@@ -90,9 +95,18 @@ export async function overview(container, signal) {
   const connectionMarks = [connected, pending, paused].map((value) =>
     accounts.length ? (value / accounts.length) * 100 : 0,
   );
-  const live = daily.services.length === 2 && daily.services.every((service) => service.healthy);
-  const recentRows = conversation
-    .map((chat) => {
+  const serviceStatus = (data) => {
+    const active = data?.services.length === 2 && data.services.every((service) => service.healthy);
+    return `<span class="live-dot ${active ? '' : 'warn'}"></span>${!data ? 'Reply service status unavailable' : active
+      ? 'Gateway and reply worker active' : 'Reply services need attention'}`;
+  };
+  const activityError = () => `<div class="chart-error">
+    <p>Message activity is unavailable.</p>${btn('Retry activity', 'refresh', 'data-retry-activity', 'small')}</div>`;
+  const recentContent = (items) => {
+    if (!items) return empty('Recent chats unavailable', 'Try loading the recent conversations again.', 'alert',
+      btn('Retry chats', 'refresh', 'data-retry-recent', 'small'));
+    if (!items.length) return empty('No conversations yet', 'New customer chats will appear here.', 'inbox');
+    const rows = items.map((chat) => {
       const channel = accounts.find((account) => account.id === chat.account_id);
       const name = customer(chat);
       return `<tr><td><a class="table-person" href="#inbox/${chat.id}"><span class="person">${esc(initials(name))}</span>
@@ -101,10 +115,13 @@ export async function overview(container, signal) {
       <td>${dateLabel(chat.last_at || chat.updated_at)}</td></tr>`;
     })
     .join('');
+    return `<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Number</th><th>Handling</th><th>Last active</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  };
   const pairing = accounts.find(
     (account) => account.mode === 'baileys' && account.enabled && account.status !== 'connected',
   );
   const onboarding = !accounts.length || (connected === 0 && pairing);
+  const firstReply = replyTime(stats.first_reply_median_seconds);
   container.innerHTML = `${heading(
     'Overview',
     'Monitor your WhatsApp workspace and customer conversations.',
@@ -128,8 +145,8 @@ export async function overview(container, signal) {
       ${metric('Needs a human', stats.human, 'user', 'amber', 'Conversations in manual mode', '#inbox/human')}
     </div>
     <div class="metrics">
-      ${metric('First reply', stats.first_reply_median_seconds == null ? '—' : number(stats.first_reply_median_seconds) + 's',
-        'clock', 'blue', 'Median for new chats · last 7 days', '#inbox')}
+      ${metric('First reply', firstReply, 'clock', 'blue', firstReply === '—'
+        ? 'No first replies recorded · last 7 days' : 'Median for new chats · last 7 days', '#inbox')}
       ${metric('Stalled chats', stats.stalled_chats ?? 0, 'inbox', 'amber',
         `${number(stats.pending_catalog_checks ?? 0)} price checks scheduled`, '#inbox')}
       ${metric('Unconfirmed sends', stats.uncertain, 'phone', 'violet', 'Needs WhatsApp delivery review', '#inbox')}
@@ -138,7 +155,7 @@ export async function overview(container, signal) {
     <div class="dashboard-grid">
       <section class="card chart-card"><header class="card-head"><div class="card-title"><span class="card-icon">${icon('bars', 17)}</span><div><h2>Message activity</h2><p>Incoming and outgoing messages</p></div></div>
         <div class="segmented" aria-label="Activity date range"><button type="button" class="selected" data-days="7" aria-pressed="true">7 days</button><button type="button" data-days="30" aria-pressed="false">30 days</button></div></header>
-        <div id="activity-chart" class="chart-content">${chart(daily, days)}</div>
+        <div id="activity-chart" class="chart-content">${daily ? chart(daily, days) : activityError()}</div>
       </section>
       <section class="card connection-card"><header class="card-head"><div class="card-title"><span class="card-icon">${icon('chart', 17)}</span><div><h2>Number status</h2><p>WhatsApp connections</p></div></div>
         <a class="quiet-link" href="#numbers">Manage ${icon('chevron', 13)}</a></header>
@@ -147,15 +164,7 @@ export async function overview(container, signal) {
       </section>
       <section class="card recent-card"><header class="card-head"><div class="card-title"><span class="card-icon">${icon('clock', 17)}</span><div><h2>Recent conversations</h2><p>Latest customer activity</p></div></div>
         <a class="btn small" href="#inbox">Open inbox ${icon('arrow', 14)}</a></header>
-        ${
-          recentRows
-            ? `<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Number</th><th>Handling</th><th>Last active</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
-            : empty(
-                'No conversations yet',
-                'Customer chats will appear here once a connected number receives a message.',
-                'inbox',
-              )
-        }
+        <div data-recent>${recentContent(conversation)}</div>
       </section>
       <section class="card channel-card"><header class="card-head"><div class="card-title"><span class="card-icon">${icon('phone', 17)}</span><div><h2>WhatsApp numbers</h2><p>Your sending channels</p></div></div></header>
         ${
@@ -174,11 +183,10 @@ export async function overview(container, signal) {
                 onboarding ? '' : '<a class="quiet-link strong" href="#numbers/new">Add WhatsApp number</a>',
               )
         }
-        <div class="service-line"><span class="live-dot ${live ? '' : 'warn'}"></span>${live ? 'Gateway and reply worker active' : 'Reply services need attention'}</div>
+        <div class="service-line">${serviceStatus(daily)}</div>
       </section>
     </div>`;
-  let requestId = 0;
-  countUp(container);
+  let activityRead;
   if (!reducedMotion()) {
     container.querySelectorAll('.donut-seg').forEach((segment, index) => {
       const arc = Number(segment.dataset.arc) || 0;
@@ -190,29 +198,47 @@ export async function overview(container, signal) {
       });
     });
   }
-  container.querySelectorAll('[data-days]').forEach(
-    (button) =>
-      (button.onclick = async () => {
-        const next = Number(button.dataset.days);
-        if (next === days && !container.querySelector('.chart-error')) return;
-        days = next;
-        const selected = ++requestId;
-        container.querySelectorAll('[data-days]').forEach((item) => {
-          const current = item === button;
-          item.classList.toggle('selected', current);
-          item.setAttribute('aria-pressed', String(current));
-        });
-        const plot = container.querySelector('#activity-chart');
-        plot.setAttribute('aria-busy', 'true');
-        try {
-          const data = await api('/dashboard/activity?days=' + days, { signal });
-          if (selected === requestId && !signal.aborted) plot.innerHTML = chart(data, days);
-        } catch (error) {
-          if (!signal.aborted && selected === requestId)
-            plot.innerHTML = `<p class="chart-error">${esc(error.message)}</p>`;
-        } finally {
-          if (selected === requestId) plot.removeAttribute('aria-busy');
-        }
-      }),
-  );
+  const plot = container.querySelector('#activity-chart');
+  async function loadActivity(next) {
+    activityRead?.abort();
+    const controller = new AbortController();
+    activityRead = controller;
+    const requestSignal = AbortSignal.any([signal, controller.signal]);
+    days = next;
+    container.querySelectorAll('[data-days]').forEach((item) => {
+      const current = Number(item.dataset.days) === next;
+      item.classList.toggle('selected', current);
+      item.setAttribute('aria-pressed', String(current));
+    });
+    plot.setAttribute('aria-busy', 'true');
+    plot.innerHTML = '<div class="inline-loading" role="status"><div class="spinner"></div><span>Loading activity…</span></div>';
+    try {
+      const data = await api('/dashboard/activity?days=' + next, { signal: requestSignal });
+      if (requestSignal.aborted) return;
+      plot.innerHTML = chart(data, next);
+      container.querySelector('.service-line').innerHTML = serviceStatus(data);
+    } catch {
+      if (!requestSignal.aborted) plot.innerHTML = activityError();
+    } finally {
+      if (activityRead === controller) {
+        plot.removeAttribute('aria-busy');
+        activityRead = undefined;
+      }
+    }
+  }
+  plot.onclick = (event) => { if (event.target.closest('[data-retry-activity]')) void loadActivity(days); };
+  container.querySelectorAll('[data-days]').forEach((button) => {
+    button.onclick = () => {
+      const next = Number(button.dataset.days);
+      if (next !== days || plot.querySelector('.chart-error')) void loadActivity(next);
+    };
+  });
+  const recent = container.querySelector('[data-recent]');
+  recent.onclick = async (event) => {
+    const button = event.target.closest('[data-retry-recent]');
+    if (!button) return;
+    button.disabled = true;
+    const items = await api('/conversations?limit=5&view=summary', { signal }).catch(() => null);
+    if (!signal.aborted) recent.innerHTML = recentContent(items);
+  };
 }

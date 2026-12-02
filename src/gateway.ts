@@ -5,7 +5,7 @@ import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { beat } from './heartbeat.js';
-import { isIgnoredJid, pairingNumber } from './jid.js';
+import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
 import { audioType, maxAudioBytes } from './voice.js';
 import { blockedLinkStates, canRetryBadSession, codeRequestMs, qrLifetimeMs } from './pairing.js';
@@ -25,6 +25,9 @@ interface Account {
   last_whatsapp_online_at: Date | null;
   pairing_phone: string | null;
   pending_pairing_id: string | null;
+  alert_groups_requested_at: Date | null;
+  alert_groups_checked_at: Date | null;
+  alert_group_jid: string | null;
 }
 type Socket = ReturnType<typeof makeWASocket>;
 
@@ -82,6 +85,7 @@ class Session {
   private lastBadSessionRetryAt?: number;
   private disconnectedAt?: number;
   private checkpointAfter = 0;
+  private groupRead?: Promise<void>;
 
   constructor(public account: Account) {
     this.blocked = blockedLinkStates.includes(account.status);
@@ -140,6 +144,12 @@ class Session {
     if (this.account.phone && actual !== this.account.phone) return;
     const rawJid = message.key.remoteJid;
     const id = message.key.id;
+    if (rawJid && id && isAlertGroupJid(rawJid)) {
+      if (rawJid === this.account.alert_group_jid && !historical && !recovered && !message.key.fromMe) {
+        await this.consumeAlertGroupReply(socket, message, rawJid, id);
+      }
+      return;
+    }
     if (!rawJid || !id || isIgnoredJid(rawJid) || (!isPnUser(rawJid) && !isLidUser(rawJid))) return;
     const stub = message.messageStubType;
     const missed = stub === proto.WebMessageInfo.StubType.CALL_MISSED_VOICE ||
@@ -196,6 +206,25 @@ class Session {
     if (!conversationId || historical || message.key.fromMe) return;
     // Blue ticks tell the customer that CSbot has received the message.
     await socket.readMessages([message.key]).catch(() => undefined);
+  }
+
+  private async consumeAlertGroupReply(socket: Socket, message: WAMessage, groupJid: string, providerId: string) {
+    const participant = message.key.participant;
+    const text = normalizeMessageContent(message.message)?.extendedTextMessage;
+    const quote = text?.contextInfo;
+    const elapsed = Date.now() - Number(message.messageTimestamp) * 1000;
+    if (!participant || (!isPnUser(participant) && !isLidUser(participant)) ||
+        !text?.text?.trim() || !quote?.stanzaId || (quote.remoteJid && quote.remoteJid !== groupJid) ||
+        !Number.isFinite(elapsed) || elapsed < -30_000 || elapsed > 10 * 60_000) return;
+    const jid = jidNormalizedUser(participant);
+    const alternate = isLidUser(jid) && (message.key.participantAlt ||
+      await socket.signalRepository.lidMapping.getPNForLID(jid));
+    await ingest({
+      accountId: this.account.id, sessionVersion: this.account.session_version,
+      groupJid, providerId, jid, alternateJid: alternate && isPnUser(alternate) ? jidNormalizedUser(alternate) : undefined,
+      body: text.text.trim().slice(0, 3500), kind: 'text',
+      occurredAt: new Date(Number(message.messageTimestamp) * 1000), quotedProviderId: quote.stanzaId,
+    });
   }
 
   private async readImage(image: proto.Message.IImageMessage) {
@@ -293,6 +322,14 @@ class Session {
     }
     const { pending_pairing_id: requestId, pairing_phone: phone } = this.account;
     const socket = this.socket;
+    const requestedAt = this.account.alert_groups_requested_at;
+    if (socket && this.open && !this.groupRead && requestedAt &&
+        requestedAt.getTime() > (this.account.alert_groups_checked_at?.getTime() ?? 0) &&
+        Date.now() - requestedAt.getTime() < 45_000) {
+      this.groupRead = this.refreshAlertGroups(socket, requestedAt).catch(error => {
+        log.warn({ account: this.account.id, code: (error as Error).name }, 'WhatsApp alert groups could not be refreshed');
+      }).finally(() => { this.groupRead = undefined; });
+    }
     if (socket && this.qrOffered && !this.verifying && !this.open && requestId && phone &&
         this.requestedCode !== requestId) {
       this.requestedCode = requestId;
@@ -311,6 +348,23 @@ class Session {
     }).finally(() => { this.connecting = false; });
   }
 
+  private async refreshAlertGroups(socket: Socket, requestedAt: Date) {
+    const { id, session_version } = this.account;
+    try {
+      const groups = Object.values(await socket.groupFetchAllParticipating())
+        .filter(group => isAlertGroupJid(group.id) && !group.isCommunity && !group.isCommunityAnnounce && !group.announce)
+        .map(group => ({ jid: group.id, name: group.subject?.trim().slice(0, 120) || group.id }));
+      if (this.stopped || this.socket !== socket || !this.open) return;
+      await db.query(`UPDATE accounts SET alert_groups=$3,alert_groups_version=$2,alert_groups_checked_at=now()
+        WHERE id=$1 AND session_version=$2 AND enabled AND alert_groups_requested_at=$4`,
+      [id, session_version, JSON.stringify(groups), requestedAt]);
+    } catch (error) {
+      await db.query(`UPDATE accounts SET alert_groups_requested_at=NULL
+        WHERE id=$1 AND session_version=$2 AND alert_groups_requested_at=$3`, [id, session_version, requestedAt]);
+      throw error;
+    }
+  }
+
   private async connect() {
     const auth = await whatsappAuth(this.account.id, this.account.session_version);
     await this.status(this.verifying ? 'verifying' : 'connecting');
@@ -322,8 +376,8 @@ class Session {
       auth: auth.state, browser: Browsers.macOS('Chrome'), logger: log.child({}, { level: 'silent' }),
       emitOwnEvents: false, markOnlineOnConnect: false, syncFullHistory: config.SYNC_FULL_HISTORY,
       connectTimeoutMs: 20000, defaultQueryTimeoutMs: 10000, qrTimeout: qrLifetimeMs,
-      // Groups, status updates and newsletters are not part of a sales inbox.
-      shouldIgnoreJid: jid => isIgnoredJid(jid),
+      // Only the configured alert group enters the authorized quote handler.
+      shouldIgnoreJid: jid => jid !== this.account.alert_group_jid && isIgnoredJid(jid),
     });
     let hadConnected = false;
     const connectedAttemptAt = Date.now();
@@ -449,6 +503,15 @@ class Session {
         }
       }
     });
+    socket.ev.on('message-receipt.update', updates => {
+      if (this.socket !== socket || this.stopped) return;
+      for (const item of updates) {
+        if (item.key.id && item.key.remoteJid === this.account.alert_group_jid &&
+            (item.receipt.receiptTimestamp || item.receipt.readTimestamp)) {
+          this.onEvent(() => this.acknowledge(item.key.id!, proto.WebMessageInfo.Status.DELIVERY_ACK));
+        }
+      }
+    });
     socket.ev.on('messaging-history.set', event => {
       if (this.socket !== socket || this.stopped) return;
       const job = (async () => {
@@ -483,10 +546,14 @@ class Session {
           [picked.conversation_id]);
         const sendState = await row(client, 'SELECT state FROM outbound WHERE id=$1', [picked.id]);
         if (sendState?.state !== 'sending') return;
-        const account = await row(client, 'SELECT enabled,session_version FROM accounts WHERE id=$1', [id]);
+        const group = isAlertGroupJid(picked.jid);
+        const account = await row(client, `SELECT enabled,session_version,
+          alert_group_jid=$2 AND alert_groups_version=session_version
+          AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',$2::text)) AS group_allowed
+          FROM accounts WHERE id=$1`, [id, picked.jid]);
         const canceled = !account?.enabled || account.session_version !== version ||
           (picked.origin === 'bot' && conversation?.mode !== 'bot') ||
-          (picked.origin === 'alert' && !await row(client, `SELECT 1 FROM admin_numbers
+          (group ? picked.origin !== 'alert' || !account.group_allowed : picked.origin === 'alert' && !await row(client, `SELECT 1 FROM admin_numbers
             WHERE account_id=$1 AND phone=$2`, [id, phoneOf(picked.jid)]));
         if (canceled) {
           await client.query("UPDATE outbound SET state='canceled',reason='settings_changed' WHERE id=$1", [picked.id]);
@@ -555,7 +622,7 @@ class Session {
           });
         }
       });
-      await this.socket?.sendPresenceUpdate('paused', picked.jid).catch(() => undefined);
+      if (picked.origin !== 'alert') await this.socket?.sendPresenceUpdate('paused', picked.jid).catch(() => undefined);
     } catch (error) {
       await db.query("UPDATE outbound SET state='uncertain',reason='submission_unconfirmed' WHERE id=$1 AND state='sending'",
         [picked.id]);
@@ -598,6 +665,7 @@ try {
   let lastBeat = 0;
   while (!stopping) {
     const accounts = (await owner.query<Account>(`SELECT id,phone,mode,status,session_version,pairing_phone,last_whatsapp_online_at,
+      alert_group_jid,alert_groups_requested_at,alert_groups_checked_at,
       CASE WHEN NOT pairing_error AND pairing_code IS NULL AND pairing_requested_at >
         now()-($1::int * interval '1 ms') THEN pairing_request_id END AS pending_pairing_id
       FROM accounts WHERE enabled`, [codeRequestMs])).rows;

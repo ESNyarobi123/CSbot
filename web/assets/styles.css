@@ -1656,9 +1656,9 @@ select {
   border-radius: 10px 10px 10px 3px;
   font-size: 12px;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
   box-shadow: 0 1px 2px #1e19460a;
 }
+.thread-messages .message-body { white-space: pre-wrap; }
 .bubble.outgoing {
   background: #f0ecff;
   border-color: #e9e3ff;
@@ -1724,6 +1724,14 @@ select {
 .composer-attachment input {
   width: min(100%, 14rem);
   font: inherit;
+}
+.composer-attachment input::file-selector-button {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
 }
 
 .composer-actions {
@@ -3903,7 +3911,7 @@ dialog[open]::backdrop {
   background: linear-gradient(#fbfbff, #fff 55%);
   scrollbar-width: thin;
 }
-.bubble {
+.chat-log .bubble {
   max-width: 84%;
   padding: 10px 13px;
   border-radius: 14px;
@@ -4216,3 +4224,54 @@ dialog[open]::backdrop {
 @media (max-width: 1160px) { .thread-actions .brief-trigger { display: inline-flex; } }
 
 .brief-waiting { margin: 0 12px 12px; padding: 9px 11px; border-radius: 8px; background: #f1f2f8; color: var(--ink); font-size: 12px; }
+
+.inbox-filter-row {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.reply-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.inbox-unread {
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.inbox-unread[aria-pressed="true"] {
+  color: var(--accent-dark);
+  background: #efedff;
+  border-color: #c9c0f5;
+}
+.chat-channel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+.inbox-filters .inbox-sync,
+.inbox-sync {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.inbox-filters .inbox-sync:empty, .inbox-sync:empty { display: none; }
+.conversation-pane > .inbox-sync {
+  padding: 8px 14px;
+  background: #fff5e3;
+  color: #714711;
+}
+.numbers-sync {
+  padding: 8px 14px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+.numbers-sync.is-stale { background: #fff5e3; color: #714711; }

@@ -149,7 +149,8 @@ async function render() {
   loading?.abort();
   loading = new AbortController();
   const { signal } = loading;
-  const [route, ...segments] = location.hash.slice(1).split('/');
+  const [path, search = ''] = location.hash.slice(1).split('?');
+  const [route, ...segments] = path.split('/');
   const item = nav.find(([id]) => id === route) ?? nav[0];
   app.querySelector('#breadcrumb').textContent = item[1];
   app.querySelectorAll('[data-nav]').forEach((link) => {
@@ -171,7 +172,7 @@ async function render() {
       case 'inbox': {
         const query = globalQuery;
         globalQuery = '';
-        await inbox(page, signal, segments, query);
+        await inbox(page, signal, segments, query, new URLSearchParams(search));
         break;
       }
       case 'sales':

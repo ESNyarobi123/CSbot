@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { log, row, transaction } from './db.js';
 import { understandAdminSupportReply } from './admin-support.js';
+import { isAlertGroupJid } from './jid.js';
 import { handoffPrompt, handoffPromptResponse, supportAdminMessage, type SupportAlertStatus } from './support.js';
 import type { SharedNetworkContext } from './installation-guide.js';
 
@@ -132,6 +133,7 @@ export interface Incoming {
   recovered?: boolean;
   sessionVersion?: number;
   quotedProviderId?: string;
+  groupJid?: string;
 }
 
 export function phoneOf(jid: string) {
@@ -142,14 +144,20 @@ export async function ingest(message: Incoming) {
   return transaction(async client => {
     const { accountId, jid, fromMe } = message;
     let historical = message.historical;
-    const account = await row(client, 'SELECT enabled,session_version FROM accounts WHERE id=$1', [accountId]);
-    if (!account?.enabled || (message.sessionVersion !== undefined && account.session_version !== message.sessionVersion)) return;
-    // Serializes contact identity resolution while allowing other accounts to ingest independently.
+    // Serialize identity resolution and prevent simultaneous support replies for one account.
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('ingest:' || $1, 0))", [accountId]);
+    const account = await row(client, `SELECT enabled,session_version,
+      CASE WHEN alert_groups_version=session_version AND
+        alert_groups @> jsonb_build_array(jsonb_build_object('jid',alert_group_jid)) THEN alert_group_jid END AS alert_group_jid
+      FROM accounts WHERE id=$1 ${message.groupJid ? 'FOR SHARE' : ''}`, [accountId]);
+    if (!account?.enabled || (message.sessionVersion !== undefined && account.session_version !== message.sessionVersion)) return;
     if (fromMe && await row(client,
       'SELECT 1 FROM outbound WHERE account_id=$1 AND provider_id=$2', [accountId, message.providerId])) return;
     const aliases = [...new Set([jid, message.alternateJid].filter((value): value is string => Boolean(value)))];
     const phone = aliases.map(phoneOf).find(Boolean) ?? null;
+    if (message.groupJid && (!isAlertGroupJid(message.groupJid) ||
+        message.groupJid !== account.alert_group_jid || fromMe || historical || message.recovered ||
+        !phone || message.kind !== 'text' || !message.quotedProviderId)) return;
     if (!fromMe && phone && await row(client, 'SELECT 1 FROM admin_numbers WHERE account_id=$1 AND phone=$2',
       [accountId, phone])) {
       if (!historical && message.kind === 'text' && message.quotedProviderId) {
@@ -158,6 +166,7 @@ export async function ingest(message: Incoming) {
       if (!historical) log.info({ account: accountId }, 'WhatsApp inbound routed to admin handling');
       return;
     }
+    if (message.groupJid) return;
     let conversation = await row<Conversation>(client, `SELECT c.* FROM contact_aliases a
       JOIN conversations c ON c.id=a.conversation_id WHERE a.account_id=$1 AND a.jid=ANY($2)
       ORDER BY (a.jid=$3) DESC LIMIT 1`, [accountId, aliases, phone ? `${phone}@s.whatsapp.net` : jid]);
@@ -272,11 +281,12 @@ export function recipient(conversation: Conversation) {
 }
 
 async function applyAdminSupportReply(client: PoolClient, message: Incoming, phone: string) {
+  const alertJid = message.groupJid ?? phone + '@s.whatsapp.net';
   const alert = await row<{ conversation_id: string; alert_at: string }>(client, `SELECT conversation_id,
     created_at::text AS alert_at FROM outbound
     WHERE account_id=$1 AND jid=$2 AND provider_id=$3 AND origin='alert'
       AND support_reply AND state='sent'`,
-  [message.accountId, phone + '@s.whatsapp.net', message.quotedProviderId]);
+  [message.accountId, alertJid, message.quotedProviderId]);
   if (!alert) return;
 
   const conversation = await row<Conversation>(client, `SELECT * FROM conversations
@@ -284,9 +294,8 @@ async function applyAdminSupportReply(client: PoolClient, message: Incoming, pho
   if (!conversation) return;
   const requestKey = 'whatsapp-support:' + createHash('sha256').update(phone + ':' + message.providerId).digest('hex');
   const to = recipient(conversation);
-  const adminJid = phone + '@s.whatsapp.net';
   const confirm = (body: string) => enqueue(client, {
-    accountId: message.accountId, conversationId: conversation.id, jid: adminJid,
+    accountId: message.accountId, conversationId: conversation.id, jid: alertJid,
     origin: 'alert', body, requestKey: requestKey + ':ack',
   });
   if (await row(client, 'SELECT 1 FROM outbound WHERE conversation_id=$1 AND request_key=$2',
@@ -394,12 +403,15 @@ export async function alertAdmins(
 ) {
   const { id, account_id: accountId, memory } = conversation;
   const admins = await client.query<{ phone: string }>('SELECT phone FROM admin_numbers WHERE account_id=$1', [accountId]);
-  if (!admins.rows.length) {
-    log.warn({ conversation: id, account: accountId }, 'No admin number configured for this account');
+  const support = memory.documentSummary ? undefined : memory.support ?? memory.lastSupport;
+  const group = supportStatus && support && await row<{ jid: string }>(client, `SELECT alert_group_jid AS jid FROM accounts
+    WHERE id=$1 AND alert_groups_version=session_version
+      AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',alert_group_jid))`, [accountId]);
+  if (!admins.rows.length && !group) {
+    log.warn({ conversation: id, account: accountId }, 'No admin destination configured for this alert');
     return false;
   }
   const customer = [conversation.customer_name, conversation.customer_phone, `chat #${id}`].filter(Boolean).join(' · ');
-  const support = memory.documentSummary ? undefined : memory.support ?? memory.lastSupport;
   const subject = memory.documentSummary ? 'Mauzo ya Connect Solution' : support?.system
     ? `Msaada wa kiufundi · ${support.system === 'wotefy' ? 'WoteFy' : 'LubFy'}`
     : (memory.quoteFor === 'plan' ? memory.system : memory.product?.name ?? memory.system)
@@ -422,6 +434,10 @@ export async function alertAdmins(
         : body,
       origin: 'alert', imageUrl, supportReply: Boolean(supportStatus && support) });
   }
+  if (group) await enqueue(client, {
+    accountId, conversationId: id, jid: group.jid, origin: 'alert', imageUrl, supportReply: true,
+    body: body + '\n\nAdmin aliyeidhinishwa anaweza kutumia Reply kwenye arifa hii kutoa taarifa kwa mteja.',
+  });
   return true;
 }
 

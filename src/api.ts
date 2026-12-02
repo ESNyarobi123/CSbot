@@ -21,6 +21,7 @@ import { catalog, productImageRef, readProduct } from './pos.js';
 import { advanceSale, currentSale, openSale, saleByRequest, salesHistory, withoutQuote } from './sales.js';
 import { seal, unseal } from './secrets.js';
 import { listSpecs, saveSpec } from './specs.js';
+import { isAlertGroupJid } from './jid.js';
 import { enqueue, ingest, recipient, setMode, type Conversation } from './store.js';
 import { audioAllowed, audioType } from './voice.js';
 import { authorizedDiagnostic, diagnosticReport, recordDiagnostic } from './support-diagnostics.js';
@@ -213,20 +214,66 @@ class AdminController {
       [id])).rows.map(admin => admin.phone) };
   }
 
+  @Get('accounts/:id/alert-group')
+  async alertGroup(@Param('id') id: string) {
+    read(idSchema, id);
+    const account = await row(db, `SELECT mode,status,enabled,alert_group_jid AS selected,
+      CASE WHEN alert_groups_version=session_version THEN alert_groups ELSE '[]'::jsonb END AS groups,
+      CASE WHEN alert_groups_version=session_version THEN alert_groups_checked_at END AS "checkedAt",
+      COALESCE(alert_groups_requested_at > COALESCE(alert_groups_checked_at,'-infinity'::timestamptz)
+        AND alert_groups_requested_at > now()-interval '45 seconds', false) AS refreshing
+      FROM accounts WHERE id=$1`, [id]);
+    if (!account) throw new NotFoundException();
+    return account;
+  }
+
+  @Post('accounts/:id/alert-group/refresh')
+  @HttpCode(202)
+  async refreshAlertGroups(@Param('id') id: string) {
+    read(idSchema, id);
+    const account = await row(db, `UPDATE accounts SET
+      alert_groups_requested_at=CASE WHEN alert_groups_requested_at > now()-interval '15 seconds'
+        AND alert_groups_requested_at > COALESCE(alert_groups_checked_at,'-infinity'::timestamptz)
+        THEN alert_groups_requested_at ELSE date_trunc('milliseconds',now()) END
+      WHERE id=$1 AND mode='baileys' AND enabled AND status='connected' RETURNING id`, [id]);
+    if (!account) throw new ConflictException('Connect this WhatsApp number before refreshing its groups');
+    return { refreshing: true };
+  }
+
+  @Put('accounts/:id/alert-group')
+  async setAlertGroup(@Param('id') id: string, @Body() body: unknown) {
+    read(idSchema, id);
+    const { jid } = read(z.object({ jid: z.string().refine(isAlertGroupJid, 'Invalid WhatsApp group ID').nullable() }), body);
+    const account = await row(db, `UPDATE accounts SET alert_group_jid=$2
+      WHERE id=$1 AND ($2::text IS NULL OR (mode='baileys' AND enabled AND status='connected'
+        AND alert_groups_version=session_version AND alert_groups_checked_at > now()-interval '15 minutes'
+        AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',$2::text))))
+      RETURNING alert_group_jid AS selected`, [id, jid]);
+    if (!account) throw new ConflictException('Refresh the groups for this connected number and select a listed group');
+    return account;
+  }
+
   @Get('conversations')
   async inbox(@Query() query: unknown) {
     const filters = read(z.object({
       account: idSchema.optional(), mode: z.enum(['human', 'bot']).optional(), q: z.string().trim().max(80).optional(),
+      unread: z.enum(['1']).optional(), view: z.enum(['summary']).optional(),
       before: z.iso.datetime({ offset: true }).optional(), beforeId: recordId.optional(), limit: pageSize,
     }).refine(value => Boolean(value.before) === Boolean(value.beforeId), 'Supply before and beforeId together'), query);
-    return (await db.query(`SELECT *,to_char(updated_at AT TIME ZONE 'UTC',
+    const fields = filters.view === 'summary' ? `id,account_id,customer_name,customer_phone,mode,unread_count,updated_at,last_at,last_body,
+      jsonb_build_object('handoffPending', memory->'handoffPending') AS memory` : '*';
+    const phoneQuery = filters.q && /^\+?[\d ().-]+$/.test(filters.q)
+      ? filters.q.replace(/\D/g, '') || null : null;
+    return (await db.query(`SELECT ${fields},to_char(updated_at AT TIME ZONE 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM conversations
       WHERE ($1::text IS NULL OR account_id=$1) AND ($2::text IS NULL OR mode=$2)
         AND ($3::timestamptz IS NULL OR (updated_at,id)<($3,$4::bigint))
-        AND ($6::text IS NULL OR concat_ws(' ',customer_name,customer_phone,last_body) ILIKE '%'||$6||'%')
+        AND (NOT $7::boolean OR unread_count>0)
+        AND ($6::text IS NULL OR strpos(lower(concat_ws(' ',customer_name,customer_phone,last_body)),lower($6))>0
+          OR ($8::text IS NOT NULL AND strpos(customer_phone,$8)>0))
       ORDER BY updated_at DESC,id DESC LIMIT $5`,
     [filters.account ?? null, filters.mode ?? null, filters.before ?? null, filters.beforeId ?? null, filters.limit,
-      filters.q ?? null])).rows;
+      filters.q || null, filters.unread === '1', phoneQuery])).rows;
   }
 
   @Get('stats')
@@ -302,10 +349,19 @@ class AdminController {
   }
 
   @Get('conversations/:id')
-  async conversation(@Param('id') id: string) {
+  async conversation(@Param('id') id: string, @Query('view') rawView: unknown) {
     read(recordId, id);
+    const view = read(z.enum(['inbox']).optional(), rawView);
     const conversation = await row(db, 'SELECT * FROM conversations WHERE id=$1', [id]);
     if (!conversation) throw new NotFoundException();
+    if (view === 'inbox') {
+      const [sale, outbound] = await Promise.all([
+        currentSale(db, id),
+        db.query(`SELECT id,state,body FROM outbound WHERE conversation_id=$1 AND origin<>'alert'
+          AND state IN ('queued','sending','uncertain') ORDER BY id DESC LIMIT 50`, [id]),
+      ]);
+      return { ...conversation, sale: sale ?? null, outbound: outbound.rows };
+    }
     const [sale, sales, outbound, media] = await Promise.all([
       currentSale(db, id),
       db.query('SELECT * FROM sales_events WHERE conversation_id=$1 ORDER BY id DESC LIMIT 50', [id]),

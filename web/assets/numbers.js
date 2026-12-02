@@ -80,16 +80,22 @@ function manageAccount(account, refresh) {
   let timer;
   let clock;
   let polls;
+  let adminRead;
+  let groupRead;
+  let groupTimer;
   const modal = showModal(
     account.label,
     account.phone ? phoneLabel(account.phone) : 'The number is learned when this phone links.',
     `
-    <div class="line-tabs" aria-label="Number settings"><button class="selected" data-tab="connection">Connection</button><button data-tab="admins">Admin alerts</button></div>
+    <div class="line-tabs" aria-label="Number settings"><button class="selected" data-tab="connection" aria-pressed="true">Connection</button><button data-tab="admins" aria-pressed="false">Admin alerts</button><button data-tab="group" aria-pressed="false">Alert group</button></div>
     <div id="number-pane"></div>`,
     () => {
       clearTimeout(timer);
       clearInterval(clock);
       polls?.abort();
+      adminRead?.abort();
+      groupRead?.abort();
+      clearTimeout(groupTimer);
     },
   );
   const pane = modal.querySelector('#number-pane');
@@ -308,12 +314,15 @@ function manageAccount(account, refresh) {
       };
   }
   async function drawAdmins() {
+    adminRead?.abort();
+    const controller = new AbortController();
+    adminRead = controller;
     pane.innerHTML =
       '<div class="inline-loading"><div class="spinner"></div><span>Loading alert numbers…</span></div>';
     try {
-      const { numbers } = await api(route + '/admin-numbers');
-      if (!modal.open || tab !== 'admins') return;
-      pane.innerHTML = `<form class="form-stack"><label>Admin WhatsApp numbers<textarea name="numbers" rows="4" placeholder="+255 700 000 000">${esc(numbers.map(phoneLabel).join('\n'))}</textarea><small>One number per line. These numbers receive sales and payment alerts for this account.</small></label>
+      const { numbers } = await api(route + '/admin-numbers', { signal: controller.signal });
+      if (controller.signal.aborted || !modal.open || tab !== 'admins') return;
+      pane.innerHTML = `<form class="form-stack"><label>Admin WhatsApp numbers<textarea name="numbers" rows="4" placeholder="+255 700 000 000">${esc(numbers.map(phoneLabel).join('\n'))}</textarea><small>One number per line, up to 20. These admins receive support, sales and payment alerts for this WhatsApp account.</small></label>
         <p class="form-error" role="alert"></p><div class="modal-actions"><button type="submit" class="btn primary">Save alert numbers</button></div></form>`;
       const form = pane.querySelector('form');
       form.onsubmit = async (event) => {
@@ -335,7 +344,83 @@ function manageAccount(account, refresh) {
         }
       };
     } catch (error) {
-      if (modal.open && tab === 'admins') pane.textContent = error.message;
+      if (!controller.signal.aborted && modal.open && tab === 'admins') {
+        pane.innerHTML = empty('Alert numbers unavailable', error.message, 'alert', btn('Retry', 'refresh', 'data-retry-admins', 'small'));
+        pane.querySelector('[data-retry-admins]').onclick = drawAdmins;
+      }
+    }
+  }
+  async function drawGroup(previousCheck) {
+    groupRead?.abort();
+    clearTimeout(groupTimer);
+    const controller = new AbortController();
+    groupRead = controller;
+    const path = route + '/alert-group';
+    pane.innerHTML = '<div class="inline-loading" role="status"><div class="spinner"></div><span>Loading WhatsApp groups…</span></div>';
+    try {
+      const state = await api(path, { signal: controller.signal });
+      if (controller.signal.aborted || !modal.open || tab !== 'group') return;
+      if (state.refreshing) {
+        groupTimer = setTimeout(() => void drawGroup(previousCheck), 1500);
+        return;
+      }
+      const linked = state.mode === 'baileys' && state.enabled && state.status === 'connected';
+      const groups = [...state.groups].sort((a, b) => a.name.localeCompare(b.name));
+      const selected = groups.some(group => group.jid === state.selected);
+      pane.innerHTML = `<form class="form-stack">
+        <p>Choose one private WhatsApp group for support alerts. Alerts may include customer contact details or screenshots. Keep group membership limited to your support team.</p>
+        <label>Support alert group<select name="group" ${!linked && !state.selected ? 'disabled' : ''}>
+          <option value="">No group</option>
+          ${state.selected && !selected ? `<option value="${esc(state.selected)}" selected>Saved group · unavailable</option>` : ''}
+          ${groups.map(group => `<option value="${esc(group.jid)}" ${group.jid === state.selected ? 'selected' : ''}>${esc(group.name)} · ${esc(group.jid.replace('@g.us', '').slice(-6))}</option>`).join('')}
+        </select></label>
+        <div class="pair-info">${icon('alert', 17)}<span>${!linked
+          ? 'Connect this WhatsApp number to look up its groups.'
+          : !state.checkedAt ? 'Add the linked phone to the group, then refresh groups.'
+          : !groups.length ? 'No eligible groups found. Add the linked phone to a regular group that allows member messages.'
+          : 'People listed in Admin alerts can use Reply on a support alert in this group to update the customer.'}</span></div>
+        <p class="form-error" role="alert">${previousCheck !== undefined && previousCheck === state.checkedAt ? 'Could not refresh groups. Try again.' : ''}</p>
+        <div class="modal-actions spread">${btn('Refresh groups', 'refresh', 'data-refresh-groups' + (linked ? '' : ' disabled'))}<button class="btn primary" type="submit" disabled>Save group</button></div>
+      </form>`;
+      const form = pane.querySelector('form');
+      const select = form.querySelector('select');
+      const submit = form.querySelector('[type=submit]');
+      select.onchange = () => { submit.disabled = select.value === (state.selected || '') || (!linked && Boolean(select.value)); };
+      form.querySelector('[data-refresh-groups]').onclick = async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        submit.disabled = true;
+        try {
+          await api(path + '/refresh', { method: 'POST', signal: controller.signal });
+          if (!controller.signal.aborted) void drawGroup(state.checkedAt);
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            formError(form, error.message);
+            button.disabled = false;
+            select.onchange();
+          }
+        }
+      };
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        lockForm(form, true);
+        try {
+          await api(path, { method: 'PUT', data: { jid: select.value || null } });
+          if (controller.signal.aborted) return;
+          notify(select.value ? 'Support alert group saved.' : 'Support alert group removed.');
+          void drawGroup();
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            formError(form, error.message);
+            select.onchange();
+          }
+        }
+      };
+    } catch (error) {
+      if (!controller.signal.aborted && modal.open && tab === 'group') {
+        pane.innerHTML = empty('Groups unavailable', error.message, 'alert', btn('Retry', 'refresh', 'data-retry-group', 'small'));
+        pane.querySelector('[data-retry-group]').onclick = () => void drawGroup();
+      }
     }
   }
   modal.querySelectorAll('[data-tab]').forEach(
@@ -344,10 +429,17 @@ function manageAccount(account, refresh) {
         tab = button.dataset.tab;
         modal
           .querySelectorAll('[data-tab]')
-          .forEach((item) => item.classList.toggle('selected', item === button));
+          .forEach((item) => {
+            item.classList.toggle('selected', item === button);
+            item.setAttribute('aria-pressed', String(item === button));
+          });
         clearTimeout(timer);
         polls?.abort();
+        adminRead?.abort();
+        groupRead?.abort();
+        clearTimeout(groupTimer);
         if (tab === 'admins') void drawAdmins();
+        else if (tab === 'group') void drawGroup();
         else {
           drawConnection();
           schedule();
@@ -364,17 +456,27 @@ export async function numbers(container, signal, route) {
   if (signal.aborted) return;
   let filter = 'all';
   let query = '';
-  let timer;
-  container.innerHTML = `${heading('WhatsApp numbers', 'Add and manage the WhatsApp numbers that reply to your customers.', btn('Add number', 'plus', 'data-add', 'primary'))}
+  let refreshing;
+  let lastChecked = new Date();
+  const updating = new Set();
+  container.innerHTML = `${heading('WhatsApp numbers', 'Add and manage the WhatsApp numbers that reply to your customers.', btn('Refresh', 'refresh', 'data-refresh') + btn('Add number', 'plus', 'data-add', 'primary'))}
     <div class="number-summary" id="number-summary"></div>
     <section class="card numbers-card">
       <header class="card-head"><div class="card-title"><span class="card-icon">${icon('phone', 18)}</span><div><h2>Business numbers</h2><p>Manage linked devices and reply status</p></div></div>
         <label class="field-search">${icon('search', 17)}<input type="search" placeholder="Search numbers" aria-label="Search numbers"></label></header>
       <div class="numbers-filters line-tabs" id="number-filters"></div>
+      <div class="numbers-sync" data-number-sync></div>
       <div id="numbers-results"></div>
     </section>`;
+  const sync = container.querySelector('[data-number-sync]');
+  const syncTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Dar_es_Salaam', timeStyle: 'medium' });
+  function showSync(stale = false) {
+    sync.classList.toggle('is-stale', stale);
+    sync.textContent = (stale ? 'Could not refresh. Last checked ' : 'Last checked ') + syncTime.format(lastChecked) + ' EAT';
+  }
+
   function show() {
-    container.querySelector('#number-summary').innerHTML = [
+    const summary = [
       ['Total numbers', accounts.length, 'phone', 'violet'],
       [
         'Connected',
@@ -394,7 +496,13 @@ export async function numbers(container, signal, route) {
           `<div class="card summary-tile"><span class="metric-icon ${color}">${icon(symbol, 20)}</span><span>${label}<strong data-count="${Number(amount) || 0}">${amount}</strong></span></div>`,
       )
       .join('');
-    countUp(container.querySelector('#number-summary'));
+    const tiles = container.querySelector('#number-summary');
+    if (tiles.dataset.snapshot !== summary) {
+      const first = !tiles.dataset.snapshot;
+      tiles.innerHTML = summary;
+      tiles.dataset.snapshot = summary;
+      if (first) countUp(tiles);
+    }
     const tabs = [
       ['all', 'All numbers'],
       ['connected', 'Connected'],
@@ -440,7 +548,7 @@ export async function numbers(container, signal, route) {
         <td><div class="table-person"><span class="channel-icon">${icon('inbox', 19)}</span><div><b>${esc(account.label)}</b><small>${account.mode === 'mock' ? 'Test account' : 'WhatsApp'}</small></div></div></td>
         <td class="phone-cell">${account.phone ? phoneLabel(account.phone) : '<span class="muted-inline">Set after linking</span>'}</td>
         <td>${accountPill(account)}</td>
-        <td><button type="button" class="switch ${account.enabled ? 'on' : ''}" role="switch" aria-checked="${account.enabled}" aria-label="Replies for ${esc(account.label)}" data-switch="${esc(account.id)}"><span></span></button> <span class="switch-label">${account.enabled ? 'Enabled' : 'Paused'}</span></td>
+        <td><button type="button" class="switch ${account.enabled ? 'on' : ''}" role="switch" aria-checked="${account.enabled}" aria-label="Replies for ${esc(account.label)}" data-switch="${esc(account.id)}" ${updating.has(account.id) ? 'disabled' : ''}><span></span></button> <span class="switch-label">${account.enabled ? 'Enabled' : 'Paused'}</span></td>
         <td><div class="table-actions"><a class="icon-btn" title="View chats" aria-label="View chats for ${esc(account.label)}" href="#inbox/account/${esc(account.id)}">${icon('inbox', 16)}</a>
           ${btn(account.enabled && status(account).group === 'pending' ? 'Connect' : 'Manage', '', `data-manage="${esc(account.id)}"`, 'small')}</div></td>
       </tr>`,
@@ -467,27 +575,40 @@ export async function numbers(container, signal, route) {
       (button) =>
         (button.onclick = async () => {
           const account = accounts.find((item) => item.id === button.dataset.switch);
+          if (updating.has(account.id)) return;
+          updating.add(account.id);
           button.disabled = true;
           try {
-            await api('/accounts/' + account.id, { method: 'PATCH', data: { enabled: !account.enabled } });
+            const saved = await api('/accounts/' + account.id, { method: 'PATCH', data: { enabled: !account.enabled } });
+            await refreshing;
+            accounts = accounts.map((item) => item.id === account.id ? { ...item, ...saved } : item);
             notify(account.enabled ? 'Replies paused.' : 'Replies resumed.');
-            await refresh();
           } catch (error) {
             notify(error.message, true);
-            button.disabled = false;
+          } finally {
+            updating.delete(account.id);
+            if (!signal.aborted) { show(); void refresh(); }
           }
         }),
     );
   }
-  async function refresh() {
+  function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = fetchAccounts().finally(() => { refreshing = undefined; });
+    return refreshing;
+  }
+  async function fetchAccounts() {
     try {
       const next = await api('/accounts', { signal });
-      if (!signal.aborted && JSON.stringify(next) !== JSON.stringify(accounts)) {
+      if (signal.aborted) return;
+      lastChecked = new Date();
+      showSync();
+      if (JSON.stringify(next) !== JSON.stringify(accounts)) {
         accounts = next;
         show();
       }
     } catch (error) {
-      if (!signal.aborted) notify(error.message, true);
+      if (!signal.aborted) showSync(true);
     }
   }
   const add = () =>
@@ -496,11 +617,18 @@ export async function numbers(container, signal, route) {
       if (!signal.aborted) manageAccount(account, refresh);
     });
   container.querySelector('[data-add]').onclick = add;
+  const refreshButton = container.querySelector('[data-refresh]');
+  refreshButton.onclick = async () => {
+    refreshButton.disabled = true;
+    try { await refresh(); }
+    finally { refreshButton.disabled = false; }
+  };
   container.querySelector('.field-search input').oninput = (event) => {
     query = event.target.value.trim().toLowerCase();
     show();
   };
   show();
+  showSync();
   if (route === 'new') {
     history.replaceState(null, '', '#numbers');
     add();
@@ -508,6 +636,6 @@ export async function numbers(container, signal, route) {
     const account = accounts.find((item) => item.id === route);
     if (account) manageAccount(account, refresh);
   }
-  timer = setInterval(refresh, 5000);
+  const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 5000);
   signal.addEventListener('abort', () => clearInterval(timer), { once: true });
 }

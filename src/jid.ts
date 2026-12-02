@@ -8,6 +8,10 @@ export function isIgnoredJid(jid: string) {
   return isJidGroup(jid) || isJidBroadcast(jid) || isJidStatusBroadcast(jid) || isJidNewsletter(jid);
 }
 
+export function isAlertGroupJid(jid: string) {
+  return /^\d{8,24}(?:-\d{1,20})?@g\.us$/.test(jid);
+}
+
 /** Baileys writes +255...@s.whatsapp.net; WhatsApp Web's auth screen wants the digits only. */
 export function pairingNumber(phone: string) {
   return phone.replace(/\D/g, '');

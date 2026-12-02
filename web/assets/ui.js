@@ -158,15 +158,19 @@ export async function request(path, options = {}) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       continue;
     }
-    const value = await response.json().catch(() => ({}));
+    if (response.status === 204) return;
+    const json = /\b(?:application\/json|[^;]+\+json)\b/i.test(response.headers.get('content-type') || '');
+    const value = json ? await response.json().catch(() => undefined) : undefined;
+    signal?.throwIfAborted();
     if (!response.ok) {
       if (response.status === 401 && auth) window.dispatchEvent(new Event('csbot:expired'));
       throw new Error(
-        Array.isArray(value.message)
+        Array.isArray(value?.message)
           ? value.message.join(' · ')
-          : value.message || `Request failed (${response.status})`,
+          : value?.message || `Request failed (${response.status})`,
       );
     }
+    if (value === undefined) throw new Error('CSbot returned an invalid response. Try again.');
     return value;
   }
 }

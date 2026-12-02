@@ -37,6 +37,11 @@ for (const id of [account, other]) {
   await api('/v1/accounts', { method: 'POST', status: 201, data: { id, label: id, mode: 'mock' } });
 }
 await api(`/v1/accounts/${account}/admin-numbers`, { method: 'PUT', data: { numbers: ['+255700100001'] } });
+const alertGroupPath = `/v1/accounts/${account}/alert-group`;
+assert.equal((await api(alertGroupPath)).selected, null);
+await api(alertGroupPath + '/refresh', { method: 'POST', status: 409 });
+await api(alertGroupPath, { method: 'PUT', status: 400, data: { jid: '255700100001@s.whatsapp.net' } });
+await api(alertGroupPath, { method: 'PUT', status: 409, data: { jid: '120363000000000001@g.us' } });
 const { conversationId } = await simulate(account, 'part-1', 'Bei ya Cudy');
 await simulate(account, 'part-2', 'WR3000');
 const path = '/v1/conversations/' + conversationId;
@@ -57,8 +62,21 @@ let inbox = await api('/v1/conversations?account=' + account);
 let card = inbox.find(item => String(item.id) === String(conversationId));
 assert.ok(card.unread_count >= 2, 'inbox counts unread customer messages');
 assert.match(card.last_body, /WR3000/, 'inbox shows the newest message preview');
+const unreadSearch = '/v1/conversations?' + new URLSearchParams({
+  account, view: 'summary', unread: '1', q: '+255 700 100 010',
+});
+const matching = (await api(unreadSearch)).find(item => item.id === conversationId);
+assert.equal(matching?.customer_phone, digits(phone));
+assert.equal(matching.customer_jid, undefined, 'summary omits the full conversation record');
+assert.equal((await api('/v1/conversations?' + new URLSearchParams({ account, q: '%' }))).length, 0);
+const inboxThread = await api(path + '?view=inbox');
+assert.equal(inboxThread.id, conversationId);
+assert.equal(inboxThread.sales, undefined);
+assert.equal(inboxThread.media, undefined);
+assert.ok(Array.isArray(inboxThread.outbound));
 await api(path + '/read', { method: 'PATCH' });
 assert.equal((await api(path)).unread_count, 0);
+assert.ok(!(await api(unreadSearch)).some(item => item.id === conversationId));
 const stats = await api('/v1/stats');
 assert.ok(stats.conversations >= 1);
 assert.equal(stats.accounts.find(item => item.id === account).status, 'mock');

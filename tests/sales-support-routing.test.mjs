@@ -80,19 +80,27 @@ test('customer and admin see the reported symptom, platform and email on separat
   const queries = [];
   const adminClient = { query: async (sql, args) => {
     queries.push({ sql, args });
-    return { rows: sql.includes('FROM admin_numbers') ? [{ phone: '255700100001' }] : [] };
+    return { rows: sql.includes('FROM admin_numbers') ? [{ phone: '255700100001' }]
+      : sql.includes('alert_group_jid') ? [{ jid: '120363000000000001@g.us' }] : [] };
   } };
   await alertAdmins(adminClient, {
     id: '123', account_id: 'channel', customer_name: 'Mteja wa jaribio',
     customer_phone: '255700100002', memory: final.memory,
   }, 'Mazungumzo yanahitaji mhudumu', undefined, final.supportAlert);
   assert.deepEqual(queries[0].args, ['channel']);
-  const [, , jid, text, origin] = queries[1].args;
+  const sends = queries.filter(query => query.sql.includes('INSERT INTO outbound'));
+  const [, , jid, text, origin] = sends[0].args;
   assert.equal(jid, '255700100001@s.whatsapp.net');
   assert.equal(origin, 'alert');
   assert.match(text, /\*Hali\* Inasubiri mhudumu\n\*Mazungumzo\* #123\n\*Mteja\* Mteja wa jaribio/);
   assert.ok(text.includes('*Email ya akaunti* mteja@example.test'));
   assert.match(text, /kagua akaunti kwenye WoteFy/);
+  const [, , groupJid, groupText, groupOrigin] = sends[1].args;
+  assert.equal(groupJid, '120363000000000001@g.us');
+  assert.equal(groupOrigin, 'alert');
+  assert.match(groupText, /kagua akaunti kwenye WoteFy/);
+  assert.match(groupText, /Admin aliyeidhinishwa anaweza kutumia Reply/);
+  assert.equal(sends[1].args[11], true);
 });
 
 test('the admin guidance template distinguishes self-help and keeps screenshot alerts readable', async () => {
