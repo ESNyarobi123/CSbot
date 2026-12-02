@@ -12,6 +12,7 @@ import { blockedLinkStates, canRetryBadSession, codeRequestMs, qrLifetimeMs } fr
 import { seal } from './secrets.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
+import { isHistoricalUpsert } from './whatsapp-upsert.js';
 
 interface Account {
   id: string;
@@ -346,6 +347,7 @@ class Session {
           this.failures = 0;
           hadConnected = true;
           this.open = true;
+          log.info({ account: this.account.id }, 'WhatsApp session connected');
         }
         if (update.connection === 'close') {
           this.socket = undefined;
@@ -377,9 +379,18 @@ class Session {
     });
     socket.ev.on('messages.upsert', event => {
       if (this.socket !== socket || this.stopped) return;
+      const receivedAt = Date.now();
+      let recentInbound = 0;
       for (const message of event.messages) {
-        this.onEvent(() => this.consume(socket, message, event.type !== 'notify'));
+        const historical = isHistoricalUpsert(event.type, Boolean(message.key.fromMe),
+          Number(message.messageTimestamp), receivedAt);
+        const jid = message.key.remoteJid;
+        if (!historical && !message.key.fromMe && message.message && jid &&
+            !isIgnoredJid(jid) && (isPnUser(jid) || isLidUser(jid))) recentInbound += 1;
+        this.onEvent(() => this.consume(socket, message, historical));
       }
+      if (recentInbound) log.info({ account: this.account.id, upsert: event.type, count: recentInbound },
+        'WhatsApp inbound messages received');
     });
     socket.ev.on('messages.update', updates => {
       if (this.socket !== socket || this.stopped) return;
