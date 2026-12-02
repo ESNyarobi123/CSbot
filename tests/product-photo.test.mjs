@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, referencedPhotoIds, referencesImageContext, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen } = await import('../dist/product-photo.js');
+const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, referencedPhotoIds, referencesImageContext, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails } = await import('../dist/product-photo.js');
 
 test('image follow-ups select the latest group without crossing another topic or a receipt', () => {
   const image = (id, body = '[WhatsApp image]') => ({ id, kind: 'image', body });
@@ -28,6 +28,15 @@ test('a Pending screen requires withdrawal evidence before it is treated as a pa
   assert.equal(withdrawalPendingScreen('You receive\nTotal from wallet\nHISTORY\nCompleted'),false);
   assert.equal(withdrawalPendingScreen('Device details\nPending\nRetry\nPortal\nForget'),false);
   assert.equal(withdrawalPendingScreen('Payment history\nGateway\nFee\nWallet\nPending'),false);
+});
+
+test('withdrawal OCR accepts an unambiguous history card and ignores fee and recipient fields', () => {
+  const history = 'HISTORY\nTZS 150,000\nPlatform fee: TZS 2,000\nMobile transfer\n0000000000\n2026-12-01 19:30';
+  assert.equal(withdrawalScreenDetails(history), 'Tarehe 2026-12-01 · Kiasi TZS 150,000');
+  assert.equal(withdrawalScreenDetails(history + '\nTZS 30,000\n2026-11-30 10:00'), undefined);
+  assert.equal(withdrawalScreenDetails(history.replace('2026-12-01', '2026-02-30')), undefined);
+  assert.equal(withdrawalScreenDetails(history.replace('\nTZS 150,000', '')), undefined);
+  assert.equal(withdrawalScreenDetails(history.replace('HISTORY', 'PAYMENT HISTORY')), undefined);
 });
 
 test('portal preview navigation requires a visible control on a portal management screen', () => {

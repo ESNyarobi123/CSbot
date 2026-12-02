@@ -210,6 +210,26 @@ export function withdrawalPendingScreen(text?: string) {
   return pending && (payoutSummary || payoutHistory);
 }
 
+export function withdrawalScreenDetails(text?: string) {
+  const lines = text?.split(/\r?\n/).map(line => line.trim()).filter(Boolean) ?? [];
+  if (!lines.some(line => /^(?:(?:withdrawal|payout) )?history$|^historia(?: ya kutoa (?:pesa|fedha))?$/i.test(line))) return;
+  if (!lines.some(line => /\b(?:withdrawal|payout|kutoa (?:pesa|fedha))\b|\b(?:fee|ada)\s*:\s*(?:TZS|TSH|USD|KES|UGX)\s+\d/i.test(line))) return;
+  // Payout history cards show the requested amount on its own line. The fee,
+  // wallet balance and recipient fields must never be used as that amount.
+  const amounts = lines.flatMap(line => {
+    const amount = /^(?:amount|kiasi)?\s*:?\s*((?:TZS|TSH|USD|KES|UGX)\s+\d+(?:[, ]\d{3})*(?:\.\d{1,2})?)$/i.exec(line)?.[1];
+    return amount ? [amount] : [];
+  });
+  const dates = lines.flatMap(line => {
+    const date = /^(?:(?:date|tarehe)\s*:?\s*)?(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.exec(line)?.[1];
+    return date ? [date] : [];
+  });
+  if (dates.length !== 1 || amounts.length !== 1) return;
+  const timestamp = Date.parse(dates[0]);
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== dates[0]) return;
+  return `Tarehe ${dates[0]} · Kiasi ${amounts[0]}`;
+}
+
 export function errorFromScreenText(text: string | undefined): UnderstoodImage | undefined {
   if (!text) return;
   const line = text.replace(/\s+/g, ' ');

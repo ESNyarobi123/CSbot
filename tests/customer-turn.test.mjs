@@ -826,6 +826,33 @@ test('a delayed withdrawal keeps its meaning through a correction and an uncapta
   assert.match(english.body, /withdrawal history under \*Wallet\*/);
 });
 
+test('when a customer points to a saved withdrawal photo, staff gets the evidence even if OCR cannot read it', async () => {
+  const memory = {language:'sw',system:'wotefy',dashboardQuestion:'pending_withdrawal_details',withdrawalEvidenceMediaId:'45'};
+  const review = await say('Tarehe ipo hapo kwenye picha', memory);
+  assert.match(review.body, /Nimepeleka picha kwa timu ili ihakiki tarehe na kiasi/);
+  assert.equal(review.supportAlert,'payment_review');
+  assert.equal(review.memory.lastSupport.evidenceMediaId,'45');
+  assert.equal(review.memory.lastSupport.checkResult,undefined);
+  const duplicate = await say('Kiasi kipo kwenye picha', {...review.memory,handoffPending:true});
+  assert.match(duplicate.body,/Timu tayari ina picha hiyo/);
+  assert.equal(duplicate.supportAlert,undefined);
+});
+
+test('a readable withdrawal screenshot contributes its own requested amount and date to support',
+  { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
+    const memory = {language:'sw',system:'wotefy',dashboardQuestion:'pending_withdrawal_details'};
+    const screenshot = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="320">
+      <rect width="800" height="320" fill="white"/><g font-family="sans-serif" font-size="46">
+      <text x="40" y="65">HISTORY</text><text x="40" y="135">TZS 150,000</text>
+      <text x="40" y="205">Platform fee: TZS 2,000</text><text x="40" y="275">2026-12-01 19:30</text></g></svg>`)).png().toBuffer();
+    const photo = {mediaId:'45',base64:screenshot.toString('base64'),mimetype:'image/png'};
+    const reviewed = await customerTurn(client,chat(memory),'[WhatsApp image]',[],false,photo);
+    assert.match(reviewed.body,/Nimesoma tarehe na kiasi kwenye picha/);
+    assert.equal(reviewed.supportAlert,'payment_review');
+    assert.equal(reviewed.memory.lastSupport.checkResult,'Tarehe 2026-12-01 · Kiasi TZS 150,000');
+    assert.equal(reviewed.memory.lastSupport.evidenceMediaId,'45');
+  });
+
 test('withdrawal timing checks the request status and retains a completed payout that did not arrive', async () => {
   const start = await say('nimefanya withdraw, naweza kupata mchana huu, niko na kipengele hapa, nilijua ni auto chap.',
     { language: 'sw', systemInUse: 'lubfy' });

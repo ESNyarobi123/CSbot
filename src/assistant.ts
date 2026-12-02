@@ -11,7 +11,7 @@ import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.
 import { salesRankingTurn } from './sales-ranking.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
+import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -1393,6 +1393,9 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const pointsToWithdrawalEvidence = !newSite && /\b(?:picha|screenshot|photo)\b/i.test(newest) &&
+      /\b(?:tarehe|kiasi|date|amount)\b/i.test(newest) &&
+      (pendingDashboard === 'pending_withdrawal_details' || Boolean(openWithdrawalCase(memory)));
     if (!photo && !newSite && customerResolvedIssue(newest)) {
       const issue = memory.support?.problem ? memory.support
         : memory.handoffPending && memory.supportUpdate?.status !== 'resolved' && memory.lastSupport?.problem
@@ -1441,7 +1444,7 @@ async function answer(
           'I’m here to help. Tell me what’s happening or share the message you see on screen.');
       return { body, memory: { ...memory, language, recentTopic: conversation.memory.recentTopic } };
     }
-    if (referencesImageContext(newest) && !symptomOf(newest) &&
+    if (!pointsToWithdrawalEvidence && referencesImageContext(newest) && !symptomOf(newest) &&
         !/\b(?:bei|stock|price|buy|nunua|malipo|receipt|risiti|payment)\b/i.test(newest)) {
       const recent = history.filter(line => line.direction === 'inbound').slice(-3).map(line => line.body);
       const lastInbound = recent.at(-1) ?? '';
@@ -1614,10 +1617,28 @@ async function answer(
       memory.support.checkInstruction = instruction;
       return { body: instruction, memory: { ...memory, language } };
     }
-    const paymentReviewQuestion = pendingDashboard ?? (!newSite && !photo && previousRequest && pendingWithdrawalTurn(previousRequest)
-      ? 'pending_withdrawal_details' : undefined);
-    const paymentDetails = paymentDetailsForReview(newest, paymentReviewQuestion);
-    if (paymentDetails) {
+    const paymentReviewQuestion = pendingDashboard ?? (pointsToWithdrawalEvidence ||
+      !newSite && !photo && previousRequest && pendingWithdrawalTurn(previousRequest) ? 'pending_withdrawal_details' : undefined);
+    const typedDetails = paymentDetailsForReview(newest, paymentReviewQuestion);
+    const activeWithdrawal = openWithdrawalCase(memory);
+    if (pointsToWithdrawalEvidence && !typedDetails && activeWithdrawal?.evidenceMediaId &&
+        (!screenshotMediaId(photo) || screenshotMediaId(photo) === activeWithdrawal.evidenceMediaId)) {
+      return { body: say('Timu tayari ina picha hiyo kwenye ombi lako la kutoa pesa.',
+        'The team already has that screenshot with your withdrawal request.'), memory: { ...memory, language } };
+    }
+    const reviewingWithdrawalImage = !typedDetails && paymentReviewQuestion === 'pending_withdrawal_details' &&
+      (withdrawalStatus === 'screenshot' || pointsToWithdrawalEvidence);
+    const withdrawalImages = reviewingWithdrawalImage && photo ? ('count' in photo ? photo.images ?? [] : [photo]) : [];
+    const withdrawalImage = withdrawalImages.length === 1 ? withdrawalImages[0] : undefined;
+    const screenDetails = withdrawalImage?.mediaId && withdrawalImage.base64
+      ? withdrawalScreenDetails(await readPhotoText(withdrawalImage.base64)) : undefined;
+    const imageForReview = reviewingWithdrawalImage ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId : undefined;
+    const imageNeedsManualReview = Boolean(pointsToWithdrawalEvidence && imageForReview && !screenDetails);
+    if (pointsToWithdrawalEvidence && !typedDetails && !imageForReview) {
+      return withdrawalScreenshotReply({ ...memory, language }, undefined, say);
+    }
+    const paymentDetails = typedDetails ?? screenDetails;
+    if (paymentDetails || imageNeedsManualReview) {
       const payout = paymentReviewQuestion === 'pending_withdrawal_details';
       const voucher = paymentReviewQuestion === 'pending_payment_details' && voucherCheckoutContext(newest, memory.support)
         ? memory.support : undefined;
@@ -1637,10 +1658,10 @@ async function answer(
         system: systemFrom(newest) || voucher?.system || memory.system || memory.systemInUse,
         ...(payout && { paymentKind: 'withdrawal' as const }),
         email: voucher?.email,
-        checkResult: reportedStatus && !/\bHali\b/i.test(paymentDetails)
-          ? paymentDetails + ' · Hali ' + reportedStatus : paymentDetails,
+        checkResult: [paymentDetails, reportedStatus && !/\bHali\b/i.test(paymentDetails ?? '') && 'Hali ' + reportedStatus]
+          .filter(Boolean).join(' · ') || undefined,
         evidenceMediaId: payout
-          ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId
+          ? imageForReview ?? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId
           : voucher && (screenshotMediaId(photo) ?? voucher.evidenceMediaId),
       };
       delete memory.support;
@@ -1650,6 +1671,10 @@ async function answer(
       return { body: paymentReviewQuestion === 'pending_balance_overview'
         ? say('Nimepokea kiasi kinachoonekana na kiasi ulichotarajia. Timu itatumia taarifa hizo kukagua tofauti ya salio.',
           'I have the shown and expected balances. The team will use these amounts to review the discrepancy.')
+        : imageNeedsManualReview ? say('Nimepeleka picha kwa timu ili ihakiki tarehe na kiasi cha ombi la kutoa pesa.',
+          'I’ve shared the screenshot so the team can verify the date and amount of your withdrawal.')
+        : screenDetails ? say('Nimesoma tarehe na kiasi kwenye picha. Nimepeleka maelezo pamoja na picha kwa timu ifuatilie ombi lako la kutoa pesa.',
+          'I found the date and amount on your screenshot. I’ve shared them with the screenshot so the team can check your withdrawal.')
         : say('Nimepokea tarehe na kiasi. Taarifa hizi zinasaidia timu kufuatilia muamala.',
           'I have the date and amount. The team can use these details to trace the transaction.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'payment_review' };
