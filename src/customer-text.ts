@@ -85,7 +85,7 @@ export function symptomOf(text: string) {
   if (/\b(?:vifurushi|kifurushi|packages?)\b/i.test(line) &&
       /\b(?:haihifadhi|havihifadhi|haijasave|nashindwa ku(?:hifadhi|hariri)|siwezi ku(?:hifadhi|hariri)|(?:won.t|doesn.t|can.t|cannot|unable to) (?:save|edit|update)|(?:save|update|edit) (?:fails?|shows an error))\b/i.test(line)) return 'package_edit';
   if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:(?:my|a|the|another|new|omada)\s+){0,3}(?:device|router|access?\s*point|AP|EAP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';
-  if (/\b(?:kifaa|device|router|access point|eap)\b.{0,34}\b(?:kinaonyesha|kiko|kipo|shows?|is|stays?|(?:still )?shows)\s+(?:(?:as|hali ya)\s+)?pending\b/i.test(line)) return 'device_pending';
+  if (/\b(?:kifaa|device|router|access point|eap)\b.{0,34}\b(?:kinaonyesha|kinaandik(?:a|ia|wa)|kiko|kipo|shows?|is|stays?|(?:still )?shows)\s+(?:(?:as|hali ya)\s+)?pending\b/i.test(line)) return 'device_pending';
   if (hotspotPaymentTaken.test(line) && fundsLeft.test(line) &&
       /\b(?:haifany[ai](?: kazi)?|hazifany[ai](?: kazi)?|haingii|hawajaunganishwa|hawapati (?:intaneti|internet|wi-?fi))\b/i.test(line)) return 'access_payment';
   if (reportsPayment.test(line) && (accessAfterPayment.test(line) ||

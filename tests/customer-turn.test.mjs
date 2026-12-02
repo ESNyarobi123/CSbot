@@ -13,6 +13,20 @@ const client = { query: async () => ({ rows: [] }) };
 const chat = (memory = {}) => ({ id: 'playground', account_id: 'a', customer_jid: 'a', stage: 'inquiry', memory });
 const say = (text, memory, history = []) => customerTurn(client, chat(memory), text, history);
 
+test('live chat follow-ups answer the assistant name and bot meaning as distinct questions', async () => {
+  const name = await say('Vp  kilefu chake CSbot  ni nini');
+  assert.match(name.body, /CSolution Bot/);
+  const meaning = await say('Na bot no nn', name.memory, [{ direction: 'outbound', body: name.body }]);
+  assert.match(meaning.body, /Bot ni programu/);
+});
+
+test('a typed device Pending status goes directly to the controller support flow', async () => {
+  const report = await say('Nashida na kifaa changu kinaandikia pending je nifanyahe');
+  assert.match(report.body, /WoteFy.*LubFy/);
+  const system = await say('Wote fy', report.memory);
+  assert.match(system.body, /Pending.*Devices.*Omada Controller/);
+});
+
 test('voucher creation requests use the platform form and keep actual generation failures in support', async () => {
   const first = await say('Hi SSDomada support, I need help with:\n\nCreating vocher', { language: 'en' });
   assert.match(first.body, /WoteFy.*Vouchers → Generate vouchers.*batch name.*package.*quantity/);

@@ -13,6 +13,9 @@ const products = [
   { id: 'ap2', name: 'RG RAP 52 OD', sku: 'RAP52OD', type: 'Stocked', unit: 'pcs',
     brand: 'RUIJIE', category: 'ACCESS POINT', description: '<p>Outdoor AP with detachable antenna, IP65</p>',
     price: { amount: 210000, currency: 'TZS' }, images: [] },
+  { id: 'ruijie-ax', name: 'RUIJIE AX1800', sku: 'AX1800-RG', type: 'Stocked', unit: 'pcs',
+    brand: 'RUIJIE', category: 'OUTDOOR ACCESS POINT', description: '<p>Outdoor AP</p>',
+    price: { amount: 600000, currency: 'TZS' }, images: [] },
   { id: 'ap3', name: 'TP LINK EAP 110', sku: 'EAP110', type: 'Product', unit: 'pcs',
     brand: 'TP LINK', category: 'ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING 70-100 METRES',
     price: { amount: 95000, currency: 'TZS' }, images: [] },
@@ -122,6 +125,19 @@ test('a bare brand after asking for AP photos shows the models within that categ
   assert.match(filtered.body, /EAP 650/);
   assert.doesNotMatch(filtered.body, /COMFLAST|CAT 6/);
   assert.equal(filtered.memory.optionPhotosRequested, true);
+});
+
+test('a brand-only price question offers that brand’s models and leaves the choice open', async () => {
+  const earlier = { id: 'router', name: 'Cudy WR 3000', price: { amount: 150000, currency: 'TZS' } };
+  const quote = await respond(client, conversation({ product: earlier, optionPhotosRequested: true }), 'Ruijie bei gani', []);
+  assert.match(quote.body, /RG RAP 52 OD.*210,000.*\n.*RUIJIE AX1800.*600,000/);
+  assert.match(quote.body, /Ni modeli ipi/);
+  assert.doesNotMatch(quote.body, /Cudy|mita ngapi/);
+  assert.deepEqual(quote.memory.lastOptionIds, ['ap2', 'ruijie-ax']);
+  assert.equal(quote.memory.optionPhotosRequested, false);
+  const selected = await respond(client, conversation(quote.memory), 'Namba 1', []);
+  assert.match(selected.body, /RG RAP 52 OD — TZS 210,000/);
+  assert.doesNotMatch(selected.body, /AX1800/);
 });
 
 test('plural photos after a numbered list use the listed models rather than the previous product', async () => {

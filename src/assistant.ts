@@ -157,6 +157,10 @@ const placeQuestion = /\b(unaishi|mnaishi|mko|mupo|mnapatikana|unapatikana|mahal
  */
 const ownSite = /\b(?:kuunganisha|connect|link|umbali|kilomet\w*|km|mita|wifi|wi-fi|mtandao|internet|intaneti|access point|router|switch|mesh|cable|waya|ofisi zangu|ofisi mbili|ofisi tatu|majengo|jengo)\b/i;
 
+const assistantName = /\bcs[ -]?bot\b/i;
+const asksFullAssistantName = /\b(?:kilefu|kirefu|jina kamili|full name|full form|stand(?:s)? for|inamaanisha nini)\b/i;
+const asksBotMeaning = /^(?:(?:na|je|hivi|kwani|so|and)[ ,]+)*(?:bot\s+(?:n[io]\s+)?(?:nini|nn|maana yake nini)|what(?: is|'s) (?:a |the )?bot|what does bot mean)[?!. ]*$/i;
+
 function fallback(text: string, memory: Conversation['memory']): Decision {
   const language = messageLanguage(text) ?? memory.language ?? 'sw';
   const answer: Decision = {
@@ -166,7 +170,8 @@ function fallback(text: string, memory: Conversation['memory']): Decision {
   const leadingProduct = memory.productOptions?.find(item =>
     [item.name, item.sku].some(value => value?.toLowerCase() === text.trim().toLowerCase()));
   if (leadingProduct) return { ...answer, intent: 'product', query: leadingProduct.name };
-  if (/^(?:(?:wewe|je)\s+)*(?:ni|wewe ni)\s+(?:bot|roboti?|ai|akili (?:bandia|mnemba)|mtu)(?:\s+(?:kweli|halisi|mkuu))?[.!? ]*$|^are you (?:a |an )?(?:bot|robot|ai|human|real person)[.!? ]*$/i.test(text.trim())) {
+  if ((assistantName.test(text) && asksFullAssistantName.test(text)) || asksBotMeaning.test(text.trim()) ||
+      /^(?:(?:wewe|je)\s+)*(?:ni|wewe ni)\s+(?:bot|roboti?|ai|akili (?:bandia|mnemba)|mtu)(?:\s+(?:kweli|halisi|mkuu))?[.!? ]*$|^are you (?:a |an )?(?:bot|robot|ai|human|real person)[.!? ]*$/i.test(text.trim())) {
     answer.intent = 'assistant_identity';
   } else if (/\b(on(gea|gelesha)|zungumza|unganisha|talk|speak|connect|human|agent|mhudumu)\b.{0,28}\b(admin|human|agent|mhudumu|mtu|meneja|support)\b|\b(?:nataka|nahitaji|naomba|need|want)\s+(?:a |an )?(?:mhudumu|human|agent)\b|^(admin|agent|mhudumu|human)[.!? ]*$/i.test(text.trim())) {
     answer.intent = 'human';
@@ -2220,7 +2225,10 @@ async function answer(
     /\b(?:mnazouza|mnazouzia|mnazo|mlizonazo|nionyeshe|zilizo stock|show me|do you (?:sell|stock|carry)|you (?:sell|stock|carry))\b/i.test(newest);
   const selectingBrand = memory.productOptions?.length &&
     brandText.trim().replace(/[.!?]+$/, '').trim().replace(/^(?:za|ya|by|from)\s+/i, '').toLowerCase() === brandName?.toLowerCase();
-  const brandFilter = !onlyDetect && !photo && brandName && (browsingBrand || selectingBrand) &&
+  const brandPrice = Boolean(brandName) && !modelQuery(newest) &&
+    /\b(?:bei|price|cost|gharama|how much|kiasi gani)\b/i.test(newest) && !serviceQuestion(newest) &&
+    !/\b(?:mfumo|system|portal|billing|subscription|mpango|plan|package|kifurushi|kwa mwezi|monthly|setup|kusanidi|kuweka|kuunganisha)\b/i.test(newest);
+  const brandFilter = !onlyDetect && !photo && brandName && (browsingBrand || selectingBrand || brandPrice) &&
     !supportQuestion(newest) && !quotationWords.test(newest) ? brandName : undefined;
   const otherDevices = /\b(?:nyingine|zingine|zengine|nyengine|kingine|kingene|alternatives?|other|more)\b/i.test(newest) &&
     (namesEquipment || /^(?:(?:na )?aina (?:nyingine|zingine)(?: je)?|nyingine|zingine|kingine|more|other ones?|alternatives?)[?!. ]*$/i.test(newest.trim()));
@@ -2381,7 +2389,7 @@ async function answer(
     decision.query = '';
   }
   decision.sendImage = asksForProductPhoto(newest) ||
-    Boolean((selectedOption || (brandFilter && !browsingBrand)) && memory.optionPhotosRequested);
+    Boolean((selectedOption || (brandFilter && selectingBrand)) && memory.optionPhotosRequested);
   if (decision.sendImage && decision.intent === 'general') {
     decision.intent = 'product';
     decision.query = modelQuery(newest);
@@ -2398,6 +2406,12 @@ async function answer(
   const standalonePrice = devicePrice || (decision.intent === 'product' && decision.hardwarePriceOnly && priceWords.test(newest)
     && !quotationWords.test(newest) && !installationWords.test(newest) && !cableWords.test(newest));
   if (!onlyDetect && !photo && decision.intent === 'assistant_identity') {
+    if (assistantName.test(newest) && asksFullAssistantName.test(newest)) return result(say(
+      'CSbot ni kifupi cha *CSolution Bot*, msaidizi wa Connect Solution.',
+      'CSbot is short for *CSolution Bot*, the Connect Solution assistant.'));
+    if (asksBotMeaning.test(newest.trim())) return result(say(
+      'Bot ni programu inayofanya kazi yenyewe. Kwa mfano, mimi nasoma maswali unayotuma WhatsApp na kukujibu.',
+      'A bot is a program that performs tasks automatically. For example, I read and answer questions you send on WhatsApp.'));
     return result(say('Mimi ni CSbot, msaidizi wa kidijitali wa Connect Solution. Ukihitaji msaada wa mhudumu, naweza kukuunganisha na timu yetu.',
       'I’m CSbot, Connect Solution’s digital assistant. I can connect you to our team when you need a person.'));
   }
@@ -3270,20 +3284,23 @@ async function answer(
     }
     try {
       const customerBrand = statedBrand;
-      const choice = selectedOption ?? memory.productOptions?.find(item => [item.name, item.sku].some(value =>
-        value?.toLowerCase() === decision.query.toLowerCase()));
+      const choice = selectedOption ?? (brandPrice ? undefined : memory.productOptions?.find(item => [item.name, item.sku].some(value =>
+        value?.toLowerCase() === decision.query.toLowerCase())));
       // The model often keeps the shared model number and drops the brand, so
       // "Comfast AP 3000" was searched as "AP 3000" and answered with Cudy.
       const lookup = decision.query && customerBrand && !customerBrand.test(decision.query) && !rememberedCoverage ? newest : decision.query;
-      const isApList = Boolean(rememberedCoverage) || (brandFilter && (browsingBrand ? deviceQuery(newest) === 'access point' : memory.optionQuery === 'access point')) ||
+      const isApList = Boolean(rememberedCoverage) || (brandFilter && (selectingBrand ? memory.optionQuery === 'access point' : deviceQuery(newest) === 'access point')) ||
         (brandedRange && coverageFollowup);
       const items = choice && (!customerBrand || customerBrand.test(`${choice.name} ${choice.sku ?? ''}`))
         ? [choice] : lookup ? (await searchProducts(lookup, rememberedCoverage ? 60 : undefined)).items : [memory.product!];
       // A category request ("access point") is answered with devices; the loose
       // catalog search also returns the cable and the fitting services.
       const categoryOnly = !modelQuery(newest) && Boolean(deviceQuery(newest)) && !cableWords.test(newest);
-      if (categoryOnly) {
-        const devices = items.filter(soldAsDevice);
+      if (categoryOnly || brandPrice) {
+        const requestedCategory = brandPrice ? deviceQuery(newest) : '';
+        const devices = items.filter(item => soldAsDevice(item) &&
+          (!requestedCategory || requestedCategory === 'access point' ||
+            catalogueDeviceCategory(item.name, 'category' in item && typeof item.category === 'string' ? item.category : '') === requestedCategory));
         items.splice(0, items.length, ...devices);
       }
       if (isApList) {
@@ -3332,7 +3349,7 @@ async function answer(
       // item the customer means.
       if (!scored.length) return result(await missingProduct(decision.query ?? '', newest, memory, say, voice));
       const best = !brandFilter && !coverageFollowup && scored[0]?.score > 0 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].item : undefined;
-      if ((items.length > 1 && exact.length !== 1 && !best) || (isApList && coverageFollowup)) {
+      if ((items.length > 1 && (brandPrice || exact.length !== 1 && !best)) || (isApList && coverageFollowup)) {
         const meters = rememberedCoverage ?? coverageMeters(newest);
         // A stated distance is a requirement, so the datasheet decides the order:
         // "mita 300" must lead with the device that reaches 300 m even when the
@@ -3367,6 +3384,7 @@ async function answer(
         }
         memory.productOptions = shortlist.slice(0, 6).map(item => {
           const option = optionOf(item);
+          if (brandPrice) delete option.coverage;
           const value = stated.get(item.id);
           if (value) option.coverage = value;
           return option;
@@ -3444,6 +3462,8 @@ async function answer(
           return result(parts.join('\n\n'));
         }
         const choices = optionLines(listed);
+        if (brandPrice) return result(say(`Bei za vifaa vya ${brandName} kwenye katalogi`, `${brandName} equipment prices in the catalog`)
+          + '\n' + choices + say('\n\nNi modeli ipi unayotaka nikueleze zaidi?', '\n\nWhich model would you like to know more about?'));
         const fleetLine = shownOffFleet.length
           ? say(`\n\nKwa kuwa unatumia Omada, EAP ndizo zinazoingia kwenye controller yako; ${shownOffFleet.map(item => item.name).join(', ')} zinahitaji mfumo wao.`,
             `\n\nSince you run Omada, the EAP units join your controller; ${shownOffFleet.map(item => item.name).join(', ')} need their own system.`)
