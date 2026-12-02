@@ -2335,20 +2335,18 @@ async function answer(
   const previousQuestion = shortReference ? [...history].reverse().find(line => line.direction === 'inbound')?.body : undefined;
   const knowledgeQuery = previousQuestion ? newest + '\n' + previousQuestion.slice(0, 240) : newest;
   const knowledge = onlyDetect || knownSymptom || inventoryRequest || beginnerRequest ? [] : await retrieveKnowledge(client, knowledgeQuery, systemFrom(newest) || memory.system);
-  if (reusableKnowledgeQuestion(newest)) {
-    const article = relevantKnowledge(newest, knowledge);
-    if (article) {
-      const language = messageLanguage(newest) ?? memory.language ?? 'sw';
-      const written = await writeKnowledgeReply(client, conversation.id === 'playground' ? undefined : conversation.id, article.id, {
-        question: newest, language, facts: `APPROVED KNOWLEDGE — ${article.title}\n${article.content}`,
-      });
-      if (written) {
-        memory.trace = [`Answered from knowledge: ${article.title}`, 'cached' in written
-          ? 'Reused this chat’s answer from the current approved entry'
-          : 'Composed from the approved entry'];
-      }
-      return { body: written?.answer ?? [article.content, article.source_url].filter(Boolean).join('\n'),
-        memory: { ...memory, language } };
+  const reusable = reusableKnowledgeQuestion(newest);
+  const attemptedArticle = reusable ? relevantKnowledge(newest, knowledge) : undefined;
+  if (attemptedArticle) {
+    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const written = await writeKnowledgeReply(client, conversation.id === 'playground' ? undefined : conversation.id, attemptedArticle.id, {
+      question: newest, language, facts: `APPROVED KNOWLEDGE — ${attemptedArticle.title}\n${attemptedArticle.content}`,
+    });
+    if (written) {
+      memory.trace = [`Answered from knowledge: ${attemptedArticle.title}`, 'cached' in written
+        ? 'Reused this chat’s answer from the current approved entry'
+        : 'Composed from the approved entry'];
+      return { body: written.answer, memory: { ...memory, language } };
     }
   }
   const detected = fallback(newest, memory);
@@ -3616,12 +3614,11 @@ async function answer(
     return result(decision.reply.trim());
   }
   const fact = relevantKnowledge(newest, knowledge);
-  if (fact) {
+  if (fact && !attemptedArticle) {
     // An explanation ("nieleze mesh", "kwanini AP inahitaji router") is written
     // from the approved entry plus what this customer already told us, so it
     // answers their situation instead of pasting the whole article.
     const regionQ = regionQuestion(newest);
-    const reusable = reusableKnowledgeQuestion(newest);
     const written = await compose({
       question: newest, language: decision.language,
       facts: [
@@ -3639,7 +3636,6 @@ async function answer(
       memory.trace = [`Answered from knowledge: ${fact.title}`, 'Composed from the approved entry and relevant context'];
       return result(written.answer);
     }
-    return result([fact.content, fact.source_url].filter(Boolean).join('\n'));
   }
   if (memory.facts?.equipment) {
     return result(say('Kwa vifaa ulivyotaja, unapanga hotspot ya ndani au ya nje?',

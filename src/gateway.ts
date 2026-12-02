@@ -142,7 +142,14 @@ class Session {
       return;
     }
     const content = normalizeMessageContent(message.message);
-    if (!content || content.protocolMessage || content.reactionMessage || content.senderKeyDistributionMessage) return;
+    if (!content || content.protocolMessage || content.reactionMessage || content.senderKeyDistributionMessage) {
+      if (!historical && !message.key.fromMe) {
+        log.info({ account: this.account.id,
+          reason: content?.protocolMessage ? 'protocol' : content?.reactionMessage ? 'reaction'
+            : content?.senderKeyDistributionMessage ? 'sender_key' : 'empty' }, 'WhatsApp event has no customer turn');
+      }
+      return;
+    }
     const jid = jidNormalizedUser(rawJid);
     const alt = message.key.remoteJidAlt ??
       (isLidUser(jid) ? await socket.signalRepository.lidMapping.getPNForLID(jid) : undefined);

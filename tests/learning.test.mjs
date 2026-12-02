@@ -34,6 +34,22 @@ test('a short definition question finds a published article with the exact topic
   assert.equal(relevantKnowledge('Bei ya Mesh ni nini?', [unrelated, mesh]), undefined);
 });
 
+test('a failed knowledge draft falls through without sending the internal article', async (t) => {
+  const { customerTurn } = await import('../dist/assistant.js');
+  const article = { id: 'mesh', title: 'Mesh', system: 'general',
+    content: 'Mesh huunganisha access points.\n\nInternal guide: advanced controller provisioning checklist.',
+    source_url: 'https://example.test/internal-guide' };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{
+    finish_reason: 'stop', message: { content: '{}' },
+  }] }));
+  for (const question of ['Mesh ni nini?', 'Naomba ufafanuzi kuhusu controller provisioning checklist']) {
+    const outcome = await customerTurn({ query: async () => ({ rows: [article] }) },
+      { id: 'playground', stage: 'inquiry', memory: { language: 'sw' } }, question, []);
+    assert.doesNotMatch(outcome.body, /Internal guide|example\.test|checklist/);
+    assert.ok(outcome.body.trim());
+  }
+});
+
 test('an approved answer is cached only for the same chat and current article contents', async (t) => {
   const entries = new Map();
   const client = { query: async (sql, [chat, hash, content]) => {

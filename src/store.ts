@@ -146,6 +146,7 @@ export async function ingest(message: Incoming) {
       if (!historical && message.kind === 'text' && message.quotedProviderId) {
         await applyAdminSupportReply(client, message, phone);
       }
+      if (!historical) log.info({ account: accountId }, 'WhatsApp inbound routed to admin handling');
       return;
     }
     let conversation = await row<Conversation>(client, `SELECT c.* FROM contact_aliases a
@@ -189,7 +190,10 @@ export async function ingest(message: Incoming) {
         WHERE conversation_id=$1 AND provider_id=$2 AND direction='inbound'`,
       [conversation.id, message.providerId, media.id]);
     }
-    if (!inserted) return conversation.id;
+    if (!inserted) {
+      if (!historical && !fromMe) log.info({ account: accountId }, 'WhatsApp inbound already in message history');
+      return conversation.id;
+    }
     if (!historical && inserted.kind.startsWith('history:')) {
       await client.query('UPDATE messages SET kind=$2, received_at=clock_timestamp() WHERE id=$1',
         [inserted.id, message.kind]);
@@ -215,6 +219,8 @@ export async function ingest(message: Incoming) {
         AND occurred_at > $2::timestamptz - interval '3 hours' LIMIT 1`, [conversation.id, message.occurredAt]);
       if (conversation.mode === 'human' || answering) await setMode(client, conversation.id, 'human');
     }
+    if (!historical && !fromMe) log.info({ account: accountId, message: inserted.id, mode: conversation.mode },
+      'WhatsApp inbound queued for processing');
     return conversation.id;
   });
 }
