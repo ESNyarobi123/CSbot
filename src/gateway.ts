@@ -13,7 +13,7 @@ import { seal } from './secrets.js';
 import { protectSignalLogs } from './signal-log.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
-import { classifyWhatsAppUpsert, reconnectDrainMs } from './whatsapp-upsert.js';
+import { classifyWhatsAppUpsert, reconnectWindow } from './whatsapp-upsert.js';
 
 interface Account {
   id: string;
@@ -21,6 +21,7 @@ interface Account {
   mode: 'mock' | 'baileys';
   status: string;
   session_version: number;
+  last_whatsapp_online_at: Date | null;
   pairing_phone: string | null;
   pending_pairing_id: string | null;
 }
@@ -79,9 +80,18 @@ class Session {
   private blocked = false;
   private lastBadSessionRetryAt?: number;
   private disconnectedAt?: number;
+  private checkpointAfter = 0;
 
   constructor(public account: Account) {
     this.blocked = blockedLinkStates.includes(account.status);
+    if (account.mode === 'baileys' && !this.blocked) {
+      this.disconnectedAt = reconnectWindow(account.last_whatsapp_online_at?.getTime(), Date.now())?.from;
+      if (this.disconnectedAt !== undefined) log.info({ account: account.id }, 'Restored WhatsApp reconnect checkpoint');
+    }
+  }
+
+  canCheckpoint(now: number) {
+    return this.account.mode === 'baileys' && this.open && now >= this.checkpointAfter;
   }
 
   /** The gateway re-reads accounts every tick so a pairing request is picked up without a restart. */
@@ -312,13 +322,19 @@ class Session {
     });
     let hadConnected = false;
     const connectedAttemptAt = Date.now();
-    const recovery = this.disconnectedAt === undefined ? undefined
-      : { from: this.disconnectedAt, until: connectedAttemptAt + reconnectDrainMs };
+    let recovery = reconnectWindow(this.disconnectedAt, connectedAttemptAt);
+    // Preserve the old checkpoint if a restart interrupts the offline delivery window itself.
+    this.checkpointAfter = recovery?.until ?? 0;
     let drained = false;
     this.socket = socket;
     socket.ev.on('creds.update', () => this.onEvent(async () => { await auth.saveCreds(); }));
     socket.ev.on('connection.update', update => {
       if (this.socket !== socket || this.stopped) return;
+      if (update.isNewLogin || update.qr) {
+        recovery = undefined;
+        this.disconnectedAt = undefined;
+        this.checkpointAfter = 0;
+      }
       if (update.receivedPendingNotifications) drained = true;
       if (update.connection === 'close') {
         this.open = false;
@@ -576,7 +592,7 @@ try {
   }
   let lastBeat = 0;
   while (!stopping) {
-    const accounts = (await owner.query<Account>(`SELECT id,phone,mode,status,session_version,pairing_phone,
+    const accounts = (await owner.query<Account>(`SELECT id,phone,mode,status,session_version,pairing_phone,last_whatsapp_online_at,
       CASE WHEN NOT pairing_error AND pairing_code IS NULL AND pairing_requested_at >
         now()-($1::int * interval '1 ms') THEN pairing_request_id END AS pending_pairing_id
       FROM accounts WHERE enabled`, [codeRequestMs])).rows;
@@ -599,6 +615,11 @@ try {
     // Health checks read this row; writing it every ten seconds also proves the DB connection is alive.
     if (Date.now() - lastBeat > 10000) {
       lastBeat = Date.now();
+      const connected = [...sessions.values()].filter(session => session.canCheckpoint(lastBeat)).map(session => session.account);
+      if (connected.length) await owner.query(`UPDATE accounts a SET last_whatsapp_online_at=now()
+        FROM unnest($1::text[], $2::integer[]) AS online(id,version)
+        WHERE a.id=online.id AND a.session_version=online.version AND a.enabled AND a.status='connected'`,
+      [connected.map(account => account.id), connected.map(account => account.session_version)]);
       await beat('whatsapp-gateway', { sessions: sessions.size, accounts: accounts.length });
     }
     if (!stopping) await sleep(500);

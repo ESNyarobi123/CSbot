@@ -122,6 +122,7 @@ class AdminController {
     const patch = read(z.object({ enabled: z.boolean() }), body);
     const result = await row(db, `UPDATE accounts SET enabled=$2,
       status=CASE WHEN $2 THEN status ELSE 'offline' END,
+      last_whatsapp_online_at=CASE WHEN $2 THEN last_whatsapp_online_at ELSE NULL END,
       qr=CASE WHEN $2 THEN qr ELSE NULL END,qr_at=CASE WHEN $2 THEN qr_at ELSE NULL END,
       pairing_phone=CASE WHEN $2 THEN pairing_phone ELSE NULL END,
       pairing_code=CASE WHEN $2 THEN pairing_code ELSE NULL END,
@@ -180,7 +181,7 @@ class AdminController {
     return transaction(async client => {
       const result = await row(client, `UPDATE accounts SET status='offline',qr=NULL,qr_at=NULL,
         pairing_phone=NULL,pairing_code=NULL,pairing_request_id=NULL,pairing_code_at=NULL,
-        pairing_requested_at=NULL,pairing_error=false,session_version=session_version+1
+        pairing_requested_at=NULL,pairing_error=false,session_version=session_version+1,last_whatsapp_online_at=NULL
         WHERE id=$1 AND mode='baileys' RETURNING id,status`, [id]);
       if (!result) throw new NotFoundException('Baileys account not found');
       await client.query('DELETE FROM whatsapp_auth WHERE account_id=$1', [id]);

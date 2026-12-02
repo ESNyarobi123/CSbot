@@ -3,6 +3,12 @@ const clockSkewMs = 60_000;
 const maxRecoveredAgeMs = 30 * 60_000;
 export const reconnectDrainMs = 90_000;
 
+export function reconnectWindow(from: number | undefined, now: number) {
+  if (from !== undefined && Number.isFinite(from) && from > 0 && from <= now) {
+    return { from, until: now + reconnectDrainMs };
+  }
+}
+
 /** Only a known outage expands the live window for offline append events. */
 export function classifyWhatsAppUpsert(type: 'notify' | 'append', fromMe: boolean, timestamp: number, receivedAt: number,
   recovery?: { from: number; until: number }) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyWhatsAppUpsert, reconnectDrainMs } from '../dist/whatsapp-upsert.js';
+import { classifyWhatsAppUpsert, reconnectDrainMs, reconnectWindow } from '../dist/whatsapp-upsert.js';
 
 const receivedAt = Date.UTC(2026, 11, 2, 6, 30);
 const timestamp = receivedAt / 1000;
@@ -31,4 +31,14 @@ test('a confirmed outage recovers older direct messages only during the reconnec
     { ...recovery, from: receivedAt - 40 * 60_000 }), 'history');
   assert.equal(classifyWhatsAppUpsert('append', false, timestamp - 12 * 60, recovery.until + 1, recovery), 'history');
   assert.equal(classifyWhatsAppUpsert('append', true, timestamp - 12 * 60, receivedAt, recovery), 'history');
+});
+
+test('a previous online checkpoint provides the same limited window after a process restart', () => {
+  const persisted = new Date(receivedAt - 15 * 60_000);
+  const recovery = reconnectWindow(persisted.getTime(), receivedAt);
+  assert.deepEqual(recovery, { from: persisted.getTime(), until: receivedAt + reconnectDrainMs });
+  assert.equal(classifyWhatsAppUpsert('append', false, timestamp - 12 * 60, receivedAt, recovery), 'recovered');
+  assert.equal(classifyWhatsAppUpsert('append', false, timestamp - 17 * 60, receivedAt, recovery), 'history');
+  assert.equal(reconnectWindow(undefined, receivedAt), undefined);
+  assert.equal(reconnectWindow(receivedAt + 60_000, receivedAt), undefined);
 });
