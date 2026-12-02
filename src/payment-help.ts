@@ -76,7 +76,7 @@ export function pendingStatusScreen(text: string, memory: Conversation['memory']
   const checkingPortal = memory.support?.waitingFor === 'check' && symptomOf(memory.support.problem ?? '') === 'redirect';
   if (!checkingPortal) return;
   const reply = text.trim().replace(/[.!?]+$/, '').trim();
-  if (/^(?:(?:naona|inaonyesha|inaandika|inaonekana|i (?:see|have)|it (?:says|shows)(?: as)?)\s+)?pending(?:[,. ]+(?:naona|mkuu|kaka|boss))?$/i.test(reply)) {
+  if (/^(?:(?:bado|still)\s+)?(?:(?:naona|inaonyesha|inaandika|inaonekana|i (?:see|have)|it (?:says|shows)(?: as)?)\s+)?pending(?:[,. ]+(?:naona|mkuu|kaka|boss))?$/i.test(reply)) {
     if (memory.dashboardQuestion === 'pending_payment_details') return 'payment';
     if (memory.dashboardQuestion === 'pending_withdrawal_details' || memory.dashboardQuestion === 'pending_payment_type') return;
     return 'clarify';

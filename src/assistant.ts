@@ -1504,7 +1504,15 @@ async function answer(
         return withdrawalScreenshotReply({ ...memory, language, system }, image.mediaId, say);
       }
     }
-    const pendingScreen = !newSite && pendingStatusScreen(newest, memory);
+    let pendingScreen = !newSite && pendingStatusScreen(newest, memory);
+    if (!pendingScreen && !newSite && !photo && !pendingDashboard && !withdrawalStatus && !memory.support?.problem &&
+        previousRequest && symptomOf(previousRequest) === 'redirect') {
+      const system = systemFrom(previousRequest) || memory.support?.system || memory.systemInUse || memory.system ||
+        (memory.handoffPending ? memory.lastSupport?.system : undefined);
+      const support = { ...memory.support, system, problem: previousRequest.slice(0, 500), waitingFor: 'check' as const };
+      pendingScreen = pendingStatusScreen(newest, { ...memory, support });
+      if (pendingScreen) memory.support = support;
+    }
     if (!newSite && !photo && !pendingDashboard && !withdrawalStatus) {
       memory.support = pendingDeviceFromHistory(newest, history, memory.support, say) ?? memory.support;
     }

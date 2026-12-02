@@ -722,6 +722,23 @@ test('a short Pending reply during a portal check clarifies the screen and follo
   assert.equal(first.memory.dashboardQuestion, 'pending_status_screen');
   assert.equal(first.handoff, undefined);
   assert.deepEqual(first.memory.support, support);
+  const earlier = [
+    { direction: 'inbound', body: support.problem },
+    { direction: 'outbound', body: 'Je, unaona nini kwenye skrini kwa sasa?' },
+  ];
+  for (const message of ['Pending naona', 'Bado inaonyesha Pending']) {
+    const recovered = await say(message, { systemInUse: 'wotefy' }, earlier);
+    assert.equal(recovered.memory.dashboardQuestion, 'pending_status_screen');
+    assert.equal(recovered.memory.support.problem, support.problem);
+    assert.equal(recovered.handoff, undefined);
+    assert.match((await say('Kwenye portal', recovered.memory)).body, /browser/);
+    assert.match((await say('Muamala wa malipo', recovered.memory)).body, /historia ya malipo/);
+  }
+  const changed = await say('Pending naona', {}, [...earlier,
+    { direction: 'inbound', body: 'Nataka kutoa pesa kwenye mfumo mbona inakawia kutoka' },
+    { direction: 'outbound', body: 'Unaona hali gani kwenye ombi la kutoa sasa?' },
+  ]);
+  assert.notEqual(changed.memory.dashboardQuestion, 'pending_status_screen');
   const screen = await say('Kwenye portal', first.memory);
   assert.match(screen.body, /Settings.*browser/);
   assert.equal(screen.memory.dashboardQuestion, undefined);
