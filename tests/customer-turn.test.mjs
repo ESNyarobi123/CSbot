@@ -1935,6 +1935,15 @@ test('selecting equipment for billing is distinct from selecting the billing pla
   assert.match(platform.body, /ningependekeza \*LubFy\*/);
   const quote = await say('Bei ya router gani kwa wifi billing?', { language: 'sw' });
   assert.doesNotMatch(quote.body, /kazi mbili/);
+  const home = await say('Router gani nzuri kwa Wi-Fi ya nyumbani?', { language: 'sw' });
+  assert.doesNotMatch(home.body, /kusimamia kuingia kupitia portal/);
+});
+
+test('a portal setup cost question clarifies the fee instead of listing subscriptions', async () => {
+  const actual = await say('Ruijie kuweka huu mfumo ni kiasi gani');
+  assert.match(actual.body, /kusanidi portal.*au ada ya mfumo kwa mwezi\?.*modeli/);
+  const cudy = await say('How much to set up the portal on my Cudy?', { language: 'en' });
+  assert.match(cudy.body, /one-time fee.*or the monthly subscription/);
 });
 
 test('a generic router or Comfast gets no automatic compatibility recommendation', async () => {

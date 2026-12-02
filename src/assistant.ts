@@ -748,7 +748,7 @@ export function systemAdvice(
 }
 
 async function billingEquipment(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string, classified = false) {
-  const platform = /\b(?:wi[ -]?fi|hotspot|billing|vocha|vouchers?|wote[ -]?fy|lub[ -]?fy|ss[ -]?domada)\b/i;
+  const platform = /\b(?:hotspot|billing|vocha|vouchers?|wote[ -]?fy|lub[ -]?fy|ss[ -]?domada)\b|\b(?:kuuza|sell(?:ing)?)\s+wi[ -]?fi\b/i;
   const selectingPlatform = /\b(?:mfumo|system|platform)\s+(?:upi|gani)\b|\bwhich\s+(?:billing\s+)?(?:platform|system)\b/i;
   const equipment = '(?:cudy|mikrotik|omada|ruijie|reyee|unifi|ubiquiti|cambium|comfast|modeli?|router|access point|kifaa|vifaa|device|equipment)';
   const selection = new RegExp(`\\b${equipment}\\s+(?:ipi|gani|upi|kipi|vipi|bora)\\b|\\b(?:which|what|best|recommend(?: a)?)\\s+${equipment}\\b`, 'i');
@@ -2288,6 +2288,15 @@ async function answer(
       supportSystemAnswer(newest);
     const setup = !namingSupportSystem && installationGuide(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (setup) return { body: setup, memory: { ...memory, language } };
+    if (!photo && namesNewDevice(newest) && !quotationWords.test(newest) && !supportQuestion(newest) &&
+        /\b(?:kuweka|kusanidi|kuunganisha|setting up|set up|configur\w*)\b.{0,30}\b(?:mfumo|portal|system|wotefy|lubfy)\b/i.test(newest) &&
+        (priceWords.test(newest) || /\b(?:kiasi gani|gharama|how much)\b/i.test(newest)) &&
+        !/\b(?:per month|monthly|kwa mwezi|kifurushi|subscription|package|plan)\b/i.test(newest)) {
+      return { body: language === 'en'
+        ? 'Are you asking for a one-time fee to set up the portal on your device, or the monthly subscription? If you mean setup, share the device model so I can check what it needs.'
+        : 'Unauliza gharama ya kusanidi portal kwenye kifaa chako mara moja, au ada ya mfumo kwa mwezi? Kama ni usanidi, niambie modeli ya kifaa ili niangalie kinachohitajika.',
+      memory: { ...memory, language } };
+    }
     const equipment = !photo && await billingEquipment(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (equipment) return { body: equipment, memory: { ...memory, language } };
     const recommendation = billingRecommendation(newest, memory, (sw, en) => language === 'en' ? en : sw);
