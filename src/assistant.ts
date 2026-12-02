@@ -8,6 +8,7 @@ export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
 import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, passwordRecoveryHelp, passwordRecoveryIssue, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
+import { salesRankingTurn } from './sales-ranking.js';
 import { confirmsProforma, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, type IncomingPhoto } from './product-photo.js';
@@ -1295,6 +1296,7 @@ async function answer(
     delete memory.dashboardPackageSystem;
     delete memory.deviceIdentification;
     delete memory.commissionCheck;
+    delete memory.salesRanking;
     delete memory.optionPhotosRequested;
     delete memory.alternativePhotos;
     delete memory.priceNegotiation;
@@ -1707,6 +1709,13 @@ async function answer(
     const expandedHotspot = !photo && !quotationWords.test(newest) &&
       extraOmadaAccessPoint(newest, memory, say, previousCustomerText, pendingExpansion);
     if (expandedHotspot) return { body: expandedHotspot.body, memory: { ...memory, language, omadaExpansion: expandedHotspot.context } };
+    const ranking = !photo && !quotationWords.test(newest) && !supportQuestion(newest) &&
+      salesRankingTurn(newest, memory.salesRanking, memory.systemInUse, say);
+    if (ranking) {
+      memory.salesRanking = ranking.pending;
+      return { body: ranking.body, memory: { ...memory, language } };
+    }
+    if (!smallTalkOnly(newest)) delete memory.salesRanking;
     const previousTopic = previousCustomerText && dashboardTopic(previousCustomerText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);

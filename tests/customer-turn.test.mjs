@@ -41,6 +41,21 @@ test('a follow-up about a previous support screenshot keeps WoteFy and asks what
   assert.doesNotMatch(separate.body, /picha ya awali/);
 });
 
+test('monthly seller rankings clarify the group and platform and keep the original period', async () => {
+  const first = await say('Tupe list la wauzaji bora wa November');
+  assert.match(first.body, /resellers.*mawakala.*November/);
+  const agents = await say('Mawakala', first.memory);
+  assert.match(agents.body, /ripoti ya WoteFy au LubFy/);
+  const wotefy = await say('WoteFy', agents.memory);
+  assert.match(wotefy.body, /Super Admin.*Milestone → Custom.*November.*Agent economics/);
+  assert.equal(wotefy.memory.salesRanking, undefined);
+  const lubfy = await say('Top resellers of LubFy in November 2026', { language: 'en' });
+  assert.match(lubfy.body, /Overview → Top resellers.*November 2026.*ask an admin/);
+  const commissions = await say('May I see the top agents for LubFy?', { language: 'en' });
+  assert.match(commissions.body, /Milestone → Custom.*Top agents by commission/);
+  assert.doesNotMatch(commissions.body, /for May/);
+});
+
 test('voucher creation requests use the platform form and keep actual generation failures in support', async () => {
   const first = await say('Hi SSDomada support, I need help with:\n\nCreating vocher', { language: 'en' });
   assert.match(first.body, /WoteFy.*Vouchers → Generate vouchers.*batch name.*package.*quantity/);

@@ -49,6 +49,7 @@ export interface Conversation {
     withdrawalEvidenceMediaId?: string;
     withdrawalReportedStatus?: 'Pending' | 'Completed' | 'CompletedNotReceived';
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
+    salesRanking?: import('./sales-ranking.js').SalesRanking;
     product?: { id: string; name: string };
     /** The device just discussed, which can differ from the one on the quote. */
     discussedProduct?: { id: string; name: string };
