@@ -40,9 +40,15 @@ export async function understandAdminSupportReply(message: string): Promise<Admi
   return { kind: result.kind, text: result.text.trim() };
 }
 
+export function customerResolvedIssue(message: string) {
+  const text = message.trim().replace(/[\s.!,\p{S}\uFE0F]+$/u, '');
+  return /^(?:(?:asante|thanks|thank you)[ ,.]+)*(?:nime(?:sha)?(?:tatua|rekebisha)|nimesolve|(?:i\s+(?:have\s+)?|i've\s+)(?:fixed|solved|sorted) (?:it|the issue))(?:\s+(?:tayari?|hilo|tatizo|already|now|ai wetu|mkuu|boss|asante))*$/i.test(text);
+}
+
 export async function supportConfirmation(message: string, currentIssue?: string) {
   const plain = message.trim();
   if (/[?？]/.test(plain)) return 'unrelated';
+  if (customerResolvedIssue(plain)) return 'confirmed';
   if (/^(?:bado haifanyi kazi|bado haijatatuliwa|it still does not work)[.! ]*$/i.test(plain)) return 'still_broken';
   if (/^(?:imepona|imefanya kazi|inafanya kazi sasa|imerekebika|it works now)[.! ]*$/i.test(plain)) return 'confirmed';
   const normalized = plain.toLowerCase()

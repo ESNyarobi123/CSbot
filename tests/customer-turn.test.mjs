@@ -807,6 +807,31 @@ test('informal questions about payout delays explain the process and keep the wi
   assert.notEqual(guest.memory.dashboardQuestion, 'pending_withdrawal_details');
 });
 
+test('customer-reported resolutions close only the matching support context', async () => {
+  const solved = 'Nimetatua tayar Ai wetu 😊';
+  const reply = await say(solved);
+  assert.match(reply.body, /umepata suluhisho/);
+  assert.equal(reply.confirmedSupportCheck, undefined);
+  const withCase = await say(solved, { support: { problem: 'Portal haifunguki', system: 'wotefy', waitingFor: 'check' } });
+  assert.equal(withCase.confirmedSupportCheck, true);
+  assert.equal(withCase.memory.supportUpdate.status, 'resolved');
+  assert.equal(withCase.memory.support, undefined);
+  const partial = await say('Nimetatua moja ila nyingine bado haifanyi kazi', { support: { problem: 'Portal haifunguki', waitingFor: 'check' } });
+  assert.notEqual(partial.memory.supportUpdate?.status, 'resolved');
+  const withdrawal = 'Nisaidie nimewithdraw pesa toka saa 1 ila bd azijaingia kwenye cm';
+  const sent = await say('Zimeingia', { support: { waitingFor: 'problem' } }, [
+    { direction: 'inbound', body: withdrawal }, { direction: 'outbound', body: 'Bado hazijaingia?' },
+  ]);
+  assert.match(sent.body, /fedha zimefika/);
+  assert.equal(sent.memory.lastSupport.problem, withdrawal);
+  assert.equal(sent.memory.supportUpdate.status, 'resolved');
+  assert.equal(sent.stage, undefined);
+  const unrelated = await say('Zimeingia', { support: { problem: 'Portal haifunguki', waitingFor: 'check' } });
+  assert.doesNotMatch(unrelated.body, /fedha zimefika/);
+  const late = await say('Sema umechelewa kujibu, nilikua nankipengele jana sasa');
+  assert.match(late.body, /kuchelewa kwa jibu.*kipengele cha jana/);
+});
+
 test('a Pending device screen remains a device check when the customer confirms the plan is active', async () => {
   const screen = supportScreenFromText('Pending\nRetry Portal Forget Delete\nConnected clients');
   assert.equal(screen.screenProblem, 'device_pending');

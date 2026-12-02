@@ -24,9 +24,9 @@ const paymentTypeAnswer = /^(?:(?:ni|ya|ni ya|kuhusu|it.s|it is|a|the)\s+)*(?:ku
 
 export function pendingWithdrawalTurn(text: string, question?: string, photo = false, completedPreviously = false) {
   const ongoing = question === 'pending_withdrawal_details';
-  const late = /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i;
+  const late = /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
-  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)(?:toa\s+(?:pesa|fedha|salio|h?ela)|fanya\s+(?:withdraw(?:al)?|payout)|omba\s+kutoa)\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
+  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)(?:toa\s+(?:pesa|fedha|salio|h?ela)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
   const notReceived = /\b(?:sijapokea|hajapokea|haija(?:fika|ingia|toka)|(?:haven.t|hasn.t|have not|has not|didn.t|did not) received?|(?:not|never) received|nothing (?:arrived|has arrived))\b/i;
   if ((ongoing || reportedWithdrawal || withdrawal.test(text)) && notReceived.test(text) &&
       (completedPreviously && ongoing || /\b(?:completed|successful|imekamilika|yamekamilika)\b/i.test(text)) &&
@@ -45,6 +45,11 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (supportSystemAnswer(text)) return 'report';
   if (photo && (/^\s*(?:\[WhatsApp (?:image|album)\]\s*)+$/i.test(text) ||
     (pendingFunds.test(text) && !/\b(?:vocha|voucher|wifi|wi-fi|payment|malipo|checkout)\b/i.test(text)))) return 'screenshot';
+}
+
+export function withdrawalFundsArrived(text: string) {
+  const plain = text.trim().replace(/[\s.!,\p{S}\uFE0F]+$/u, '');
+  return /^(?:(?:ndio|ndiyo|yes|sasa|asante|thanks|pesa|fedha|hela|ela)[ ,.]+)*(?:zimeingia|zimefika|imeingia|imefika|nimezipokea|nimepokea(?: (?:pesa|fedha))?|(?:the )?(?:funds|money) (?:have )?arrived|i (?:have )?received (?:it|the funds|the money))(?:\s+(?:sasa|tayari|kwenye (?:simu|laini)|mkuu|asante|now|thanks))?[.! ]*$/i.test(plain);
 }
 
 export function withdrawalTrackingHelp(system: ReturnType<typeof systemFrom>, say: Say, kind: 'timing' | 'delay_question' | 'completed_missing' | 'completed_status' | 'urgent') {

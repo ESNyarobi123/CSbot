@@ -23,8 +23,8 @@ import {
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
-import { supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
+import { asksAboutPendingFunds, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1357,6 +1357,40 @@ async function answer(
   if (!onlyDetect) {
     const language = messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (!photo && !newSite && customerResolvedIssue(newest)) {
+      const issue = memory.support?.problem ? memory.support
+        : memory.handoffPending && memory.supportUpdate?.status !== 'resolved' && memory.lastSupport?.problem
+          ? memory.lastSupport : undefined;
+      if (issue) {
+        memory.lastSupport = { ...issue, checkResult: newest.slice(0, 280) };
+        memory.supportUpdate = { status: 'resolved', resolvedAt: new Date().toISOString() };
+        delete memory.support;
+      }
+      return { body: say('Asante kwa kunijulisha kuwa umepata suluhisho. Ukiwa na swali lingine, tupo hapa.',
+        'Thanks for letting me know you resolved it. We’re here if you have another question.'),
+      memory: { ...memory, language }, confirmedSupportCheck: issue ? true : undefined };
+    }
+    if (!photo && !newSite && withdrawalFundsArrived(newest)) {
+      const priorProblem = memory.support?.problem ?? recentCustomerRequest(history);
+      const payout = pendingDashboard === 'pending_withdrawal_details' || Boolean(priorProblem && pendingWithdrawalTurn(priorProblem));
+      if (payout) {
+        const system = memory.support?.system || (priorProblem && systemFrom(priorProblem)) || memory.systemInUse || undefined;
+        memory.lastSupport = { problem: priorProblem ?? 'Ufuatiliaji wa ombi la kutoa pesa', system,
+          checkResult: newest.slice(0, 280), evidenceMediaId: withdrawalEvidenceMediaId ?? memory.support?.evidenceMediaId };
+        memory.supportUpdate = { status: 'resolved', resolvedAt: new Date().toISOString() };
+        delete memory.support;
+        delete memory.dashboardQuestion;
+        return { body: say('Asante kwa kuthibitisha kuwa fedha zimefika.',
+          'Thanks for confirming that the funds arrived.'), memory: { ...memory, language }, confirmedSupportCheck: true };
+      }
+    }
+    if (!photo && /\b(?:umechelewa kujibu|mmechelewa kujibu|jibu (?:lako|lenu) limechelewa|took too long to reply|your reply was late)\b/i.test(newest) &&
+        !supportQuestion(newest) && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const subject = /\bjana\b/i.test(newest) ? 'kipengele cha jana' : 'swali hilo';
+      return { body: say(`Asante kwa kuniambia kuhusu kuchelewa kwa jibu. Kama bado unahitaji msaada kuhusu ${subject}, niambie unataka tuangalie sehemu gani.`,
+        'Thanks for telling me the reply arrived late. If you still need help with that question, tell me which part you’d like to go through.'),
+      memory: { ...memory, language } };
+    }
     if (!photo && supportIntroductionOnly(newest)) {
       const existing = memory.support ?? (memory.handoffPending ? memory.lastSupport : undefined);
       const system = systemFrom(newest) || existing?.system || memory.systemInUse || '';
