@@ -106,6 +106,22 @@ test('customer and admin see the reported symptom, platform and email on separat
   assert.equal(sends[2].args[11], true);
 });
 
+test('group alerts include voice handoffs and preserve which alerts can be answered', async () => {
+  const { alertAdmins } = await import('../dist/store.js');
+  const sends = [];
+  const group = '120363000000000001@g.us';
+  const adminClient = { query: async (sql, args) => {
+    if (sql.includes('INSERT INTO outbound')) sends.push(args);
+    return { rows: sql.includes('alert_group_jids') ? [{ jid: group }] : [] };
+  } };
+  const conversation = { id: '123', account_id: 'channel', memory: {} };
+  assert.equal(await alertAdmins(adminClient, conversation, 'Voice note haijasikika', undefined, undefined, true), true);
+  assert.equal(await alertAdmins(adminClient, conversation, 'Taarifa za mauzo zinahitaji ukaguzi'), true);
+  assert.deepEqual(sends.map(message => [message[2], message[11]]), [[group, true], [group, false]]);
+  assert.match(sends[0][3], /Voice note haijasikika[\s\S]*kutumia Reply/);
+  assert.doesNotMatch(sends[1][3], /kutumia Reply/);
+});
+
 test('the admin guidance template distinguishes self-help and keeps screenshot alerts readable', async () => {
   const { supportAdminMessage } = await import('../dist/support.js');
   const message = supportAdminMessage({ id: '123', customer_name: null },

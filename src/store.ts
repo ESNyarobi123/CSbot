@@ -400,14 +400,15 @@ export async function handleHandoffFeedback(
 
 export async function alertAdmins(
   client: PoolClient, conversation: Conversation, title: string, imageUrl?: string, supportStatus?: SupportAlertStatus,
+  handoff = false,
 ) {
   const { id, account_id: accountId, memory } = conversation;
   const admins = await client.query<{ phone: string }>('SELECT phone FROM admin_numbers WHERE account_id=$1', [accountId]);
   const support = memory.documentSummary ? undefined : memory.support ?? memory.lastSupport;
-  const groups = supportStatus && support ? (await client.query<{ jid: string }>(`SELECT configured.jid FROM accounts
+  const groups = (await client.query<{ jid: string }>(`SELECT configured.jid FROM accounts
     CROSS JOIN LATERAL unnest(alert_group_jids) AS configured(jid)
     WHERE id=$1 AND alert_groups_version=session_version
-      AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',configured.jid))`, [accountId])).rows : [];
+      AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',configured.jid))`, [accountId])).rows;
   if (!admins.rows.length && !groups.length) {
     log.warn({ conversation: id, account: accountId }, 'No admin destination configured for this alert');
     return false;
@@ -428,16 +429,19 @@ export async function alertAdmins(
   const body = supportStatus && support
     ? supportAdminMessage(conversation, support, supportStatus, Boolean(imageUrl))
     : `CSbot — ${title}\n${customer}\n${subject}${detail ? '\n' + detail : ''}`;
+  const supportReply = handoff || Boolean(supportStatus && support);
   for (const admin of admins.rows) {
     await enqueue(client, { accountId, conversationId: id, jid: admin.phone + '@s.whatsapp.net',
-      body: supportStatus && support
+      body: supportReply
         ? body + '\n\nJibu arifa hii ueleze kilichofanyika au taarifa unazohitaji kutoka kwa mteja.'
         : body,
-      origin: 'alert', imageUrl, supportReply: Boolean(supportStatus && support) });
+      origin: 'alert', imageUrl, supportReply });
   }
   for (const group of groups) await enqueue(client, {
-    accountId, conversationId: id, jid: group.jid, origin: 'alert', imageUrl, supportReply: true,
-    body: body + '\n\nAdmin aliyeidhinishwa anaweza kutumia Reply kwenye arifa hii kutoa taarifa kwa mteja.',
+    accountId, conversationId: id, jid: group.jid, origin: 'alert', imageUrl, supportReply,
+    body: supportReply
+      ? body + '\n\nAdmin aliyeidhinishwa anaweza kutumia Reply kwenye arifa hii kutoa taarifa kwa mteja.'
+      : body,
   });
   return true;
 }

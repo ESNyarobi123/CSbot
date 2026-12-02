@@ -382,7 +382,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
             ? 'I received your voice note and shared it with our team so someone can listen and help you here.'
             : 'Nimepokea voice note yako. Nimekabidhi mazungumzo kwa timu ili isikilize na ikusaidie hapa.',
         });
-        await alertAdmins(client, { ...conversation, memory }, 'Voice note haijasikika');
+        await alertAdmins(client, { ...conversation, memory }, 'Voice note haijasikika', undefined, undefined, true);
         log.warn({ conversation: conversationId }, 'Voice note could not be transcribed; handed to a person');
         return;
       }
@@ -473,7 +473,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
         await alertAdmins(client, { ...updated, memory },
           outcome.alertTitle ?? (outcome.handoff ? 'Mazungumzo yanahitaji mhudumu' : 'Tatizo jipya la mfumo'),
-          attachment ? 'csbot-media:' + attachment : undefined, outcome.supportAlert);
+          attachment ? 'csbot-media:' + attachment : undefined, outcome.supportAlert, outcome.handoff);
       }
       if (canReply && !platformNotice(newest)) {
         // Keep the 360 record current with what this turn revealed, then queue
