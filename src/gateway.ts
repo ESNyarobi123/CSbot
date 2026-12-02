@@ -8,7 +8,7 @@ import { beat } from './heartbeat.js';
 import { isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
 import { audioType, maxAudioBytes } from './voice.js';
-import { blockedLinkStates, codeRequestMs, qrLifetimeMs } from './pairing.js';
+import { blockedLinkStates, canRetryBadSession, codeRequestMs, qrLifetimeMs } from './pairing.js';
 import { seal } from './secrets.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
@@ -75,6 +75,7 @@ class Session {
   private reconnectAt = 0;
   private failures = 0;
   private blocked = false;
+  private lastBadSessionRetryAt?: number;
 
   constructor(public account: Account) {
     this.blocked = blockedLinkStates.includes(account.status);
@@ -299,6 +300,7 @@ class Session {
       // Groups, status updates and newsletters are not part of a sales inbox.
       shouldIgnoreJid: jid => isIgnoredJid(jid),
     });
+    let hadConnected = false;
     this.socket = socket;
     socket.ev.on('creds.update', () => this.onEvent(async () => { await auth.saveCreds(); }));
     socket.ev.on('connection.update', update => {
@@ -342,6 +344,7 @@ class Session {
             pairing_requested_at=NULL,pairing_error=false
             WHERE id=$1 AND session_version=$2 AND enabled`, [this.account.id, this.account.session_version]);
           this.failures = 0;
+          hadConnected = true;
           this.open = true;
         }
         if (update.connection === 'close') {
@@ -354,7 +357,10 @@ class Session {
           // A restart request is normal: WhatsApp wants the client to reopen, so reconnect without backoff.
           this.verifying = this.verifying && code === DisconnectReason.restartRequired;
           this.retry(code === DisconnectReason.restartRequired);
-          const blocked = code === DisconnectReason.loggedOut || code === DisconnectReason.badSession
+          const now = Date.now();
+          const retryBadSession = code === DisconnectReason.badSession && canRetryBadSession(hadConnected, this.lastBadSessionRetryAt, now);
+          if (retryBadSession) this.lastBadSessionRetryAt = now;
+          const blocked = code === DisconnectReason.loggedOut || (code === DisconnectReason.badSession && !retryBadSession)
             ? 'logged_out' : code === DisconnectReason.connectionReplaced ? 'replaced'
               : code === DisconnectReason.forbidden || code === DisconnectReason.multideviceMismatch ? 'blocked' : '';
           this.blocked = Boolean(blocked);
