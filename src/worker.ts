@@ -23,7 +23,7 @@ import { offerDiagnostic } from './support-diagnostics.js';
 import { passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
-import { referencesImageContext, type IncomingPhoto } from './product-photo.js';
+import { referencedPhotoIds, referencesImageContext, type IncomingPhoto } from './product-photo.js';
 import { asksAboutPendingFunds, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
 
 interface Presence { accountId: string; jid: string }
@@ -388,12 +388,11 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const imageIds = pending.filter(message => message.kind === 'image' && (awaitingAgent || message.auto_reply)).map(message => message.id);
       if (eligible && canReply && !imageIds.length && referencesImageContext(newest)) {
         // An attachment and the customer's question can be processed in separate batches.
-        const previous = await row<{ id: string; kind: string; direction: string; body: string }>(client,
-          `SELECT id,kind,direction,body FROM messages WHERE conversation_id=$1 AND id<$2
-           AND occurred_at BETWEEN $3::timestamptz - interval '3 minutes' AND $3 ORDER BY id DESC LIMIT 1`,
-        [conversationId, firstMessage, pending[0].occurred_at]);
-        if (previous?.kind === 'image' && previous.direction === 'inbound'
-            && !/risiti|receipt|malipo|paid|nimelipa/i.test(previous.body)) imageIds.push(previous.id);
+        const recent = await client.query<{ id: string; kind: string; body: string }>(
+          `SELECT id,kind,body FROM messages WHERE conversation_id=$1 AND id<$2 AND direction='inbound'
+           AND kind NOT LIKE 'history:%' AND occurred_at BETWEEN $3::timestamptz - interval '3 minutes' AND $3
+           ORDER BY occurred_at DESC,id DESC LIMIT 5`, [conversationId, firstMessage, pending[0].occurred_at]);
+        imageIds.push(...referencedPhotoIds(recent.rows));
       }
       let photo: Parameters<typeof respond>[5];
       if (eligible && canReply && imageIds.length) photo = await replyPhotos(client, imageIds);

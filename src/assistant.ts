@@ -1943,7 +1943,8 @@ async function answer(
         'Yes, we can continue in English. How can I help?'), memory: { ...memory, language } };
     }
     const paymentScreenshot = Boolean(pendingPaymentSettings || paymentSettingsInReply(previousReply));
-    if (!photo && memory.support?.waitingFor === 'problem' &&
+    if (!photo && (memory.support?.waitingFor === 'problem' ||
+        !memory.support?.problem && priorTurn?.direction === 'inbound' && /^\[WhatsApp (?:image|album)\]$/i.test(priorTurn.body.trim())) &&
         /^(?:ee+h?|eh+|mmh?|ndiyo|ndio|yes|sawa)(?:\s+(?:mkuu|boss))?[.! ]*$/i.test(newest.trim()) &&
         /^(?:Nimepokea picha\. (?:Unaweza kuniandikia|Niandikie)|I received the image\. (?:Could you type|Tell me))/.test(previousReply)) {
       return { body: say(

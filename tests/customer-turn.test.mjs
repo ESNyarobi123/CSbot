@@ -592,6 +592,10 @@ test('a short acknowledgement after an unreadable screenshot asks for the page t
   assert.match(reply.body,/jina la ukurasa au kitufe/);
   assert.deepEqual(reply.memory.support,memory.support);
   assert.equal(reply.handoff,undefined);
+  const restored = await say('Eeh', {}, [{direction:'inbound',body:'[WhatsApp image]'}, {direction:'outbound',body:oldPrompt}]);
+  assert.match(restored.body,/jina la ukurasa au kitufe/);
+  assert.doesNotMatch((await say('Eeh', {}, [{direction:'inbound',body:'Bei ya waya'}, {direction:'outbound',body:oldPrompt}])).body,
+    /jina la ukurasa au kitufe/);
 });
 
 test('a brief correction recovers a pending package-edit question from the chat', async () => {

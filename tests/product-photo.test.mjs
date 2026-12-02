@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
-const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen } = await import('../dist/product-photo.js');
+const { errorFromScreenText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, referencedPhotoIds, referencesImageContext, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen } = await import('../dist/product-photo.js');
+
+test('image follow-ups select the latest group without crossing another topic or a receipt', () => {
+  const image = (id, body = '[WhatsApp image]') => ({ id, kind: 'image', body });
+  const album = { id: '3', kind: 'album', body: '[WhatsApp album]' };
+  const topic = { id: '2', kind: 'text', body: 'Bei ya waya ni kiasi gani?' };
+  assert.equal(referencesImageContext('Nabonyeza wapi hapo?'), true);
+  assert.equal(referencesImageContext('Bei ya waya ni kiasi gani?'), false);
+  assert.deepEqual(referencedPhotoIds([image('5'), image('4'), album, topic, image('1')]), ['5', '4']);
+  assert.deepEqual(referencedPhotoIds([topic, image('1')]), []);
+  assert.deepEqual(referencedPhotoIds([image('2', 'Risiti yangu'), image('1')]), []);
+});
 
 test('OCR matches gateway settings from visible controls and a provider', () => {
   assert.equal(supportScreenFromText('Payments\nAdd Gateway\nSnippe').kind,'payment_settings');

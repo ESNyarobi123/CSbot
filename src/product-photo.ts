@@ -156,7 +156,19 @@ export function supportPhotoInquiry(text: string, memory: Conversation['memory']
 
 export function referencesImageContext(text: string) {
   return /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
-    /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text);
+    /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text) ||
+    /\b(?:nabonyeza|bonyeza|tap|click)\b.{0,25}\b(?:hapo|apo|there)\b/i.test(text);
+}
+
+export function referencedPhotoIds(latestInbound: readonly { id: string; kind: string; body: string }[]) {
+  const ids: string[] = [];
+  for (const message of latestInbound) {
+    if (message.kind === 'album') continue;
+    if (message.kind !== 'image' || /\b(?:risiti|receipt|malipo|paid|nimelipa)\b/i.test(message.body)) break;
+    ids.push(message.id);
+    if (ids.length === 3) break;
+  }
+  return ids;
 }
 
 export function isCaseScreenshot(text: string) {
