@@ -1924,6 +1924,19 @@ test('Cudy configuration keeps the model and firmware before asking which authen
   assert.doesNotMatch(price.body, /Authentication.*External Portal Server/);
 });
 
+test('Ruijie portal installation treats a device the customer wants to avoid as a constraint', async () => {
+  const turn = await say('Naunganisha vipi kifaa changu cha ruijie RAP62 OD na mfumo wa lubfy bila mikrotik');
+  assert.match(turn.body, /RG-RAP62-OD.*External Auth WiFiDog.*bila MikroTik.*ReyeeOS/);
+  assert.equal(turn.memory.setup.model, 'RAP62 OD');
+  assert.equal(turn.memory.setup.family, 'ruijie');
+  const next = await say('ReyeeOS 2.420', turn.memory);
+  assert.match(next.body, /2\.420.*Captive Portal.*External → Reyee AP → WiFiDog.*site husika ya LubFy/);
+  assert.doesNotMatch(next.body, /RADIUS|WireGuard|https?:/);
+  const different = await say('How do I connect my RG-RAP52-OD to LubFy without a MikroTik?', { language: 'en' });
+  assert.equal(different.memory.setup.family, 'ruijie');
+  assert.doesNotMatch(different.body, /RG-RAP62-OD|can connect to the LubFy portal/);
+});
+
 test('selecting equipment for billing is distinct from selecting the billing platform', async () => {
   const actual = await say('hivi cudy ipi ni nzuri kwa wifi billing system');
   assert.match(actual.body, /access point.*External Portal Server/);

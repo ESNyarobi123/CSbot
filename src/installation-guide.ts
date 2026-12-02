@@ -8,7 +8,7 @@ const families = [
   ['omada', /\bomada\b|\beap\s*-?\d/i],
   ['mikrotik', /\b(?:mikrotik\b|microtick\b|routeros\b|h[ae]p\b|hex\b|rb\d)/i],
   ['cudy', /\bcudy\b|\bwr\s*-?\d/i],
-  ['ruijie', /\b(?:ruijie|reyee)\b|\brg[- ]/i],
+  ['ruijie', /\b(?:ruijie|reyee)\b|\brg[- ]|\brap[- ]?\d/i],
   ['unifi', /\b(?:unifi|ubiquiti)\b/i],
   ['cambium', /\b(?:cambium|cnmaestro)\b/i],
 ] as const;
@@ -130,14 +130,15 @@ const guides: Record<Exclude<Family, 'cudy'>, readonly [string, string]> = {
   ],
 };
 
-const setupRequest = /\b(?:nafungaje|ninafungaje|nitaifungaje|nafanyaje installation|nasanidi vipi|kuinstall vipi|nataka ku(?:i|ki)?unganisha|(?:namna|jinsi) ya (?:kuinstall|kufunga|kusanidi|kuunganisha|kufanya config(?:uration)?|ku[ -]?configure)|hatua za (?:installation|kufunga|kusanidi|kuunganisha)|how (?:to|do i|can i) (?:install|set up|configure|connect)|installation guide|setup guide|setup steps)\b/i;
+const setupRequest = /\b(?:nafungaje|ninafungaje|nitaifungaje|nafanyaje installation|(?:ni)?na(?:[ik]i?)?(?:unganisha|sanidi)(?:je| vipi| namna gani)|kuinstall vipi|nataka ku(?:i|ki)?unganisha|(?:namna|jinsi) ya (?:kuinstall|kufunga|kusanidi|kuunganisha|kufanya config(?:uration)?|ku[ -]?configure)|hatua za (?:installation|kufunga|kusanidi|kuunganisha)|how (?:to|do i|can i) (?:install|set up|configure|connect)|installation guide|setup guide|setup steps)\b/i;
 const addingDevice = /\b(?:ku[ -]?)?add\s+(?:(?:a|my|another|new|the)\s+){0,2}(?:device|router|access point|AP|kifaa|vifaa)\b|\b(?:kuongeza|kusajili|kuingiza)\s+(?:device|router|access point|AP|kifaa|vifaa)\b/i;
-const pricing = /\b(?:bei|price|gharama|cost|shingapi|how much|quotation|invoice)\b/i;
+const pricing = /\b(?:bei|price|gharama|cost|shingapi|kiasi gani|how much|quotation|invoice)\b/i;
 const familyOf = (text: string) => families.find(([, pattern]) => pattern.test(text))?.[0];
+const withoutMikroTik = /\b(?:bila(?: kutumia| kuwa na)?|without(?: using)?|no)\s+(?:(?:a|the|router ya)\s+)?(?:mikrotik|microtick)\b/i;
 const firmwareOf = (text: string) =>
-  /\b(?:firmware|routeros|version|toleo)\s*(?:(?:ni|is)\s*)?v?([0-9]+(?:\.[0-9]+){1,3})\b|^v?([0-9]+(?:\.[0-9]+){1,3})$/i.exec(text.trim())?.slice(1).find(Boolean);
+  /\b(?:firmware|routeros|reyeeos|version|toleo)\s*(?:(?:ni|is)\s*)?v?([0-9]+(?:\.[0-9]+){1,3})\b|^v?([0-9]+(?:\.[0-9]+){1,3})$/i.exec(text.trim())?.slice(1).find(Boolean);
 const modelOf = (text: string) =>
-  /\b(?:h[ae]p[ -]+(?:ax\s*(?:lite|\d+)|ac\s*(?:lite|\d+)?|lite)|(?:eap|wr|rb|er|rap|c|ax)[- ]?\d{1,5}[a-z0-9-]*|[a-z]{2,9}-?\d{2,5}[a-z0-9-]*|rg-[a-z]{2,4}\d{3,5}[a-z0-9-]*)\b/i.exec(text)?.[0];
+  /\b(?:(?:rg[- ]?)?rap[- ]?\d{1,5}[a-z0-9-]*(?: (?:od|wall)(?: lite)?)?|h[ae]p[ -]+(?:ax\s*(?:lite|\d+)|ac\s*(?:lite|\d+)?|lite)|(?:eap|wr|rb|er|c|ax)[- ]?\d{1,5}[a-z0-9-]*|[a-z]{2,9}-?\d{2,5}[a-z0-9-]*|rg-[a-z]{2,4}\d{3,5}[a-z0-9-]*)\b/i.exec(text)?.[0];
 
 function omadaRequirements(text: string, memory: Conversation['memory'], say: Say) {
   const omada = familyOf(text) === 'omada';
@@ -218,7 +219,8 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   }
   const explicit = setupRequest.test(text) || addingDevice.test(text);
   const system = systemFrom(text);
-  const named = familyOf(text);
+  // A device the customer explicitly wants to avoid is not the one being installed.
+  const named = familyOf(text.replace(withoutMikroTik, ' '));
   const asksAdoptionSteps = /\b(?:jinsi ya|namna ya|hatua za|how (?:to|do i|can i|should i))\s+(?:ku[ -]?)?(?:re[ -]?)?adopt\b/i.test(text);
   if (named === 'omada' && asksAdoptionSteps && !pricing.test(text) && !supportQuestion(text)) return omadaAdoptionHelp(say);
   const writtenModel = modelOf(text);
@@ -262,6 +264,16 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
 
   const target = selected || 'lubfy';
   memory.setup = { ...identity, system: target };
+  // LubFy lists RAP62-OD in web/lib/ruijie-ap.ts and provides the WiFiDog wizard steps after enrollment.
+  if (family === 'ruijie' && target === 'lubfy' && /^(?:rg[- ]?)?rap[- ]?62[- ]?od$/i.test(model ?? '')) {
+    if (!firmware) return say(
+      'Ndiyo, RG-RAP62-OD inaweza kuunganishwa na portal ya LubFy kupitia *External Auth WiFiDog* bila MikroTik, ikiwa firmware yako ina chaguo hilo. Angalia kwenye Ruijie Cloud au ukurasa wa kifaa. Toleo la *ReyeeOS* linaandikwaje?',
+      'Yes. The RG-RAP62-OD can connect to the LubFy portal via *External Auth WiFiDog* without a MikroTik when its firmware offers that option. What *ReyeeOS* version does Ruijie Cloud or the device page show?');
+    delete memory.setup;
+    return say(
+      `Kwa RG-RAP62-OD yenye ReyeeOS ${firmware}, kagua *Captive Portal* kwenye project ya Ruijie Cloud. Ukiiona *External → Reyee AP → WiFiDog*, ongeza kifaa kwenye site husika ya LubFy kama *Ruijie / Reyee → AP → WiFiDog*. Tumia URL ambayo LubFy itatoa, kisha jaribu portal kwa simu moja ili uhakikishe ukurasa wa kuingia unafunguka. Ukikosa chaguo la WiFiDog, niambie chaguo unazoona.`,
+      `For the RG-RAP62-OD running ReyeeOS ${firmware}, check *Captive Portal* in its Ruijie Cloud project. If you see *External → Reyee AP → WiFiDog*, add the device to the right LubFy site as *Ruijie / Reyee → AP → WiFiDog*. Use the URL LubFy provides, then check on one guest phone that the sign-in page opens. If WiFiDog is missing, tell me which options you see.`);
+  }
   if (family === 'cudy') {
     if (!model) return say(
       'Ni modeli gani kamili iliyo kwenye lebo ya Cudy? Hatua za kuiunganisha na portal ya LubFy zinategemea modeli na firmware.',
