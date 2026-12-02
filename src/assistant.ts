@@ -1200,6 +1200,61 @@ export function retryCommercialTurn(client: PoolClient, conversation: Conversati
   return answer(client, conversation, text, history);
 }
 
+const discountRequest = /\b(?:punguzo|discount|(?:u|m)?nipunguzie|(?:ha)?m[un]?ipunguzi|ampunguzi|(?:bei|price)\s+(?:ya mwisho|ya chini|final)|(?:final|best|lowest) price|(?:drop|lower|reduce) (?:the )?price)\b/i;
+const endsNegotiation = /\b(?:naondoka|baki na|sitanunua|siwezi kununua|no deal|i(?:'m| am) leaving|keep (?:it|your)|i won.t buy)\b/i;
+const offerNumber = /\b(?:nina|niko na|bajeti(?: yangu)?(?: ni)?|budget(?: is| of)?|i (?:only )?have|i can (?:pay|offer)|naweza kutoa)\s*(?:tzs|tsh|sh)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|elfu)?\b/i;
+
+async function negotiatePrice(text: string, memory: Conversation['memory'], device: Conversation['memory']['product'],
+  say: (sw: string, en: string) => string): Promise<Omit<Outcome, 'memory'> | undefined> {
+  const previous = device && memory.priceNegotiation?.productId === device.id ? memory.priceNegotiation : undefined;
+  const asksDiscount = discountRequest.test(text);
+  const offer = offerNumber.exec(text);
+  if (supportQuestion(text) ||
+      /\b(?:mbps|speed limit|data limit|kasi|withdraw\w*|pesa kwenye|ada ya mfumo|subscription fee)\b/i.test(text)) return;
+  if ((asksDiscount || previous) && endsNegotiation.test(text)) {
+    delete memory.priceNegotiation;
+    return { body: say('Nimekuelewa. Asante kwa muda wako. Ukitaka kuangalia machaguo baadaye, tupo hapa.',
+      'I understand. Thanks for your time. We’re here if you’d like to look at the options later.') };
+  }
+  const amount = offer ? Number(offer[1].replaceAll(',', '')) * (offer[2] ? 1000 : 1) : previous?.amount;
+  const budget = amount && Number.isSafeInteger(amount) && amount > 0 ? amount : undefined;
+  if (!asksDiscount && !(offer && device && budget && (previous || budget >= 1000))) return;
+  const customerOffer = budget ? money({ amount: budget, currency: 'TZS' }) : undefined;
+  if (!device) return { body: say(
+    `${customerOffer ? `Nimeelewa una ${customerOffer}. ` : ''}Ni modeli ipi unayotaka niangalie bei yake?`,
+    `${customerOffer ? `Your budget is ${customerOffer}. ` : ''}Which model would you like me to check?`) };
+  const product = (await readProductRetry(device.id).catch(() => undefined))?.product;
+  const price = product?.price;
+  const priceLabel = price ? money(price) : undefined;
+  const suitableBudget = price?.currency === 'TZS' && budget !== undefined;
+  const needsReview = (asksDiscount || Boolean(previous && offer)) && (!suitableBudget || budget < price.amount);
+  const requestReview = needsReview && !(previous?.reviewRequested && previous.amount === budget);
+  memory.priceNegotiation = { productId: device.id, amount: budget,
+    reviewRequested: requestReview || (previous?.reviewRequested && previous.amount === budget) ? true : undefined };
+  const heard = customerOffer ? say(`Nimekuelewa, una ${customerOffer} kwa *${device.name}*.`,
+    `Got it, your budget for *${device.name}* is ${customerOffer}.`) : '';
+  const current = priceLabel ? say(`Bei yake ya sasa ni ${priceLabel}.`, `Its current price is ${priceLabel}.`) : '';
+  if (requestReview) memory.documentSummary = [
+    `Bidhaa: ${device.name}`, priceLabel && `Bei ya katalogi: ${priceLabel}`,
+    customerOffer && `Bajeti aliyotaja: ${customerOffer}`, 'Mteja ameomba punguzo.',
+  ].filter(Boolean).join('\n');
+  const review = needsReview ? say('Punguzo linahitaji kuthibitishwa na timu ya mauzo.',
+    'A discount needs approval from the sales team.') : '';
+  const alternative = suitableBudget && budget < price.amount && product?.brand && product.category
+    ? (await searchProducts(product.brand, 12).catch(() => ({ items: [] }))).items
+      .filter(item => item.id !== device.id && soldAsDevice(item) && item.category === product.category &&
+        item.price.currency === price.currency && item.price.amount <= budget &&
+        (item.available ?? (item.available_to_sell ?? 0) > 0))
+      .sort((a, b) => b.price.amount - a.price.amount)[0] : undefined;
+  const next = alternative ? say(
+    `Kwa bajeti hiyo, *${alternative.name}* ipo kwa ${money(alternative.price)}. Nikusaidie kuangalia kama inafaa kwa matumizi yako?`,
+    `Within that budget, *${alternative.name}* is available for ${money(alternative.price)}. Would you like me to check whether it suits your setup?`)
+    : !review && !current ? say('Nikiipata bei ya sasa, tunaweza kuangalia kinachoingia kwenye bajeti yako.',
+      'With the current price, we can check what fits your budget.') : '';
+  return { body: [heard, current, review, next].filter(Boolean).join(' '),
+    ...(requestReview && { notify: true, alertTitle: 'Ombi la punguzo la bei' }) };
+}
+
 async function answer(
   client: PoolClient, conversation: Conversation, newest: string, history: ChatLine[], onlyDetect = false,
   photo?: IncomingPhoto, voice = false, requestKey?: string,
@@ -1242,6 +1297,7 @@ async function answer(
     delete memory.commissionCheck;
     delete memory.optionPhotosRequested;
     delete memory.alternativePhotos;
+    delete memory.priceNegotiation;
     history = [];
   }
   const pendingDashboard = memory.dashboardQuestion;
@@ -2193,6 +2249,13 @@ async function answer(
         !history.some(line => line.direction === 'inbound' && siteDistance(line.body) === Number(memory.facts.coverage_m))) {
       delete memory.facts.coverage_m;
     }
+  }
+  if (!onlyDetect && !photo && !newSite && !quotationWords.test(newest) &&
+      !['paid', 'completed', 'payment_reported'].includes(conversation.stage)) {
+    const language = messageLanguage(newest) ?? memory.language ?? 'sw';
+    const negotiation = await negotiatePrice(newest, memory, discussedProduct ?? memory.product,
+      (sw, en) => language === 'en' ? en : sw);
+    if (negotiation) return { ...negotiation, memory: { ...memory, language } };
   }
   const askingToPayBeforeApproval = memory.documentRequest?.order &&
     fallback(newest, memory).intent === 'ready_to_pay';

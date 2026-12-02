@@ -11,10 +11,10 @@ const products = [
     brand: 'COMFLAST', category: 'ACCESS POINT', description: '<p>900Mbps outdoor AP, 2.4/5GHz</p>',
     price: { amount: 120000, currency: 'TZS' }, images: [] },
   { id: 'ap2', name: 'RG RAP 52 OD', sku: 'RAP52OD', type: 'Stocked', unit: 'pcs',
-    brand: 'RUIJIE', category: 'ACCESS POINT', description: '<p>Outdoor AP with detachable antenna, IP65</p>',
+    brand: 'RUIJIE', category: 'ACCESS POINT', available_to_sell: 5, description: '<p>Outdoor AP with detachable antenna, IP65</p>',
     price: { amount: 210000, currency: 'TZS' }, images: [] },
   { id: 'ruijie-ax', name: 'RUIJIE AX1800', sku: 'AX1800-RG', type: 'Stocked', unit: 'pcs',
-    brand: 'RUIJIE', category: 'OUTDOOR ACCESS POINT', description: '<p>Outdoor AP</p>',
+    brand: 'RUIJIE', category: 'ACCESS POINT', description: '<p>Outdoor AP</p>',
     price: { amount: 600000, currency: 'TZS' }, images: [] },
   { id: 'ap3', name: 'TP LINK EAP 110', sku: 'EAP110', type: 'Product', unit: 'pcs',
     brand: 'TP LINK', category: 'ACCESS POINT', description: 'OUTDOOR ACCESS POINT COVERING 70-100 METRES',
@@ -151,6 +151,25 @@ test('a request for the shop’s branded models, prices and photos returns the l
   assert.match(turn.body, /RG RAP 52 OD.*210,000.*\n.*RUIJIE AX1800.*600,000/);
   assert.match(turn.body, /Picha za baadhi ya modeli hazipatikani/);
   assert.deepEqual(turn.additionalImages, [{ body: 'RUIJIE AX1800', imageUrl: 'https://assets.example.test/ruijie-ax1800.jpg' }]);
+});
+
+test('a counteroffer keeps the quoted model and only offers verified catalog alternatives', async () => {
+  const product = { id: 'ruijie-ax', name: 'RUIJIE AX1800' };
+  const first = await customerTurn(client, conversation({ product }), 'Naomba unipunguzie mm nina 300000', []);
+  assert.match(first.body, /300,000 kwa \*RUIJIE AX1800\*.*600,000.*Punguzo linahitaji.*RG RAP 52 OD.*210,000/);
+  assert.equal(first.notify, true);
+  assert.match(first.memory.documentSummary, /RUIJIE AX1800.*\n.*600,000.*\n.*300,000/);
+  assert.equal(first.memory.product.id, product.id);
+  const repeat = await customerTurn(client, conversation(first.memory), 'Mm nauliza unipunguzie nina 300k', []);
+  assert.equal(repeat.notify, undefined);
+  assert.equal(repeat.memory.priceNegotiation.amount, 300000);
+  const updated = await customerTurn(client, conversation(repeat.memory), 'Naweza kutoa 350k', []);
+  assert.equal(updated.notify, true);
+  assert.equal(updated.memory.priceNegotiation.amount, 350000);
+  const bye = await customerTurn(client, conversation(repeat.memory), 'Basi kama ampunguzi mm naondoka baki na bifhaa zenu', []);
+  assert.match(bye.body, /Asante kwa muda wako/);
+  assert.doesNotMatch(bye.body, /600,000|Sijaipata/);
+  assert.equal(bye.memory.priceNegotiation, undefined);
 });
 
 test('plural photos after a numbered list use the listed models rather than the previous product', async () => {
