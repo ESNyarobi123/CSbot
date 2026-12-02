@@ -18,6 +18,9 @@ test('package speed explains the limit and diagnoses lower and higher measured M
   const settings = await say('Naulizia kwenye apps naweza kuset Mbps na zikasoma zile zile nilizoset', memory);
   assert.match(settings.body, /Speed & sort order.*Down Mbps.*Up Mbps/);
   assert.match(settings.body, /Mbps unazoweka ni kikomo.*Kasi ya mteja inaweza kuwa chini/);
+  const real = await say('Na kwenye app naona wapi Mbps halisi?', settings.memory);
+  assert.match(real.body, /traffic.*router.*Mbps/);
+  assert.doesNotMatch(real.body, /mapato|Analytics/);
   const lower = await say('Nimeweka 10 Mbps ila wateja wanapata 3 Mbps', settings.memory);
   assert.match(lower.body, /10 Mbps.*3 Mbps.*pima kwanza intaneti kwa waya.*SSID ya wageni/);
   assert.equal(lower.handoff, undefined);

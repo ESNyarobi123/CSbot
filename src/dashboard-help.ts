@@ -126,6 +126,8 @@ function comparedRates(text: string) {
 function speedTopic(text: string, pending?: DashboardQuestion): DashboardTopic | undefined {
   if (symptomOf(text) || /\b(?:bei|price|cost|invoice|proforma|ninunue|nunua|buy)\b/i.test(text)) return;
   if (comparedRates(text)) return 'speed_mismatch';
+  const actualRate = /\b(?:mbps (?:halisi|za sasa)|kasi (?:halisi|inayotumika sasa)|actual (?:speed|mbps|throughput)|(?:current|live) (?:mbps|throughput))\b/i.test(text);
+  if (actualRate && /\b(?:wapi|naonaje|naziona|naweza kuona|where|how (?:do|can) (?:i|we) (?:see|view|check))\b/i.test(text)) return 'live_rate';
   const change = /\b(?:ongeza|kuongeza|iongeze(?:ke)?|kubadilisha|weka|kupandisha|ku[ -]?seti?|increas\w*|rais\w*|boost\w*|upgrad\w*|chang\w*|set|adjust\w*)\b/i.test(text);
   const guest = !accountPlan.test(text) && /\b(?:vocha|vouchers?|kifurushi|vifurushi|packages?|kwa kila (?:mteja|mtumiaji)|per (?:user|guest|customer)|for (?:each|my) (?:customers?|guests?|users?))\b/i.test(text);
   const upstream = /\b(?:isp|fiber|fibre|mtoa huduma|line ya intaneti|internet line|broadband|eneo zima|site nzima|whole (?:site|network))\b/i.test(text);
@@ -454,8 +456,8 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
   const unavailable = say('Sina ufikiaji wa moja kwa moja wa takwimu za akaunti yako kupitia WhatsApp.',
     'I don’t have direct access to your account metrics through WhatsApp.');
   if (topic === 'live_rate') return unavailable + ' ' + say(
-    'Fungua ufuatiliaji wa traffic kwenye router au controller ya site husika. Angalia kiwango cha download na upload kinachoonyeshwa kwa Mbps.',
-    'Open traffic monitoring on the router or controller for that site and check the download and upload rates in Mbps.');
+    'Fungua ufuatiliaji wa traffic kwenye router au controller ya site husika kuona download na upload zinazotumika sasa kwa Mbps. Ukihitaji kujua kasi inayopatikana kwa mteja, fanya speed test kwenye simu yake ikiwa imeunganishwa kwenye Wi-Fi ya wageni.',
+    'Open traffic monitoring on the site’s router or controller to see the current download and upload rates in Mbps. To measure what a guest can get, run a speed test on their phone while it is connected to the guest Wi-Fi.');
   if (topic === 'bandwidth') return unavailable + ' ' + say(
     'Kwa kasi inayotumika sasa hivi (Mbps), fungua ufuatiliaji wa traffic kwenye router au controller inayohudumia site hiyo. Ukiangalia kiasi cha data kwa muda, tumia ripoti ya data ya kipindi unachotaka. Unahitaji kasi ya sasa au jumla ya MB/GB?',
     'For current throughput in Mbps, look at traffic monitoring on the router or controller serving that site. For the amount transferred over time, use the data usage report for the relevant period. Are you after the current rate or the total MB/GB?');
