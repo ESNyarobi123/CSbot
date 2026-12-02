@@ -39,6 +39,7 @@ const recordId = z.string().regex(/^[1-9]\d{0,17}$/);
 const phone = z.string().trim().regex(/^\+?[1-9]\d{6,14}$/).transform(value => value.replace(/^\+/, ''));
 const bodyText = z.string().trim().min(1).max(3500);
 const pageSize = z.coerce.number().int().min(1).max(100).default(30);
+const alertGroupJid = z.string().refine(isAlertGroupJid, 'Invalid WhatsApp group ID');
 
 @Injectable()
 class AdminGuard implements CanActivate {
@@ -217,7 +218,7 @@ class AdminController {
   @Get('accounts/:id/alert-group')
   async alertGroup(@Param('id') id: string) {
     read(idSchema, id);
-    const account = await row(db, `SELECT mode,status,enabled,alert_group_jid AS selected,
+    const account = await row(db, `SELECT mode,status,enabled,alert_group_jid AS selected,alert_group_jids AS "selectedGroups",
       CASE WHEN alert_groups_version=session_version THEN alert_groups ELSE '[]'::jsonb END AS groups,
       CASE WHEN alert_groups_version=session_version THEN alert_groups_checked_at END AS "checkedAt",
       COALESCE(alert_groups_requested_at > COALESCE(alert_groups_checked_at,'-infinity'::timestamptz)
@@ -243,13 +244,21 @@ class AdminController {
   @Put('accounts/:id/alert-group')
   async setAlertGroup(@Param('id') id: string, @Body() body: unknown) {
     read(idSchema, id);
-    const { jid } = read(z.object({ jid: z.string().refine(isAlertGroupJid, 'Invalid WhatsApp group ID').nullable() }), body);
-    const account = await row(db, `UPDATE accounts SET alert_group_jid=$2
-      WHERE id=$1 AND ($2::text IS NULL OR (mode='baileys' AND enabled AND status='connected'
-        AND alert_groups_version=session_version AND alert_groups_checked_at > now()-interval '15 minutes'
-        AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',$2::text))))
-      RETURNING alert_group_jid AS selected`, [id, jid]);
-    if (!account) throw new ConflictException('Refresh the groups for this connected number and select a listed group');
+    const input = read(z.union([
+      z.object({ jids: z.array(alertGroupJid).max(10) }),
+      z.object({ jid: alertGroupJid.nullable() }),
+    ]), body);
+    const groups = [...new Set('jids' in input ? input.jids : input.jid ? [input.jid] : [])];
+    const account = await row(db, `UPDATE accounts SET alert_group_jids=$2,alert_group_jid=($2::text[])[1]
+      WHERE id=$1 AND NOT EXISTS (
+        SELECT 1 FROM unnest($2::text[]) AS requested(jid)
+        WHERE NOT (requested.jid=ANY(alert_group_jids)) AND NOT COALESCE((
+          mode='baileys' AND enabled AND status='connected' AND alert_groups_version=session_version
+          AND alert_groups_checked_at > now()-interval '15 minutes'
+          AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',requested.jid))
+        ), false))
+      RETURNING alert_group_jid AS selected,alert_group_jids AS "selectedGroups"`, [id, groups]);
+    if (!account) throw new ConflictException('Refresh the groups for this connected number and select listed groups');
     return account;
   }
 

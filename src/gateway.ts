@@ -27,7 +27,7 @@ interface Account {
   pending_pairing_id: string | null;
   alert_groups_requested_at: Date | null;
   alert_groups_checked_at: Date | null;
-  alert_group_jid: string | null;
+  alert_group_jids: string[];
 }
 type Socket = ReturnType<typeof makeWASocket>;
 
@@ -145,7 +145,7 @@ class Session {
     const rawJid = message.key.remoteJid;
     const id = message.key.id;
     if (rawJid && id && isAlertGroupJid(rawJid)) {
-      if (rawJid === this.account.alert_group_jid && !historical && !recovered && !message.key.fromMe) {
+      if (this.account.alert_group_jids.includes(rawJid) && !historical && !recovered && !message.key.fromMe) {
         await this.consumeAlertGroupReply(socket, message, rawJid, id);
       }
       return;
@@ -376,8 +376,8 @@ class Session {
       auth: auth.state, browser: Browsers.macOS('Chrome'), logger: log.child({}, { level: 'silent' }),
       emitOwnEvents: false, markOnlineOnConnect: false, syncFullHistory: config.SYNC_FULL_HISTORY,
       connectTimeoutMs: 20000, defaultQueryTimeoutMs: 10000, qrTimeout: qrLifetimeMs,
-      // Only the configured alert group enters the authorized quote handler.
-      shouldIgnoreJid: jid => jid !== this.account.alert_group_jid && isIgnoredJid(jid),
+      // Only configured alert groups enter the authorized quote handler.
+      shouldIgnoreJid: jid => !this.account.alert_group_jids.includes(jid) && isIgnoredJid(jid),
     });
     let hadConnected = false;
     const connectedAttemptAt = Date.now();
@@ -506,7 +506,7 @@ class Session {
     socket.ev.on('message-receipt.update', updates => {
       if (this.socket !== socket || this.stopped) return;
       for (const item of updates) {
-        if (item.key.id && item.key.remoteJid === this.account.alert_group_jid &&
+        if (item.key.id && item.key.remoteJid && this.account.alert_group_jids.includes(item.key.remoteJid) &&
             (item.receipt.receiptTimestamp || item.receipt.readTimestamp)) {
           this.onEvent(() => this.acknowledge(item.key.id!, proto.WebMessageInfo.Status.DELIVERY_ACK));
         }
@@ -548,7 +548,7 @@ class Session {
         if (sendState?.state !== 'sending') return;
         const group = isAlertGroupJid(picked.jid);
         const account = await row(client, `SELECT enabled,session_version,
-          alert_group_jid=$2 AND alert_groups_version=session_version
+          $2::text=ANY(alert_group_jids) AND alert_groups_version=session_version
           AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',$2::text)) AS group_allowed
           FROM accounts WHERE id=$1`, [id, picked.jid]);
         const canceled = !account?.enabled || account.session_version !== version ||
@@ -665,7 +665,7 @@ try {
   let lastBeat = 0;
   while (!stopping) {
     const accounts = (await owner.query<Account>(`SELECT id,phone,mode,status,session_version,pairing_phone,last_whatsapp_online_at,
-      alert_group_jid,alert_groups_requested_at,alert_groups_checked_at,
+      alert_group_jids,alert_groups_requested_at,alert_groups_checked_at,
       CASE WHEN NOT pairing_error AND pairing_code IS NULL AND pairing_requested_at >
         now()-($1::int * interval '1 ms') THEN pairing_request_id END AS pending_pairing_id
       FROM accounts WHERE enabled`, [codeRequestMs])).rows;

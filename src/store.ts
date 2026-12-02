@@ -147,16 +147,16 @@ export async function ingest(message: Incoming) {
     // Serialize identity resolution and prevent simultaneous support replies for one account.
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('ingest:' || $1, 0))", [accountId]);
     const account = await row(client, `SELECT enabled,session_version,
-      CASE WHEN alert_groups_version=session_version AND
-        alert_groups @> jsonb_build_array(jsonb_build_object('jid',alert_group_jid)) THEN alert_group_jid END AS alert_group_jid
-      FROM accounts WHERE id=$1 ${message.groupJid ? 'FOR SHARE' : ''}`, [accountId]);
+      $2::text=ANY(alert_group_jids) AND alert_groups_version=session_version AND
+        alert_groups @> jsonb_build_array(jsonb_build_object('jid',$2::text)) AS group_allowed
+      FROM accounts WHERE id=$1 ${message.groupJid ? 'FOR SHARE' : ''}`, [accountId, message.groupJid ?? null]);
     if (!account?.enabled || (message.sessionVersion !== undefined && account.session_version !== message.sessionVersion)) return;
     if (fromMe && await row(client,
       'SELECT 1 FROM outbound WHERE account_id=$1 AND provider_id=$2', [accountId, message.providerId])) return;
     const aliases = [...new Set([jid, message.alternateJid].filter((value): value is string => Boolean(value)))];
     const phone = aliases.map(phoneOf).find(Boolean) ?? null;
     if (message.groupJid && (!isAlertGroupJid(message.groupJid) ||
-        message.groupJid !== account.alert_group_jid || fromMe || historical || message.recovered ||
+        !account.group_allowed || fromMe || historical || message.recovered ||
         !phone || message.kind !== 'text' || !message.quotedProviderId)) return;
     if (!fromMe && phone && await row(client, 'SELECT 1 FROM admin_numbers WHERE account_id=$1 AND phone=$2',
       [accountId, phone])) {
@@ -404,10 +404,11 @@ export async function alertAdmins(
   const { id, account_id: accountId, memory } = conversation;
   const admins = await client.query<{ phone: string }>('SELECT phone FROM admin_numbers WHERE account_id=$1', [accountId]);
   const support = memory.documentSummary ? undefined : memory.support ?? memory.lastSupport;
-  const group = supportStatus && support && await row<{ jid: string }>(client, `SELECT alert_group_jid AS jid FROM accounts
+  const groups = supportStatus && support ? (await client.query<{ jid: string }>(`SELECT configured.jid FROM accounts
+    CROSS JOIN LATERAL unnest(alert_group_jids) AS configured(jid)
     WHERE id=$1 AND alert_groups_version=session_version
-      AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',alert_group_jid))`, [accountId]);
-  if (!admins.rows.length && !group) {
+      AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',configured.jid))`, [accountId])).rows : [];
+  if (!admins.rows.length && !groups.length) {
     log.warn({ conversation: id, account: accountId }, 'No admin destination configured for this alert');
     return false;
   }
@@ -434,7 +435,7 @@ export async function alertAdmins(
         : body,
       origin: 'alert', imageUrl, supportReply: Boolean(supportStatus && support) });
   }
-  if (group) await enqueue(client, {
+  for (const group of groups) await enqueue(client, {
     accountId, conversationId: id, jid: group.jid, origin: 'alert', imageUrl, supportReply: true,
     body: body + '\n\nAdmin aliyeidhinishwa anaweza kutumia Reply kwenye arifa hii kutoa taarifa kwa mteja.',
   });

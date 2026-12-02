@@ -38,10 +38,13 @@ for (const id of [account, other]) {
 }
 await api(`/v1/accounts/${account}/admin-numbers`, { method: 'PUT', data: { numbers: ['+255700100001'] } });
 const alertGroupPath = `/v1/accounts/${account}/alert-group`;
-assert.equal((await api(alertGroupPath)).selected, null);
+const defaultGroup = await api(alertGroupPath);
+assert.equal(defaultGroup.selected, null);
+assert.deepEqual(defaultGroup.selectedGroups, []);
 await api(alertGroupPath + '/refresh', { method: 'POST', status: 409 });
 await api(alertGroupPath, { method: 'PUT', status: 400, data: { jid: '255700100001@s.whatsapp.net' } });
 await api(alertGroupPath, { method: 'PUT', status: 409, data: { jid: '120363000000000001@g.us' } });
+await api(alertGroupPath, { method: 'PUT', status: 409, data: { jids: ['120363000000000001@g.us', '120363000000000002@g.us'] } });
 const { conversationId } = await simulate(account, 'part-1', 'Bei ya Cudy');
 await simulate(account, 'part-2', 'WR3000');
 const path = '/v1/conversations/' + conversationId;

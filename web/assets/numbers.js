@@ -87,7 +87,7 @@ function manageAccount(account, refresh) {
     account.label,
     account.phone ? phoneLabel(account.phone) : 'The number is learned when this phone links.',
     `
-    <div class="line-tabs" aria-label="Number settings"><button class="selected" data-tab="connection" aria-pressed="true">Connection</button><button data-tab="admins" aria-pressed="false">Admin alerts</button><button data-tab="group" aria-pressed="false">Alert group</button></div>
+    <div class="line-tabs" aria-label="Number settings"><button class="selected" data-tab="connection" aria-pressed="true">Connection</button><button data-tab="admins" aria-pressed="false">Admin alerts</button></div>
     <div id="number-pane"></div>`,
     () => {
       clearTimeout(timer);
@@ -314,17 +314,18 @@ function manageAccount(account, refresh) {
       };
   }
   async function drawAdmins() {
+    const settings = pane.querySelector('[data-admin-numbers]');
     adminRead?.abort();
     const controller = new AbortController();
     adminRead = controller;
-    pane.innerHTML =
+    settings.innerHTML =
       '<div class="inline-loading"><div class="spinner"></div><span>Loading alert numbers…</span></div>';
     try {
       const { numbers } = await api(route + '/admin-numbers', { signal: controller.signal });
       if (controller.signal.aborted || !modal.open || tab !== 'admins') return;
-      pane.innerHTML = `<form class="form-stack"><label>Admin WhatsApp numbers<textarea name="numbers" rows="4" placeholder="+255 700 000 000">${esc(numbers.map(phoneLabel).join('\n'))}</textarea><small>One number per line, up to 20. These admins receive support, sales and payment alerts for this WhatsApp account.</small></label>
+      settings.innerHTML = `<form class="form-stack"><label>WhatsApp numbers<textarea name="numbers" rows="4" placeholder="+255 700 000 000">${esc(numbers.map(phoneLabel).join('\n'))}</textarea><small>One number per line, up to 20. These admins receive support, sales and payment alerts for this account.</small></label>
         <p class="form-error" role="alert"></p><div class="modal-actions"><button type="submit" class="btn primary">Save alert numbers</button></div></form>`;
-      const form = pane.querySelector('form');
+      const form = settings.querySelector('form');
       form.onsubmit = async (event) => {
         event.preventDefault();
         lockForm(form, true);
@@ -345,59 +346,70 @@ function manageAccount(account, refresh) {
       };
     } catch (error) {
       if (!controller.signal.aborted && modal.open && tab === 'admins') {
-        pane.innerHTML = empty('Alert numbers unavailable', error.message, 'alert', btn('Retry', 'refresh', 'data-retry-admins', 'small'));
-        pane.querySelector('[data-retry-admins]').onclick = drawAdmins;
+        settings.innerHTML = empty('Alert numbers unavailable', error.message, 'alert', btn('Retry', 'refresh', 'data-retry-admins', 'small'));
+        settings.querySelector('[data-retry-admins]').onclick = drawAdmins;
       }
     }
   }
-  async function drawGroup(previousCheck) {
+  async function drawGroup(previousCheck, draft) {
+    const settings = pane.querySelector('[data-alert-groups]');
     groupRead?.abort();
     clearTimeout(groupTimer);
     const controller = new AbortController();
     groupRead = controller;
     const path = route + '/alert-group';
-    pane.innerHTML = '<div class="inline-loading" role="status"><div class="spinner"></div><span>Loading WhatsApp groups…</span></div>';
+    settings.innerHTML = '<div class="inline-loading" role="status"><div class="spinner"></div><span>Loading WhatsApp groups…</span></div>';
     try {
       const state = await api(path, { signal: controller.signal });
-      if (controller.signal.aborted || !modal.open || tab !== 'group') return;
+      if (controller.signal.aborted || !modal.open || tab !== 'admins') return;
       if (state.refreshing) {
-        groupTimer = setTimeout(() => void drawGroup(previousCheck), 1500);
+        groupTimer = setTimeout(() => void drawGroup(previousCheck, draft), 1500);
         return;
       }
       const linked = state.mode === 'baileys' && state.enabled && state.status === 'connected';
       const groups = [...state.groups].sort((a, b) => a.name.localeCompare(b.name));
-      const selected = groups.some(group => group.jid === state.selected);
-      pane.innerHTML = `<form class="form-stack">
-        <p>Choose one private WhatsApp group for support alerts. Alerts may include customer contact details or screenshots. Keep group membership limited to your support team.</p>
-        <label>Support alert group<select name="group" ${!linked && !state.selected ? 'disabled' : ''}>
-          <option value="">No group</option>
-          ${state.selected && !selected ? `<option value="${esc(state.selected)}" selected>Saved group · unavailable</option>` : ''}
-          ${groups.map(group => `<option value="${esc(group.jid)}" ${group.jid === state.selected ? 'selected' : ''}>${esc(group.name)} · ${esc(group.jid.replace('@g.us', '').slice(-6))}</option>`).join('')}
-        </select></label>
+      const saved = new Set(state.selectedGroups ?? (state.selected ? [state.selected] : []));
+      const available = new Set(groups.map(group => group.jid));
+      const checked = new Set([...draft ?? saved].filter(jid => saved.has(jid) || linked && available.has(jid)));
+      const options = [...groups, ...Array.from(saved).filter(jid => !available.has(jid)).map(jid => ({ jid, name: 'Saved group · unavailable' }))];
+      settings.innerHTML = `<form class="form-stack">
+        <small>Choose up to 10 private staff groups. Support alerts may include customer details or screenshots.</small>
+        <fieldset class="alert-group-options"><legend>Support alert groups <span data-group-count></span></legend>
+          ${options.length ? options.map(group => `<label class="alert-group-option">
+            <input type="checkbox" name="group" value="${esc(group.jid)}" ${checked.has(group.jid) ? 'checked' : ''} ${!linked && !saved.has(group.jid) ? 'disabled' : ''}>
+            <span>${esc(group.name)} <small>· ${esc(group.jid.replace('@g.us', '').slice(-6))}</small></span>
+          </label>`).join('') : '<small>No groups to select.</small>'}
+        </fieldset>
         <div class="pair-info">${icon('alert', 17)}<span>${!linked
           ? 'Connect this WhatsApp number to look up its groups.'
           : !state.checkedAt ? 'Add the linked phone to the group, then refresh groups.'
           : !groups.length ? 'No eligible groups found. Add the linked phone to a regular group that allows member messages.'
-          : 'People listed in Admin alerts can use Reply on a support alert in this group to update the customer.'}</span></div>
+          : 'Admins listed here can use Reply on a group alert to update the customer.'}</span></div>
         <p class="form-error" role="alert">${previousCheck !== undefined && previousCheck === state.checkedAt ? 'Could not refresh groups. Try again.' : ''}</p>
-        <div class="modal-actions spread">${btn('Refresh groups', 'refresh', 'data-refresh-groups' + (linked ? '' : ' disabled'))}<button class="btn primary" type="submit" disabled>Save group</button></div>
+        <div class="modal-actions spread">${btn('Refresh groups', 'refresh', 'data-refresh-groups' + (linked ? '' : ' disabled'))}<button class="btn primary" type="submit" disabled>Save groups</button></div>
       </form>`;
-      const form = pane.querySelector('form');
-      const select = form.querySelector('select');
+      const form = settings.querySelector('form');
+      const selectedValues = () => [...form.querySelectorAll('[name=group]:checked')].map(option => option.value);
       const submit = form.querySelector('[type=submit]');
-      select.onchange = () => { submit.disabled = select.value === (state.selected || '') || (!linked && Boolean(select.value)); };
+      const updateSelection = () => {
+        const values = selectedValues();
+        form.querySelector('[data-group-count]').textContent = values.length + ' / 10 selected';
+        submit.disabled = values.length > 10 || (values.length === saved.size && values.every(jid => saved.has(jid)));
+      };
+      form.onchange = updateSelection;
+      updateSelection();
       form.querySelector('[data-refresh-groups]').onclick = async (event) => {
         const button = event.currentTarget;
         button.disabled = true;
         submit.disabled = true;
         try {
           await api(path + '/refresh', { method: 'POST', signal: controller.signal });
-          if (!controller.signal.aborted) void drawGroup(state.checkedAt);
+          if (!controller.signal.aborted) void drawGroup(state.checkedAt, selectedValues());
         } catch (error) {
           if (!controller.signal.aborted) {
             formError(form, error.message);
             button.disabled = false;
-            select.onchange();
+            updateSelection();
           }
         }
       };
@@ -405,21 +417,21 @@ function manageAccount(account, refresh) {
         event.preventDefault();
         lockForm(form, true);
         try {
-          await api(path, { method: 'PUT', data: { jid: select.value || null } });
+          await api(path, { method: 'PUT', data: { jids: selectedValues() } });
           if (controller.signal.aborted) return;
-          notify(select.value ? 'Support alert group saved.' : 'Support alert group removed.');
+          notify('Support alert groups saved.');
           void drawGroup();
         } catch (error) {
           if (!controller.signal.aborted) {
             formError(form, error.message);
-            select.onchange();
+            updateSelection();
           }
         }
       };
     } catch (error) {
-      if (!controller.signal.aborted && modal.open && tab === 'group') {
-        pane.innerHTML = empty('Groups unavailable', error.message, 'alert', btn('Retry', 'refresh', 'data-retry-group', 'small'));
-        pane.querySelector('[data-retry-group]').onclick = () => void drawGroup();
+      if (!controller.signal.aborted && modal.open && tab === 'admins') {
+        settings.innerHTML = empty('Groups unavailable', error.message, 'alert', btn('Retry', 'refresh', 'data-retry-group', 'small'));
+        settings.querySelector('[data-retry-group]').onclick = () => void drawGroup();
       }
     }
   }
@@ -438,9 +450,14 @@ function manageAccount(account, refresh) {
         adminRead?.abort();
         groupRead?.abort();
         clearTimeout(groupTimer);
-        if (tab === 'admins') void drawAdmins();
-        else if (tab === 'group') void drawGroup();
-        else {
+        if (tab === 'admins') {
+          pane.innerHTML = `<div class="alert-settings">
+            <section><h3>Admin numbers</h3><div data-admin-numbers></div></section>
+            <section><h3>WhatsApp groups</h3><div data-alert-groups></div></section>
+          </div>`;
+          void drawAdmins();
+          void drawGroup();
+        } else {
           drawConnection();
           schedule();
         }

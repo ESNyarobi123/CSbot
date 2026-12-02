@@ -4275,3 +4275,32 @@ dialog[open]::backdrop {
   text-align: right;
 }
 .numbers-sync.is-stale { background: #fff5e3; color: #714711; }
+
+.alert-settings { display: grid; gap: 20px; }
+.alert-settings > section { min-width: 0; }
+.alert-settings > section > h3 { margin: 0 0 10px; font-size: 14px; }
+.alert-group-options {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.alert-group-options legend { padding: 0 4px; font-size: 12px; font-weight: 650; }
+.alert-group-options legend span { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.alert-group-options .alert-group-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.alert-group-options input[type="checkbox"] { width: auto; flex-shrink: 0; }
+@media (min-width: 720px) {
+  #modal:has(.alert-settings) { width: min(740px, calc(100vw - 40px)); }
+  .alert-settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .alert-settings > section + section { padding-left: 20px; border-left: 1px solid var(--border); }
+}

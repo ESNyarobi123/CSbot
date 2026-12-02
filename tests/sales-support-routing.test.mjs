@@ -81,7 +81,7 @@ test('customer and admin see the reported symptom, platform and email on separat
   const adminClient = { query: async (sql, args) => {
     queries.push({ sql, args });
     return { rows: sql.includes('FROM admin_numbers') ? [{ phone: '255700100001' }]
-      : sql.includes('alert_group_jid') ? [{ jid: '120363000000000001@g.us' }] : [] };
+      : sql.includes('alert_group_jid') ? [{ jid: '120363000000000001@g.us' }, { jid: '120363000000000002@g.us' }] : [] };
   } };
   await alertAdmins(adminClient, {
     id: '123', account_id: 'channel', customer_name: 'Mteja wa jaribio',
@@ -101,6 +101,9 @@ test('customer and admin see the reported symptom, platform and email on separat
   assert.match(groupText, /kagua akaunti kwenye WoteFy/);
   assert.match(groupText, /Admin aliyeidhinishwa anaweza kutumia Reply/);
   assert.equal(sends[1].args[11], true);
+  assert.equal(sends.length, 3);
+  assert.equal(sends[2].args[2], '120363000000000002@g.us');
+  assert.equal(sends[2].args[11], true);
 });
 
 test('the admin guidance template distinguishes self-help and keeps screenshot alerts readable', async () => {
