@@ -10,6 +10,7 @@ import { downloadImage, maxImageBytes } from './media.js';
 import { audioType, maxAudioBytes } from './voice.js';
 import { blockedLinkStates, canRetryBadSession, codeRequestMs, qrLifetimeMs } from './pairing.js';
 import { seal } from './secrets.js';
+import { protectSignalLogs } from './signal-log.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
 import { isHistoricalUpsert } from './whatsapp-upsert.js';
@@ -530,6 +531,7 @@ class Session {
   }
 }
 
+protectSignalLogs(console);
 sessionKey();
 const owner = await db.connect();
 const sessions = new Map<string, Session>();
