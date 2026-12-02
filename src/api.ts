@@ -14,6 +14,7 @@ import { factList } from './brain.js';
 import { config } from './config.js';
 import { adminAuthorized, DashboardController, dashboardDir, type DashboardRequest } from './dashboard.js';
 import { db, row, transaction } from './db.js';
+import { learningExcerpt, recentCustomerRequest } from './learning.js';
 import { imageAllowed, downloadImage, maxImageBytes } from './media.js';
 import { blockedLinkStates, codeDisplayMs, codeRequestMs, qrLifetimeMs } from './pairing.js';
 import { catalog, productImageRef, readProduct } from './pos.js';
@@ -550,8 +551,34 @@ class AdminController {
 
   @Get('knowledge/review-items')
   async knowledgeReviewItems() {
-    return (await db.query(`SELECT id,kind,system,sample,created_at FROM knowledge_review_items
-      WHERE reviewed_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 30`)).rows;
+    const { rows } = await db.query<{ id: string; kind: string; system: string; sample: string; created_at: Date;
+      bot_reply: string | null; prior_inbound: { direction: 'inbound'; body: string }[] | null }>(`
+      WITH pending AS (
+        SELECT * FROM knowledge_review_items WHERE reviewed_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 30
+      )
+      SELECT pending.id,pending.kind,pending.system,pending.sample,pending.created_at,
+        preceding_reply.body AS bot_reply, preceding_questions.entries AS prior_inbound
+      FROM pending
+      LEFT JOIN messages report ON pending.kind='correction' AND report.id=pending.message_id
+        AND report.conversation_id=pending.conversation_id
+      LEFT JOIN LATERAL (
+        SELECT id,occurred_at,body,actor FROM messages WHERE conversation_id=report.conversation_id
+          AND direction='outbound' AND (occurred_at,id)<(report.occurred_at,report.id)
+        ORDER BY occurred_at DESC,id DESC LIMIT 1
+      ) preceding_reply ON preceding_reply.actor='bot'
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object('direction','inbound','body',item.body) ORDER BY item.occurred_at,item.id) AS entries
+        FROM (
+          SELECT id,occurred_at,body FROM messages WHERE conversation_id=report.conversation_id AND direction='inbound'
+            AND kind NOT LIKE 'history:%' AND (occurred_at,id)<(preceding_reply.occurred_at,preceding_reply.id)
+          ORDER BY occurred_at DESC,id DESC LIMIT 8
+        ) item
+      ) preceding_questions ON true
+      ORDER BY pending.created_at DESC,pending.id DESC`);
+    return rows.map(({ bot_reply, prior_inbound, ...item }) => ({ ...item,
+      previous_question: learningExcerpt(recentCustomerRequest(prior_inbound ?? []) ?? '') || null,
+      previous_reply: learningExcerpt(bot_reply ?? '') || null,
+    }));
   }
 
   @Patch('knowledge/review-items/:id')

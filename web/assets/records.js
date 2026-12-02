@@ -208,7 +208,11 @@ async function knowledge(container, signal) {
       (entry ? 'Edit ' : 'Add ') + 'article',
       '',
       `<form class="form-stack">
-         ${review ? `<p>Review any customer-specific details before writing the draft.</p><blockquote>${esc(review.sample)}</blockquote>` : ''}
+         ${review ? `<section aria-label="Review context">
+           ${review.previous_question ? `<p><strong>Customer question</strong></p><blockquote>${esc(review.previous_question)}</blockquote>` : ''}
+           ${review.previous_reply ? `<p><strong>CSbot reply</strong></p><blockquote>${esc(review.previous_reply)}</blockquote>` : ''}
+           <p><strong>Customer feedback</strong></p><blockquote>${esc(review.sample)}</blockquote>
+         </section>` : ''}
          <label>Title<input name="title" required maxlength="160" value="${esc(seed.title)}" autofocus></label>
          <label>System<select name="system">${[
            ['general', 'General'],
