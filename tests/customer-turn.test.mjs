@@ -973,6 +973,20 @@ test('a vague IP request clarifies which address and follows the platform answer
   assert.equal(newIssue.memory.support.waitingFor,'system');
 });
 
+test('an affirmative URL follow-up uses the earlier server topic and a bare Inform URL stays on adoption', async () => {
+  const server = 'Server name ni ipi ya lubfy';
+  const first = await say(server);
+  assert.match(first.body, /IP ya router.*Inform URL/);
+  const history = [{ direction: 'inbound', body: server }, { direction: 'outbound', body: first.body }];
+  const url = await say('URL', first.memory, history);
+  assert.match(url.body, /LubFy.*Routers.*Inform host.*Controller Inform URL/);
+  const recovered = await say('URL', {}, history);
+  assert.equal(recovered.body, url.body);
+  const direct = await say('Inform URL ya lubfy');
+  assert.match(direct.body, /Adopt on controller.*hostname au IP pekee/);
+  assert.doesNotMatch(direct.body, /QR|POS/);
+});
+
 test('AP address follow-ups retain the model and distinguish the router, WAN and Inform URL', async () => {
   const first = await say('Nataka I.p adress');
   const ap = await say('TP LINK EAP 225', first.memory);

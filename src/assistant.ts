@@ -1776,7 +1776,8 @@ async function answer(
     const previousTopic = previousDashboardText && dashboardTopic(previousDashboardText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);
-    const dashboardContext = pendingDashboard || (previousQuestion === 'site_discovery' ? previousQuestion : undefined);
+    const dashboardContext = pendingDashboard ||
+      (previousQuestion === 'site_discovery' || previousQuestion === 'network_address' ? previousQuestion : undefined);
     const requestedTopic = !photo ? dashboardTopic(newest, dashboardContext, followsPackageEdit) : undefined;
     const revisitingPackage = requestedTopic === 'package_change' && previousTopic === 'portal_packages';
     const topic = revisitingPackage ? previousTopic : requestedTopic;
@@ -1785,12 +1786,14 @@ async function answer(
       const systemStatement = editingPackage && confirmedSystem(newest.split(/\b(?:je|can i|how (?:do|can) i)\b/i, 1)[0], history);
       if (systemStatement) memory.systemInUse = systemStatement;
       const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousDashboardText ? systemFrom(previousDashboardText) : '';
+      const previousAddressSystem = topic === 'controller_address' && dashboardContext === 'network_address' && previousDashboardText
+        ? systemFrom(previousDashboardText) : '';
       const renewalSystem = topic === 'subscription_renewal' && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
       const statedSystem = systemFrom(newest);
       const system = topic === 'account_password' ? passwordSystemFor(newest) :
-        statedSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+        statedSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
           (revisitingPackage && confirmedSystemInHistory(history)) ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (topic === 'subscription_renewal' && system) memory.system = system;

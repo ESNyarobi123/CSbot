@@ -200,11 +200,12 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
     /\b\d[\d,.]*\s*(?:tzs|shillings?|shilingi)?\s+(?:kifurushi|vocha|vouchers?|guest (?:pass|package))\b/i.test(text);
   if (asksAvailability && pricedVoucher && !accountPlan.test(text)) return 'voucher_availability';
   if ((pending === 'renewal_platform' && platformAnswer.test(text.trim())) || subscriptionRenewal(text)) return 'subscription_renewal';
-  const ip = ipAddress.test(text);
-  const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
-    /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:add?ress|ya (?:router|kifaa|controller|wan)))?[.!? ]*$/i.test(text);
+  const ip = ipAddress.test(text) || /\bserver (?:name|address|host)\b/i.test(text);
+  const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|ipi|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
+    /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:add?ress|ya (?:router|kifaa|controller|wan|wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)|for (?:wote[ -]?fy|lub[ -]?fy)))?[.!? ]*$/i.test(text);
   const addressAnswer = pending === 'network_address' &&
     /^(?:(?:ni|ya|kwa|the|my|my own)\s+)*(?:omada controller|controller|inform url|router(?: yangu)?|kifaa|ap|device|wan|public ip)[.! ]*$/i.test(text.trim());
+  if (pending === 'network_address' && /^(?:(?:ni|ya|the)\s+)?url(?:\s+(?:mkuu|please))?[.!? ]*$/i.test(text.trim())) return 'controller_address';
   if (pending === 'controller_platform' && platformAnswer.test(text.trim())) return 'controller_address';
   if (((ip && (asksAddress || wanAddress.test(text) && /\bje\b/i.test(text))) || addressAnswer) &&
       !changesAddress.test(text) && !/\b(?:bei|price|buy|nunua|invoice|proforma|connect|install)\b/i.test(text)) {
@@ -342,8 +343,8 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       'Kwenye WoteFy, fungua *Devices*, chagua *Add device*, kisha bonyeza alama ya kuuliza ili kuona mwongozo wa *Inform URL*. Tumia anwani iliyo kwenye mwongozo wa site yako.',
       'In WoteFy, open *Devices*, choose *Add device*, then tap the question mark for the *Inform URL* guide. Use the address shown for your setup.');
     if (system === 'lubfy') return say(
-      'Kwenye LubFy, fungua *Routers* na uchague kuongeza kifaa cha Omada. Kwenye hatua ya *Adopt on controller*, nakili thamani iliyoandikwa *Inform host*.',
-      'In LubFy, go to *Routers* and choose to add an Omada device. In the *Adopt on controller* step, copy the value shown under *Inform host*.');
+      'Kwenye LubFy, fungua *Routers* na uchague kuongeza kifaa cha Omada. Kwenye *Adopt on controller*, nakili *Inform host*. Kwenye EAP, nenda *System → Controller Settings → Controller Inform URL* na ubandike hostname au IP pekee.',
+      'In LubFy, open *Routers* and add an Omada device. In *Adopt on controller*, copy *Inform host*. On the EAP, go to *System → Controller Settings → Controller Inform URL* and paste the bare hostname or IP.');
     return say(
       'Kwa *Inform URL*, tumia anwani iliyotolewa kwenye mwongozo wa kuongeza kifaa kwenye dashboard yako. Unatumia WoteFy au LubFy?',
       'For the *Inform URL*, use the address shown in your dashboard’s device setup guide. Are you using WoteFy or LubFy?');
