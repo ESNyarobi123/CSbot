@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
 process.env.DEEPSEEK_API_KEY = 'learning-fixture';
-const { learningSignal, learningExcerpt, reusableKnowledgeQuestion, writeKnowledgeReply, queueTurnFeedback, restatedCustomerRequest } = await import('../dist/learning.js');
+const { correctionQuestion, learningSignal, learningExcerpt, reusableKnowledgeQuestion, writeKnowledgeReply, queueTurnFeedback, restatedCustomerRequest } = await import('../dist/learning.js');
 const { changesCustomerSite, withoutSiteFacts } = await import('../dist/brain.js');
 const { relevantKnowledge } = await import('../dist/assistant.js');
 
@@ -75,12 +75,24 @@ test('feedback is recognized with contact details removed and a new site starts 
   assert.equal(learningSignal('Naomba muongeze chaguo la kuweka maelezo ya vifaa'), 'suggestion');
   assert.equal(learningSignal('Hunielewi, nilichouliza ni kuhusu waya'), 'correction');
   assert.equal(learningSignal('Mbona huelewi nataka unielekeze namna ya kubadili kifurushi'), 'correction');
+  assert.equal(learningSignal('Wewe unielewi kabisa'), 'correction');
+  assert.equal(learningSignal('You don’t understand what I meant'), 'correction');
+  assert.equal(learningSignal('Nimekuambia nataka waya, unanijibu kuhusu access point'), 'correction');
+  assert.equal(learningSignal('If you don’t understand a payment report, can we ask for support?'), undefined);
+  assert.equal(learningSignal('Je unaelewa Omada Controller?'), undefined);
   assert.equal(learningSignal('Angeweza kupata sms ya kumjulisha kuna huduma ingekuwa nzuri sana kupata watu wengi zaidi'), 'suggestion');
   assert.equal(learningSignal('It would be useful if visitors could receive a text message when they arrive'), 'suggestion');
   assert.equal(learningSignal('Ingekuwa vizuri kama ungeeleza bei ya kifaa'), undefined);
   assert.equal(learningSignal('Je nikipata SMS ya malipo nitume?'), undefined);
   assert.equal(learningSignal('Bei ya AP ni ngapi?'), undefined);
   assert.equal(restatedCustomerRequest('Mbona huelewi nataka unielekeze namna ya kubadili kifurushi'), 'nataka unielekeze namna ya kubadili kifurushi');
+  assert.equal(restatedCustomerRequest('wewe unielewi kabisa basinip einvoice ya hii device'), 'basinip einvoice ya hii device');
+  assert.equal(restatedCustomerRequest('You don’t understand what I meant'), undefined);
+  assert.equal(correctionQuestion('Wewe unielewi kabisa', [
+    {direction:'inbound',body:'Bei ya waya mita 30 ni ngapi?'},
+    {direction:'outbound',body:'Unaulizia router gani?'},
+    {direction:'inbound',body:'Sawa'},
+  ]),'Bei ya waya mita 30 ni ngapi?');
   assert.equal(restatedCustomerRequest('You misunderstood; don’t submit the invoice or ask for the price'), undefined);
   assert.equal(restatedCustomerRequest('Sijakuuliza bei ya waya'), undefined);
   assert.equal(learningExcerpt('email mtu@example.test namba +255 626 632 015 OTP: 123456'), 'email [email] namba [number] [credential]');

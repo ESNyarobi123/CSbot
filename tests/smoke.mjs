@@ -344,6 +344,21 @@ assert.ok((await api('/v1/knowledge/review-items')).some(item =>
   item.kind === 'resolved' && /alama ya umeme.*imefanya kazi mkuu/.test(item.sample)));
 console.log('Passed: the bot clarified its support check and recorded the customer-confirmed outcome for knowledge review.');
 
+const correctionPhone = '+255700100049';
+const correctionQuestion = 'WoteFy vifaa vyangu vinawaka na kuzima mteja@example.test';
+const corrected = await onChannel(account, correctionPhone, 'correction-question', correctionQuestion);
+const correctedMessages = '/v1/conversations/' + corrected.conversationId + '/messages';
+await waitFor(correctedMessages, value => outbound(value).some(item => /taa ya power/.test(item.body)));
+const customerCorrection = 'Wewe unielewi kabisa';
+await onChannel(account, correctionPhone, 'correction-feedback', customerCorrection);
+const queuedCorrections = await waitFor('/v1/knowledge/review-items',
+  items => items.some(item => item.kind === 'correction' && item.sample === customerCorrection));
+const queuedCorrection = queuedCorrections.find(item => item.kind === 'correction' && item.sample === customerCorrection);
+assert.equal(queuedCorrection.system, 'wotefy');
+assert.equal(queuedCorrection.previous_question, correctionQuestion.replace('mteja@example.test', '[email]'));
+assert.match(queuedCorrection.previous_reply, /taa ya power/);
+console.log('Passed: a customer correction enters knowledge review with the redacted question and preceding bot reply.');
+
 const autoReply = 'Hi there! 👋\nThanks for reaching out to us. This channel is used for sharing exciting offers and updates.\nIf you need support, please reach us on Facebook https://example.test/facebook or Instagram https://example.test/instagram\nWe look forward to assisting you!';
 const autoPhone = '+255700100048';
 const autoChat = await onChannel(account, autoPhone, 'auto-only', autoReply);
