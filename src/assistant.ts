@@ -22,7 +22,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1402,6 +1402,38 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
+    const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
+    const reportedSafety = hardwareHazardOf(newest);
+    const safety = reportedSafety ?? (ongoingSafety && hardwareHazardOf(newest, true));
+    if (safety) {
+      const report = newest.replace(/\[WhatsApp (?:image|album|video)\]/gi, '').trim().slice(0, 500);
+      const sameReport = ongoingSafety && (openIssue?.problem === report || openIssue?.checkResult === report);
+      const body = hardwareSafetyMessage(safety, say);
+      if (sameReport && !screenshotMediaId(photo)) return { body, memory: { ...memory, language } };
+      memory.lastSupport = {
+        problem: !reportedSafety && openIssue?.problem ? openIssue.problem : report,
+        checkResult: !reportedSafety ? report : undefined,
+        system: systemFrom(newest) || (ongoingSafety && openIssue?.system) || memory.support?.system || memory.systemInUse || memory.system || undefined,
+        evidenceMediaId: screenshotMediaId(photo) ?? (!reportedSafety ? openIssue?.evidenceMediaId : undefined),
+      };
+      delete memory.support;
+      delete memory.supportUpdate;
+      delete memory.dashboardQuestion;
+      delete memory.diagnosticRequest;
+      return { body: body + '\n\n' + say(
+        'Timu ya kiufundi itapata taarifa za ukaguzi. Ukiwa sehemu salama, unaweza kututajia jina la site hapa.',
+        'Our technical team will receive the report for review. Once you’re in a safe place, you can share the site name here.'),
+        memory: { ...memory, language }, handoff: true, supportAlert: 'hardware_safety' };
+    }
+    if (!photo && reportsUnansweredSupportCall(newest)) {
+      const body = openIssue?.problem || memory.support?.problem
+        ? say('Naelewa simu yako haikupokelewa. Tuendelee hapa WhatsApp. Maelezo ya tatizo uliloripoti yapo kwenye chat hii.',
+          'I understand your call went unanswered. Let’s continue here on WhatsApp. We have the details you already shared in this chat.')
+        : say('Naelewa simu yako haikupokelewa. Tuandikie hapa WhatsApp au tuma voice note ueleze unachohitaji.',
+          'I understand your call went unanswered. Tell us what you need here on WhatsApp or send a voice note.');
+      return { body, memory: { ...conversation.memory, language } };
+    }
     const languageChoice = !photo && languagePreference(newest);
     if (languageChoice) {
       const body = languageChoice === 'sw' ? 'Sawa, tunaweza kuendelea kwa Kiswahili.' : 'Of course, we can continue in English.';

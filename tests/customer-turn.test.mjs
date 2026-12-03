@@ -1564,6 +1564,56 @@ test('a procedural question is not saved as a result of a different support chec
   assert.equal(reply.memory.lastSupport,undefined);
 });
 
+test('a damaged AP cable is handed off with safety guidance and keeps missed calls out of the check result', async () => {
+  const report = 'Wire yangu ya kutoa internt kutoka kwenye router kwenda kwenye accesspoint imeungua wiki ya pili now';
+  const prior = {language:'sw',systemInUse:'wotefy',support:{system:'wotefy',waitingFor:'check',problem:'Portal haifunguki'}};
+  const answer = await say(report,prior);
+  assert.match(answer.body,/Usalama kwanza.*Acha kutumia.*chanzo cha umeme.*fundi/s);
+  assert.doesNotMatch(answer.body,/skrini|OTP|jaribu tena|bei/);
+  assert.equal(answer.handoff,true);
+  assert.equal(answer.supportAlert,'hardware_safety');
+  assert.equal(answer.memory.lastSupport.problem,report);
+  assert.equal(answer.memory.lastSupport.system,'wotefy');
+  assert.equal(answer.memory.lastSupport.checkResult,undefined);
+  const waiting = {...answer.memory,handoffPending:true};
+  for (const text of ['Nawapigia simu hamupokei','Simu hamupokei']) {
+    const reply = await say(text,waiting);
+    assert.match(reply.body,/simu.*WhatsApp.*Maelezo ya tatizo/s);
+    assert.deepEqual(reply.memory.lastSupport,waiting.lastSupport);
+    assert.equal(reply.handoff,undefined);
+  }
+  const duplicate = await say(report,waiting);
+  assert.match(duplicate.body,/Usalama kwanza/);
+  assert.equal(duplicate.handoff,undefined);
+  const smoke = await say('Bado inatoa moshi',waiting);
+  assert.match(smoke.body,/Ondoka.*huduma za dharura/s);
+  assert.equal(smoke.memory.lastSupport.problem,report);
+  assert.equal(smoke.memory.lastSupport.checkResult,'Bado inatoa moshi');
+  assert.equal(smoke.supportAlert,'hardware_safety');
+});
+
+test('ongoing hardware smoke goes to safety and admin review while ordinary hardware issues keep normal routing', async () => {
+  const {hardwareHazardOf,supportAdminMessage} = await import('../dist/support.js');
+  for (const text of ['If my cable burned, could I replace it?', 'Router yangu haiwaki na haina moshi',
+    'The adapter is not smoking', 'Bei ya waya wa EAP?', 'Kifaa kinawaka na kuzima']) {
+    assert.equal(hardwareHazardOf(text),undefined,text);
+  }
+  assert.equal(hardwareHazardOf('My access point was smoking yesterday'), 'damage');
+  assert.equal(hardwareHazardOf('The Ethernet cable melted but there is no smoke now'), 'damage');
+  const photo = {count:2,images:[{base64:'',mimetype:'image/png',mediaId:'44'}]};
+  const answer = await customerTurn(client,chat({preferredLanguage:'en'}),
+    'My PoE injector is giving off smoke and sparks',[],false,photo);
+  assert.match(answer.body,/Move away.*safe place.*emergency services/s);
+  assert.equal(answer.supportAlert,'hardware_safety');
+  assert.equal(answer.memory.lastSupport.evidenceMediaId,'44');
+  const alert = supportAdminMessage(chat(answer.memory),answer.memory.lastSupport,answer.supportAlert,true);
+  assert.match(alert,/Usalama wa kifaa.*ukaguzi wa haraka.*PoE/s);
+  assert.match(alert,/Kiambatisho/);
+  const usual = await say('Vifaa vinawaka na kuzima',{systemInUse:'wotefy'});
+  assert.doesNotMatch(usual.body,/Usalama kwanza/);
+  assert.notEqual(usual.supportAlert,'hardware_safety');
+});
+
 test('password help clarifies mailbox versus platform and never needs the customer’s password', async () => {
   const first = await say('Nataka kubadili password ya email',{language:'sw',systemInUse:'lubfy'});
   assert.match(first.body,/WoteFy au LubFy.*email yenyewe/);

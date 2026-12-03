@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -288,6 +288,9 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         return;
       }
       const update = conversation.memory.supportUpdate;
+      const pendingHazard = conversation.memory.handoffPending && update?.status !== 'resolved' &&
+        hardwareHazardOf(conversation.memory.lastSupport?.problem ?? '');
+      const needsIndependentReply = Boolean(hardwareHazardOf(newest, Boolean(pendingHazard)) || reportsUnansweredSupportCall(newest));
       const previousTurn = history.at(-1);
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
       const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));
@@ -325,7 +328,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         await row(client, 'SELECT 1 FROM outbound WHERE id=$1 AND conversation_id=$2 AND delivered_at IS NOT NULL',
           [update.outboundId, conversationId])) await startSupportConfirmation(client, conversation);
       if (canReply && update?.status === 'awaiting_confirmation' && eligible && !resume &&
-        !paymentQuestion && !passwordRecovery && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion) {
+        !needsIndependentReply && !paymentQuestion && !passwordRecovery && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion) {
         const feedback = await supportConfirmation(newest, conversation.memory.lastSupport?.problem);
         if (feedback === 'confirmed' || feedback === 'still_broken') {
           const fixed = feedback === 'confirmed';
@@ -358,7 +361,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         }
       }
       if (conversation.memory.supportUpdate?.status === 'details' &&
-          eligible && !resume && !paymentQuestion && !passwordRecovery && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion && !/\?\s*$/.test(newest)) {
+          eligible && !resume && !needsIndependentReply && !paymentQuestion && !passwordRecovery && !asksCaseStatus && !asksForInstructions && !justAsksForSupport && !justReacted && !smallTalkOnly(newest) && !platformNotice(newest) && !commercialQuestion && !/\?\s*$/.test(newest)) {
         const memory = { ...conversation.memory };
         delete memory.supportUpdate;
         delete memory.documentSummary;
@@ -475,7 +478,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         let attachment = memory.lastSupport && !memory.documentSummary && outcome.handoff
           ? [...pending].reverse().find(message => message.kind === 'image' && message.media_id)?.media_id
           : undefined;
-        const evidenceId = (outcome.supportAlert === 'handoff' || outcome.supportAlert === 'payment_review') && memory.lastSupport?.evidenceMediaId;
+        const evidenceId = (outcome.supportAlert === 'handoff' || outcome.supportAlert === 'payment_review' || outcome.supportAlert === 'hardware_safety') && memory.lastSupport?.evidenceMediaId;
         if (!attachment && evidenceId) {
           attachment = (await row<{ id: string }>(client, `SELECT id FROM media
             WHERE id=$1 AND account_id=$2 AND conversation_id=$3 AND kind='image'`,

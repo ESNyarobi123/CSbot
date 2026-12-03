@@ -92,7 +92,7 @@ export function supportSummary(support: NonNullable<Conversation['memory']['supp
 }
 
 type SupportDetails = NonNullable<Conversation['memory']['lastSupport']>;
-export type SupportAlertStatus = 'handoff' | 'guidance' | 'reopened' | 'awaiting_help' | 'payment_dispute' | 'payment_review';
+export type SupportAlertStatus = 'handoff' | 'hardware_safety' | 'guidance' | 'reopened' | 'awaiting_help' | 'payment_dispute' | 'payment_review';
 
 export const handoffPrompt = {
   sw: 'Habari, ulipata msaada kwa swali lako? Kama bado unahitaji msaada, tuambie hapa.',
@@ -220,6 +220,39 @@ export function asksNextSupportStep(text: string) {
 
 export function asksSeparateSupportProcedure(text: string) {
   return /^(?:(?:sawa|mkuu|kaka|please|tafadhali)[,. ]+)*(?:(?:naomba\s+)?(?:(?:m?nifahamishe|u?nielekeze|nipe maelekezo|u?nionyeshe)\s+)?(?:jinsi|namna)\s+ya\s+\S|(?:nawezaje|nitawezaje)\s+\S|how (?:do|can|should) (?:i|we)\s+\S)/i.test(text.trim());
+}
+
+export function hardwareHazardOf(text: string, followsHardware = false) {
+  const hardware = /\b(?:waya|nyaya|cables?|wires?|plug|socket|outlet|soketi|adapta|adapter|injector|poe|router|switch|access\s*point|ap|eap\s*\d*|kifaa|vifaa|power supply)\b/i;
+  if (!followsHardware && !hardware.test(text)) return;
+  let damage = false;
+  for (const clause of text.split(/\n|[.!;,]+|\b(?:lakini|ila|but)\b/i)) {
+    if (/^\s*(?:je\s+)?(?:kama|ikiwa|iwapo|what if|if)\b/i.test(clause)) continue;
+    const active = /\b(?:(?:(?:i|ki|vi|zi)natoa|inawaka|inaendelea kutoa|inaanza kutoa|emits?|emitting|giving off)\s+(?:(?:a lot of|visible)\s+)?(?:moshi|smoke|cheche|sparks?|moto|fire)|moshi (?:unaendelea|unatoka)|cheche (?:zinatoka|zinaendelea)|(?:on fire|smoking|sparking))\b/i;
+    const activeNegated = /\b(?:no|not|isn.t|aren.t|stopped|haitoi|hakuna)\s+(?:still\s+)?(?:moshi|smoke|smoking|cheche|sparking|sparks?|fire|moto|on fire)\b/i;
+    if (active.test(clause) && !activeNegated.test(clause)) {
+      if (/\b(?:was (?:smoking|sparking|on fire)|(?:last night|yesterday|earlier|jana)\b(?!.*\b(?:bado|still)))\b/i.test(clause)) damage = true;
+      else return 'active';
+    }
+    if (/\b(?:(?:i|ki|vi|zi)me(?:sha)?(?:ungua|yeyuka)|(?:i|ki|vi|zi)liungua|burn(?:ed|t)|melted|charred|scorched|harufu ya kuungua|burning smell|smell(?:s|ed)? (?:of |like )?burning|(?:i|ki|vi|zi)litoa (?:moshi|cheche)|(?:emitted|gave off) (?:smoke|sparks?))\b/i.test(clause) &&
+        !/\b(?:never burned|not burned|not burnt|did not burn|didn.t burn|not damaged|hakuna harufu ya kuungua)\b/i.test(clause)) damage = true;
+  }
+  if (damage) return 'damage';
+}
+
+export function hardwareSafetyMessage(hazard: NonNullable<ReturnType<typeof hardwareHazardOf>>, say: Say) {
+  if (hazard === 'active') return say(
+    '*Usalama kwanza*\nOndoka kwenye eneo lenye moshi, cheche au moto. Ukiwa sehemu salama, piga huduma za dharura za eneo lako. Acha kifaa na waya kama vilivyo.',
+    '*Safety first*\nMove away from the smoke, sparks, or fire. From a safe place, call your local emergency services. Leave the device and cable alone.');
+  return say(
+    '*Usalama kwanza*\nAcha kutumia kifaa na waya ulioathirika. Kama unaweza kufikia chanzo cha umeme kwa usalama, kizime bila kugusa waya, plagi au kifaa kilichoungua. Acha mfumo umezimwa mpaka fundi akague waya, chanzo cha umeme au PoE, na sehemu za kuunganisha.',
+    '*Safety first*\nStop using the device and damaged cable. If you can safely reach the power source, switch it off without touching the damaged cable, plug, or device. Leave it switched off until a qualified technician checks the cable, power or PoE supply, and ports.');
+}
+
+export function reportsUnansweredSupportCall(text: string) {
+  const reply = text.trim();
+  return /^(?:(?:na|nime|nili)(?:wa)?pigi(?:a|eni)\s+(?:simu\s+)?|simu\s+)?ha(?:mu|m)(?:pokei|jibu|shiki)(?:\s+simu)?(?:\s+(?:mkuu|kaka|kabisa|tena))*[.!? ]*$/i.test(reply) ||
+    /^(?:i (?:called|tried calling)(?: you)?(?:[,. ]+(?:but )?)?)?(?:(?:nobody|no one) (?:answers?|answered|is answering)|you (?:didn.t|don.t|aren.t) (?:answer(?:ing)?|pick(?:ing)? up))(?: (?:my |the )?calls?)?[.!? ]*$/i.test(reply);
 }
 
 export function supportCheckPending(text: string) {
@@ -496,7 +529,8 @@ export function supportAdminMessage(
   const limit = (value: string | undefined, max: number) => value && value.length > max ? value.slice(0, max - 1) + '…' : value;
   const details = hasAttachment ? { ...support,
     problem: limit(support.problem, 220), checkResult: limit(support.checkResult, 140) } : support;
-  const next = status === 'payment_dispute' || status === 'payment_review'
+  const next = status === 'hardware_safety' ? 'Mpe fundi kipaumbele cha kukagua chanzo cha umeme au PoE, waya na sehemu za kuunganisha. Kifaa kibaki kimezimwa hadi kikaguliwe.'
+    : status === 'payment_dispute' || status === 'payment_review'
     ? 'Kagua muamala ulioripotiwa kwenye rekodi za mfumo na uthibitishe akaunti kupitia njia rasmi. Soma maelezo kamili kwenye Inbox kabla ya kujibu.'
     : status === 'guidance'
     ? 'Soma mazungumzo na fuatilia ikiwa mteja ataripoti kuwa tatizo linaendelea.'
@@ -504,10 +538,10 @@ export function supportAdminMessage(
       ? `Fungua mazungumzo, kagua akaunti kwenye ${systemLabel(support.system)} kwa email hiyo, kisha mjibu mteja kwenye Inbox.`
       : 'Fungua mazungumzo kwenye Inbox, kagua dalili zilizotajwa na omba taarifa zinazohitajika kuendelea.';
   return [
-    status === 'payment_dispute' ? '*CSbot | Muamala unaobishaniwa*' : status === 'payment_review'
+    status === 'hardware_safety' ? '*CSbot | Usalama wa kifaa*' : status === 'payment_dispute' ? '*CSbot | Muamala unaobishaniwa*' : status === 'payment_review'
       ? '*CSbot | Ufuatiliaji wa muamala*' : '*CSbot | Msaada wa kiufundi*',
     [
-      `*Hali* ${status === 'payment_dispute' ? 'Inahitaji ukaguzi wa haraka' :
+      `*Hali* ${status === 'hardware_safety' || status === 'payment_dispute' ? 'Inahitaji ukaguzi wa haraka' :
         status === 'payment_review' ? 'Muamala unasubiri ukaguzi' : status === 'guidance' ? 'Mteja amepewa hatua za ukaguzi' :
         status === 'reopened' ? 'Mteja amesema tatizo bado lipo' :
         status === 'awaiting_help' ? 'Mteja amesema bado hajapata msaada' : 'Inasubiri mhudumu'}`,
