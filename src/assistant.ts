@@ -20,7 +20,7 @@ import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackP
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
-  referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
+  referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
 import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
@@ -1050,6 +1050,9 @@ async function serviceQuote(
 
 /** Both WhatsApp and Studio use this gate before running the conversational engine. */
 export async function customerTurn(...args: Parameters<typeof respond>): Promise<Outcome> {
+  const customerText = stripPromotionalNotice(args[2]);
+  if (customerText === '' && !args[5]) return { body: '', memory: args[1].memory };
+  if (customerText !== undefined) args[2] = customerText;
   const [, conversation, newest, history, onlyDetect, photo] = args;
   if (!replyEligible(newest, Boolean(photo))) {
     return { body: '', memory: { ...conversation.memory, replyStatus: 'waiting' }, trace: ['Waiting for a business enquiry'] };
@@ -1128,14 +1131,19 @@ export async function respond(
   client: PoolClient, conversation: Conversation, newest: string, history: ChatLine[], onlyDetect = false,
   photo?: IncomingPhoto, voice = false, requestKey?: string,
 ): Promise<Outcome> {
-  const withoutRide = stripRideShare(newest);
+  const customerText = stripPromotionalNotice(newest);
+  if (!photo && (customerText === '' || platformNotice(newest))) return { body: '', memory: conversation.memory };
+  const incoming = customerText ?? newest;
+  const withoutRide = stripRideShare(incoming);
   if (withoutRide === '' && !photo) return { body: onlyDetect ? '' : rideShareReceipt(conversation.memory.language),
     memory: conversation.memory };
-  const message = withoutRide ?? newest;
+  const message = withoutRide ?? incoming;
   const request = restatedCustomerRequest(message) ?? message;
   const safeHistory = history.flatMap(line => {
-    const body = line.direction === 'inbound' ? stripRideShare(line.body) : undefined;
-    return body === '' ? [] : [{ ...line, body: body ?? line.body }];
+    if (line.direction !== 'inbound') return [line];
+    const customerText = stripPromotionalNotice(line.body) ?? line.body;
+    const body = stripRideShare(customerText) ?? customerText;
+    return !body || platformNotice(body) ? [] : [{ ...line, body }];
   });
   const outcome = await answer(client, conversation, request, safeHistory, onlyDetect, photo, voice, requestKey);
   // Site facts are kept per WhatsApp number, so the next chat starts where this
@@ -1219,8 +1227,10 @@ function rentalWifiAdvice(text: string, say: (sw: string, en: string) => string)
     'Are the rooms in one building or spread across several buildings?')].filter(Boolean).join('\n\n');
 }
 
-export function retryCommercialTurn(client: PoolClient, conversation: Conversation, text: string, history: ChatLine[]) {
-  return answer(client, conversation, text, history);
+export function retryCommercialTurn(client: PoolClient, conversation: Conversation, text: string, history: ChatLine[]): Promise<Outcome> {
+  const customerText = stripPromotionalNotice(text) ?? text;
+  if (!customerText || platformNotice(customerText)) return Promise.resolve({ body: '', memory: conversation.memory });
+  return answer(client, conversation, customerText, history);
 }
 
 const discountRequest = /\b(?:punguzo|discount|(?:u|m)?nipunguzie|(?:ha)?m[un]?ipunguzi|ampunguzi|(?:bei|price)\s+(?:ya mwisho|ya chini|final)|(?:final|best|lowest) price|(?:drop|lower|reduce) (?:the )?price)\b/i;
@@ -1304,9 +1314,6 @@ async function answer(
   client: PoolClient, conversation: Conversation, newest: string, history: ChatLine[], onlyDetect = false,
   photo?: IncomingPhoto, voice = false, requestKey?: string,
 ): Promise<Outcome> {
-  // An automated LubFy alert is not a customer. Replying sells them a package
-  // and the next real question inherits that package as the topic.
-  if (platformNotice(newest)) return { body: '', memory: conversation.memory };
   if (!photo && /^\[WhatsApp video\]$/i.test(newest.trim())) {
     const body = conversation.memory.language === 'en'
       ? 'I received your video. Please tell me what I should look at, or send a screenshot of the relevant part.'

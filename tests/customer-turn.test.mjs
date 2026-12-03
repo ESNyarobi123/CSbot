@@ -2419,6 +2419,28 @@ test('automated replies and renewal notices leave the conversation intact', asyn
   assert.notEqual(customer.body, '');
 });
 
+test('an app promotion is removed without swallowing the customer’s own message', async () => {
+  const { platformNotice, stripPromotionalNotice } = await import('../dist/customer-text.js');
+  const download = '"Habari!\n\nHuduma zote zipo mkononi mwako. Nunua vifurushi, simamia akaunti yako na upate ofa maalum kupitia My Network App.\nPakua sasa: https://example.test/app?campaign=mobile';
+  const english = 'Hello!\nManage your account, track data usage and access special offers in our app.\nDownload now: https://example.test/app';
+  const question = 'Nahitaji kuanza biashara ya Mfumo wa vocha';
+  assert.equal(platformNotice(download), true);
+  assert.equal(platformNotice(english), true);
+  assert.equal(stripPromotionalNotice(download + '\n\n' + english), '');
+  assert.equal(stripPromotionalNotice(download + '\n\n' + question), question);
+  assert.equal(stripPromotionalNotice(question + '\n\n' + download), question);
+  assert.equal(stripPromotionalNotice(download + ' ' + question), question);
+  const personal = 'Habari!\nNaomba msaada wa kupakua app, naona ujumbe huu.\nPakua sasa: https://example.test/app';
+  assert.equal(platformNotice(personal), false);
+  const memory = {system:'lubfy', support:{problem:'Portal haifunguki',waitingFor:'check',system:'lubfy'}};
+  const pure = await say(download, memory);
+  assert.equal(pure.body, '');
+  assert.deepEqual(pure.memory, memory);
+  const retained = await say(download + '\n\n' + question);
+  assert.match(retained.body, /eneo moja/);
+  assert.doesNotMatch(retained.body, /tangazo|ofa maalum|Network App/i);
+});
+
 test('support timing follows the handoff without restarting intake', async () => {
   const memory = { language: 'sw', handoffPending: true, lastSupport: {
     system: 'lubfy', problem: 'Simu nyingine haziunganishwi tena baada ya kutolewa kwenye mtandao.',

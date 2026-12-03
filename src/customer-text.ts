@@ -171,22 +171,43 @@ export function supportQuestion(text: string) {
   return supportWords.test(text) || Boolean(symptomOf(text));
 }
 
-/**
- * LubFy posts reseller, withdrawal and agent alerts into the shop WhatsApp.
- * Those are not customers, and answering them with a price list trains the
- * chat to sell to a notification.
- */
+/** Remove a campaign block while keeping any message written around it. */
+export function stripPromotionalNotice(text: string): string | undefined {
+  const lines = text.split(/\r?\n/);
+  const greeting = /^\s*[“"']?(?:habari|hello|hi)[!.]\s*$/i;
+  const action = /^\s*(lipia sasa|jiunge sasa|renew now|pay now|subscribe now|pakua sasa|pakua app|download now|get the app)\s*:\s*https?:\/\/[^\s”"]+[”"]?(?:\s+(.+))?\s*$/i;
+  for (let start = 0; start < lines.length - 1; start++) {
+    if (!greeting.test(lines[start])) continue;
+    for (let end = start + 1; end < lines.length && end <= start + 8; end++) {
+      if (greeting.test(lines[end])) break;
+      const cta = action.exec(lines[end]);
+      if (!cta) continue;
+      const campaign = lines.slice(start + 1, end).join('\n');
+      if (/[?？]|\b(?:naomba|nahitaji|nashindwa|nimejaribu|i need|i can.t|can you)\b/i.test(campaign)) break;
+      const download = /^(?:pakua|download|get the app)/i.test(cta[1]);
+      const marketing = download
+        ? /\b(?:app|application|programu)\b/i.test(campaign) &&
+          /\b(?:ofa(?:\s+maalum)?|special offers?|exclusive (?:offers?|deals?))\b/i.test(campaign) &&
+          /\b(?:simamia|fuatilia|nunua|manage|track|buy)\b/i.test(campaign)
+        : /\b(?:tumekumiss|tumekukosa|we miss you|we missed you)\b/i.test(campaign) &&
+          /\b(?:furahia|enjoy|rudi|come back)\b/i.test(campaign);
+      if (!marketing) break;
+      const trailing = lines.slice(end + 1);
+      if (/^\s*[”"']\s*$/.test(trailing[0] ?? '')) trailing.shift();
+      const remainder = [...lines.slice(0, start), cta[2] ?? '', ...trailing].join('\n').trim();
+      return stripPromotionalNotice(remainder) ?? remainder;
+    }
+  }
+}
+
+/** Notifications and automated messages are excluded from customer turns. */
 export function platformNotice(text: string) {
   const body = text.trim();
   if (/^\[WhatsApp template\]$/i.test(body)) return true;
+  if (stripPromotionalNotice(body) === '') return true;
   if (/^\*?auto[ -]?reply\*?\s*\r?\n/i.test(body) &&
       /\b(?:thank(?:s| you) for (?:contacting|reaching out)|asante kwa kuwasiliana)\b/i.test(body) &&
       /\n\s*(?:https?:\/\/)?whatauto\.ai\/?$/i.test(body)) return true;
-  if (/^[“"']?(?:habari|hello|hi)[!.]\s*\n/i.test(body) &&
-      /\b(?:tumekumiss|tumekukosa|we miss you|we missed you)\b/i.test(body) &&
-      /\b(?:furahia|enjoy|rudi|come back)\b/i.test(body) &&
-      /\n\s*(?:lipia sasa|jiunge sasa|renew now|pay now|subscribe now)\s*:\s*https?:\/\/\S+[”"']?$/i.test(body) &&
-      !/[?？](?=\s|$)/.test(body)) return true;
   if (/^hi there!\s*(?:👋\s*)?thanks for reaching out to us\./i.test(body) &&
       /this channel is used for sharing exciting offers and updates\./i.test(text) &&
       /please reach us on\b/i.test(text) && /we look forward to assisting you![\s]*$/i.test(text.trim()) &&

@@ -13,7 +13,7 @@ import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { beat } from './heartbeat.js';
 import { advanceSale, currentSale, withoutQuote } from './sales.js';
-import { conversationalReaction, latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripRideShare, symptomOf } from './customer-text.js';
+import { conversationalReaction, latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripPromotionalNotice, stripRideShare, symptomOf } from './customer-text.js';
 import {
   alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue, handleHandoffFeedback,
   markFollowUpSent, recipient, scheduleFollowUp, setCustomerOptedOut, setMode, type Conversation,
@@ -169,8 +169,11 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         FROM messages WHERE conversation_id=$1 AND processing='pending' ORDER BY id LIMIT 20`, [conversationId])).rows;
       if (batch[0]?.id !== firstMessage) return;
       const ids = batch.map(message => message.id);
-      const pending = batch.filter(message => !emptyWhatsAppRichMessage(message.body) &&
-        (message.kind !== 'text' || !platformNotice(message.body)));
+      const pending = batch.flatMap(message => {
+        const body = message.kind === 'text' ? stripPromotionalNotice(message.body) ?? message.body : message.body;
+        if (emptyWhatsAppRichMessage(body) || (message.kind === 'text' && (!body.trim() || platformNotice(body)))) return [];
+        return [{ ...message, body }];
+      });
       if (!pending.length) {
         await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
         return;
@@ -211,7 +214,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       [conversationId, new Date(Math.max(...pending.map(message => message.occurred_at.getTime())))])).rows
         .reverse().flatMap(line => {
           if (line.direction !== 'inbound') return [line];
-          const body = stripRideShare(line.body) ?? line.body;
+          const withCustomerText = stripPromotionalNotice(line.body) ?? line.body;
+          const body = stripRideShare(withCustomerText) ?? withCustomerText;
           return body && !platformNotice(body) && !emptyWhatsAppRichMessage(body) ? [{ ...line, body }] : [];
         });
       const newest = pending.filter(message => message.kind !== 'missed_call')

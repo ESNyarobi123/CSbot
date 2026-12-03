@@ -391,3 +391,15 @@ await onChannel(account, autoPhone, 'customer-mixed', 'Nahitaji kuanza biashara 
 const autoMessages = await waitFor(autoPath + '/messages', value => outbound(value).length === 1);
 assert.match(outbound(autoMessages)[0].body, /eneo moja/);
 console.log('Passed: an automated reply is ignored and a real message in the same batch is answered.');
+
+const promo = '"Habari!\n\nNunua vifurushi, simamia akaunti yako na upate ofa maalum kupitia My Network App.\nPakua sasa: https://example.test/app';
+const promoPhone = '+255700100091';
+const promoChat = await onChannel(account, promoPhone, 'promo-only', promo);
+const promoPath = '/v1/conversations/' + promoChat.conversationId + '/messages';
+await sleep(1800);
+assert.equal(outbound(await api(promoPath)).length, 0);
+await onChannel(account, promoPhone, 'promo-with-question', promo + '\n\nNahitaji kuanza biashara ya Mfumo wa vocha');
+const promoMessages = await waitFor(promoPath, value => outbound(value).length === 1);
+assert.match(outbound(promoMessages)[0].body, /eneo moja/);
+assert.doesNotMatch(outbound(promoMessages)[0].body, /tangazo|My Network App/i);
+console.log('Passed: app promotions are silent and a customer question appended to a forwarded promotion still gets an answer.');
