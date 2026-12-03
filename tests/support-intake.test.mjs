@@ -29,7 +29,11 @@ test('ordinary case wording distinguishes a completed fix, work in progress and 
     'Hii issue imesolve','The issue has been resolved','Tumesha solve']) {
     assert.deepEqual(adminSupportAction(body,true),{kind:'resolved',text:''},body);
   }
-  for (const body of ['inashughulikiwa','Hii inshu inashughulikiwa','Tatizo linafanyiwa kazi','Bado haijasolve',
+  for (const body of ['inashughulikiwa','Hii inshu inashughulikiwa','Tatizo linafanyiwa kazi',
+    'hii shidainashughulikiwa', 'This issue is in progress', 'We’re working on it']) {
+    assert.deepEqual(adminSupportAction(body,true),{kind:'progress'},body);
+  }
+  for (const body of ['Bado haijasolve', 'Inashughulikiwa?', 'Asha, shughulikia hii case',
     'Issue not solved yet','Tume solve lakini bado haifanyi kazi','Hii issue solved?']) {
     assert.deepEqual(adminSupportAction(body,true),{kind:'internal'},body);
   }
@@ -79,6 +83,7 @@ test('a support progress question reports the current case without reopening int
   const text = 'Mmefikia wapi na tatizo langu?';
   const memory = { lastSupport: { problem: 'Wateja hawapati Wi-Fi' }, handoffPending: true };
   assert.match(supportProgress(text, memory, say), /foleni ya timu/);
+  assert.match(supportProgress(text, { ...memory, supportUpdate: { status: 'progress' } }, say), /inaendelea kushughulikia/);
   assert.match(supportProgress(text, { ...memory, supportUpdate: { status: 'awaiting_confirmation' } }, say),
     /Taarifa ya suluhisho imefika/);
   assert.equal(supportProgress('Jumla ya oda ni bei gani?', memory, say), undefined);

@@ -24,7 +24,7 @@ export interface Conversation {
   memory: {
     replyStatus?: 'waiting' | 'answered';
     handoffPending?: true;
-    supportUpdate?: { status: 'resolved' | 'details' | 'resolution_queued' | 'awaiting_confirmation' | 'reopened';
+    supportUpdate?: { status: 'resolved' | 'details' | 'progress' | 'resolution_queued' | 'awaiting_confirmation' | 'reopened';
       alertAt?: string; owner?: string; outboundId?: string; resolvedAt?: string };
     diagnosticRequest?: { id: string; system: 'wotefy' | 'lubfy'; email: string; problem: string; expiresAt: string };
     onboarding?: boolean;
@@ -330,6 +330,22 @@ async function applyAdminSupportReply(client: PoolClient, message: Incoming, pho
     return;
   }
   const english = conversation.memory.language === 'en';
+  if (action.kind === 'progress') {
+    const queued = await enqueue(client, {
+      accountId: message.accountId, conversationId: conversation.id, jid: to, origin: 'admin',
+      body: english ? 'Our support team is working on your case. We’ll share an update here when we have more information.'
+        : 'Timu yetu ya msaada inaendelea kushughulikia tatizo lako. Tutakujulisha hapa tukipata taarifa zaidi.',
+      requestKey: 'support-progress:' + alert.alert_at,
+    });
+    if (queued) await cancelFollowUps(client, conversation.id, ['handoff_ping']);
+    if (queued && !(previous?.status === 'details' && previous.alertAt === alert.alert_at)) {
+      await client.query(`UPDATE conversations SET memory=memory || $2::jsonb,updated_at=now()
+        WHERE id=$1`, [conversation.id, { supportUpdate: { status: 'progress', alertAt: alert.alert_at, owner: phone } }]);
+    }
+    await confirm(queued ? `Taarifa ya kazi inayoendelea imewekwa kwenye foleni ya WhatsApp kwa mteja wa chat #${conversation.id}.`
+      : `Taarifa ya kazi inayoendelea tayari iliandaliwa kwa chat #${conversation.id}.`);
+    return;
+  }
   const body = action.kind === 'reply' ? action.text
     : action.kind === 'details'
       ? (english ? '*We need a few details to continue*' : '*Taarifa zinazohitajika kwa ombi lako*') + '\n\n' + action.text
@@ -458,7 +474,7 @@ export async function alertAdmins(
     accountId, conversationId: id, jid: group.jid, origin: 'alert', imageUrl, supportReply,
     body: supportReply
       ? body + '\n\nAdmin aliyeidhinishwa anaweza kutumia Reply au kutag CSbot pamoja na chat #' + id +
-        '. Ukiambatanisha picha, ongeza maelezo kama “Tume solve” au “Mjibu hivi …”.'
+        '. Eleza kama tatizo linashughulikiwa, limetatuliwa au taarifa gani zinahitajika. Kwa picha ya kumtumia mteja, eleza atakachoona au ujumbe wa kuambatanisha.'
       : body,
   });
   return true;

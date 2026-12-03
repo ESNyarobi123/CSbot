@@ -184,6 +184,9 @@ export function supportProgress(text: string, memory: Conversation['memory'], sa
     'Bado tunakusanya taarifa za tatizo hili. Unaweza kuendelea hapa kwenye chat hii ili nikusaidie.',
     'We’re still collecting details for this issue. You can continue here in this chat.');
   switch (memory.supportUpdate?.status) {
+    case 'progress':
+      return say('Timu yetu ya msaada inaendelea kushughulikia tatizo lako. Tutakujulisha hapa tukipata taarifa zaidi.',
+        'Our support team is working on your case. We’ll share an update here when we have more information.');
     case 'resolution_queued':
       return say('Timu imeandika taarifa ya suluhisho. Ujumbe unasubiri kufika kwenye WhatsApp.',
         'Support has prepared an update. The WhatsApp message is awaiting delivery.');
