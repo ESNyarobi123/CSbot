@@ -1,4 +1,4 @@
-import { emailOf, emailPattern, smallTalkOnly, supportQuestion, symptomOf, systemFrom, systemLabel } from './customer-text.js';
+import { emailOf, emailPattern, smallTalkOnly, supportQuestion, symptomOf, systemFrom, systemLabel, wifiConnectedWithoutInternet } from './customer-text.js';
 import type { Conversation } from './store.js';
 
 type Intake = NonNullable<Conversation['memory']['support']>;
@@ -229,6 +229,34 @@ export function supportCheckPending(text: string) {
   return /^(?:sawa|ok|okay)$|^(?:(?:ngo\s?ja|ngojea)(?: nijaribu| niangalie)?|nitajaribu|nitaangalia|i(?:'ll| will) (?:check|try)|let me (?:check|try))(?:\s+(?:sasa|tena|baadaye|kesho|nikifika(?: site)?|nikirudi(?: site)?|later|tomorrow|when i get there))?(?:[, ]+(?:halafu )?(?:nitakwambia|nitakujulisha|i'll let you know))?$/i.test(reply);
 }
 
+export function connectivityScopeCheck(say: Say) {
+  return say('Simu imejiunga na Wi-Fi lakini bado haina intaneti. Jaribu kufungua tovuti kwa simu nyingine kwenye Wi-Fi ya site hiyo. Tatizo lipo kwenye simu moja au kwa simu nyingine pia?',
+    'The phone joined Wi-Fi but has no internet access. Try opening a website on another phone on the same site Wi-Fi. Is it affecting one phone or other phones too?');
+}
+
+export function connectivityScopeAnswer(text: string, say: Say) {
+  const answer = text.trim();
+  if (/[?？]/.test(answer)) return;
+  const scope = wifiConnectedWithoutInternet(answer) ? answer.split(/\s+(?:zimeunganishwa|imeunganishwa|are connected|is connected)\b/i, 1)[0] : answer;
+  if (/^(?:ni |tatizo lipo kwa )?(?:simu|kifaa|mteja) (?:hiyo |hicho |huyu )?(?:moja|mmoja|tu)(?: tu)?[.! ]*$/i.test(scope) ||
+      /^(?:only )?(?:one|this) (?:phone|device|customer)(?: only)?[.! ]*$/i.test(scope)) return say(
+    'Kwa simu hiyo, fungua portal kwenye browser ukiwa kwenye Wi-Fi ya site. Je, portal inaonyesha kifurushi bado kiko Active au inakuomba uingie tena?',
+    'On that phone, open the portal in the browser while connected to the site Wi-Fi. Does the portal show the package as Active or ask you to sign in again?');
+  if (/^(?:ni |tatizo lipo kwa )?(?:simu|vifaa|wateja) (?:zote|vyote|wote|nyingine pia)[.! ]*$|^(?:all|other) (?:phones|devices|customers)(?: too)?[.! ]*$/i.test(scope)) return say(
+    'Kwa kuwa simu nyingine pia zimeathirika, kwenye router ya site angalia hali ya *WAN* au *Internet*. Inaonyesha muunganisho upo, au intaneti imekatika hapo pia?',
+    'Since other phones are affected, check *WAN* or *Internet* status on the site router. Is the upstream connection up, or is it down there too?');
+}
+
+function paidAccessCheck(support: Intake, say: Say) {
+  const observed = wifiConnectedWithoutInternet(support.problem ?? '') ? say(
+    'Nimeelewa, simu imejiunga na Wi-Fi lakini haina intaneti baada ya malipo. ',
+    'I understand the phone joined Wi-Fi but has no internet after paying. ') : say(
+    'Kwa kuwa intaneti bado haipatikani baada ya malipo, ', 'Since internet access is still unavailable after paying, ');
+  return observed + say(
+    'angalia status ya muamala kwenye portal au dashboard. Kama pesa imekatwa, subiri ukaguzi kabla ya kulipa tena. Malipo yanaonyesha yanasubiri au yamekamilika?',
+    'check the payment status in the portal or dashboard. If you were charged, wait for the transaction to be checked before paying again. Does it show a pending payment or a completed one?');
+}
+
 export function somePhonesAffected(text: string) {
   return /\b(?:baadhi ya simu|simu (?:chache|(?:zingine|zingn|nyingine) (?:tu|zinagoma|zinakwama|hazifungui|hazikubali))|(?:simu|devices?|phones?)\b.{0,65}\b(?:ila|lakini|but|while)\b.{0,35}\b(?:simu|others?)|some (?:phones?|devices?))\b/i.test(text);
 }
@@ -420,9 +448,8 @@ export function supportCheckHelp(support: Intake, say: Say): string {
     case 'intermittent_connection': return say(
       'Tatizo likitokea tena, linganisha kifaa au simu moja na nyingine kwenye Wi-Fi hiyo, kisha angalia taa ya power ya router. Niambie kama vyote vinakatika pamoja na kama taa hiyo inabaki ikiwaka.',
       'When it happens again, compare two devices on the same Wi-Fi and look at the power light on the router. Tell me whether both disconnect together and whether the light stays on.');
-    case 'access_payment': return say(
-      'Rudi kwenye ukurasa uleule wa Wi‑Fi uliotumia kulipia, halafu angalia kama unaonyesha hali ya malipo. Je, unaona ujumbe gani hapo?',
-      'Go back to the Wi-Fi page where you made the payment and look for its status. What message does it show?');
+    case 'access_payment': return paidAccessCheck(support, say);
+    case 'wifi_no_internet': return connectivityScopeCheck(say);
     case 'voucher_purchase': return say(
       'Fungua portal kwenye simu yenye tatizo na chagua kifurushi hicho. Je, ombi la malipo halifiki kwenye simu, au pesa inakatwa halafu intaneti haifunguki? Kama pesa imekatwa, usilipe tena kabla muamala haujakaguliwa.',
       'Open the portal on the affected phone and select that package. Does the payment prompt fail to arrive, or are you charged and still unable to get online? If you were charged, wait for the transaction to be checked before paying again.');
@@ -538,9 +565,8 @@ export function firstSupportStep(
   if (symptom === 'voucher_stage_unknown') return say(
     'Tatizo linaonekana kabla mteja hajaingiza vocha, au baada ya kuiingiza?',
     'Does the issue appear before the customer enters their voucher, or after they submit it?');
-  if (symptom === 'access_payment') return say(
-    'Kwa kuwa intaneti bado haipatikani baada ya malipo, angalia status ya muamala kwenye portal au dashboard. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Malipo yanaonyesha yanasubiri au yamekamilika?',
-    'Since internet access is still unavailable after paying, check the payment status in the portal or dashboard. If you were charged, wait for the transaction to be checked before paying again. Does it show a pending payment or a completed one?');
+  if (symptom === 'access_payment') return paidAccessCheck(support, say);
+  if (symptom === 'wifi_no_internet') return connectivityScopeCheck(say);
   if (symptom === 'guest_checkout_failure') return say(
     'Kwenye simu iliyoathirika, angalia kinachotokea baada ya mteja kuchagua kifurushi na kuanza malipo. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Je, ombi la kuthibitisha malipo linafika kwenye simu?',
     'On the affected phone, check what happens after the customer selects a package and starts checkout. If they were charged, wait for the transaction to be checked before paying again. Does the payment prompt reach the phone?');

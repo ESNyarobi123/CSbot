@@ -20,9 +20,9 @@ import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackP
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
-  referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
+  referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1718,7 +1718,8 @@ async function answer(
     const paymentDetails = typedDetails ?? screenDetails;
     if (paymentDetails || imageNeedsManualReview) {
       const payout = paymentReviewQuestion === 'pending_withdrawal_details';
-      const voucher = paymentReviewQuestion === 'pending_payment_details' && voucherCheckoutContext(newest, memory.support)
+      const voucher = paymentReviewQuestion === 'pending_payment_details' && (voucherCheckoutContext(newest, memory.support) ||
+        Boolean(memory.support?.paymentStatus && symptomOf(memory.support.problem ?? '') === 'access_payment'))
         ? memory.support : undefined;
       const completedWithdrawal = payout &&
         (withdrawalStatus === 'completed_missing' || withdrawalReportedStatus === 'CompletedNotReceived');
@@ -2390,7 +2391,7 @@ async function answer(
       const findingLink = Boolean(memory.support?.portalLinkPending && caseSystem && supportSystemAnswer(newest));
       const system = caseSystem || portalCheck.system || memory.systemInUse;
       const symptom = symptomOf(newest);
-      const observation = (!symptom || symptom === 'redirect') && guestPortalObservation(newest);
+      const observation = (!symptom || symptom === 'redirect' || symptom === 'wifi_no_internet') && guestPortalObservation(newest);
       if (observation === 'voucher_rejected') {
         const instruction = say(
           'Ukurasa wa vocha umefunguka. Baada ya kuingiza vocha, unaona ujumbe gani? Niandikie ujumbe unaoonekana bila kutuma namba ya vocha.',
@@ -3293,7 +3294,10 @@ async function answer(
     const previousSymptom = symptomOf(intakeState.problem ?? '');
     const rejoinResult = !photo && previousSymptom === 'paid_access_rejoin' &&
       (!currentSymptom || currentSymptom === previousSymptom || currentSymptom === 'voucher_session') ? paidRejoinObservation(newest) : undefined;
-    if (!rejoinResult && currentSymptom && currentSymptom !== previousSymptom &&
+    const followsConnectivityCheck = currentSymptom === 'wifi_no_internet' && !newSite &&
+      (previousSymptom === 'redirect' && intakeState.portalConnectivityCheck || previousSymptom === 'access_payment' &&
+        wifiConnectedWithoutInternet(intakeState.problem ?? ''));
+    if (!rejoinResult && !followsConnectivityCheck && currentSymptom && currentSymptom !== previousSymptom &&
         (intakeState.waitingFor === 'check' || paymentAccessIssue)) {
       intakeState = { system: intakeState.system, email: intakeState.email,
         evidenceMediaId: sameScreenshot ? intakeState.evidenceMediaId : undefined };
@@ -3302,6 +3306,25 @@ async function answer(
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
     if (sameCheck) {
       if (!photo && intakeState.checkInstruction && asksNextSupportStep(newest)) return result(intakeState.checkInstruction);
+      const transactionStatus = !photo && previousSymptom === 'access_payment' && wifiConnectedWithoutInternet(intakeState.problem ?? '') &&
+        voucherPaymentStatus(newest)?.toLowerCase();
+      if (transactionStatus) {
+        const completed = /^(?:completed|successful|imekamilika|yamekamilika)$/.test(transactionStatus);
+        const instruction = completed
+          ? connectivityScopeCheck(say)
+          : say('Niandikie tarehe na kiasi cha muamala ili timu iufuatilie. Kama pesa imekatwa, subiri ukaguzi kabla ya kulipa tena.',
+            'Send the transaction date and amount so the team can trace it. If you were charged, wait for the check before paying again.');
+        if (!completed) memory.dashboardQuestion = 'pending_payment_details';
+        memory.support = { ...intakeState, paymentStatus: completed ? 'Completed' : transactionStatus, checkInstruction: instruction };
+        return result(instruction);
+      }
+      if (!photo && (previousSymptom === 'wifi_no_internet' || intakeState.paymentStatus === 'Completed' && previousSymptom === 'access_payment')) {
+        const instruction = connectivityScopeAnswer(newest, say);
+        if (instruction) {
+          memory.support = { ...intakeState, checkInstruction: instruction };
+          return result(instruction);
+        }
+      }
       if (rejoinResult) {
         const observed = rejoinResult;
         if (observed === 'expired') {
@@ -3444,9 +3467,11 @@ async function answer(
         return result(say('Vizuri, asante kwa kunijulisha kuwa sasa inafanya kazi. Nimeweka tatizo hili kuwa limetatuliwa.',
           'Thanks for confirming it’s working. I’ve marked this issue resolved.'), { confirmedSupportCheck: true });
       }
+      const observation = photo ? newest.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim() : newest;
       memory.lastSupport = { ...details, evidenceMediaId: screenshotMediaId(photo) ?? details.evidenceMediaId,
-        checkResult: lateEmail && newest.trim().toLowerCase() === lateEmail
-        ? undefined : newest === '[WhatsApp image]' ? say('Mteja ametuma picha.', 'Customer sent a screenshot.') : newest.slice(0, 280) };
+        checkResult: lateEmail && observation.trim().toLowerCase() === lateEmail ? undefined
+          : photo && !observation ? say('Mteja ametuma picha ya hali anayoona.', 'Customer sent a screenshot of what they see.')
+            : observation.slice(0, 280) };
       delete memory.support;
       return result(supportReceipt(memory.lastSupport, say, !photo && !memory.lastSupport.evidenceMediaId), { handoff: true, supportAlert: 'handoff' });
     }

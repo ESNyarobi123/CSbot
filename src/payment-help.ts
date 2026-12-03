@@ -140,7 +140,7 @@ export function paymentDetailsForReview(text: string, question?: string) {
   if (question !== 'pending_withdrawal_details' && question !== 'pending_payment_details' && question !== 'pending_balance_details') return;
   const details = paymentDisputeDetails(text);
   if (/\bTarehe\b.*\bKiasi\b/.test(details)) return details;
-  const shortReply = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4})[, ]+((?:TZS|TSH|USD|KES|UGX)\s*\d[\d,.]*|\d[\d,.]*\s*(?:TZS|TSH|USD|KES|UGX))\s*[.!]?\s*$/i.exec(text);
+  const shortReply = /^\s*(?:(?:tarehe|date)\s*:?\s+)?(\d{4}-\d{2}-\d{2}|\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4})[, ]+(?:(?:kiasi|amount)\s*:?\s+)?((?:TZS|TSH|USD|KES|UGX)\s*\d[\d,.]*|\d[\d,.]*\s*(?:TZS|TSH|USD|KES|UGX))\s*[.!]?\s*$/i.exec(text);
   if (shortReply) return `Tarehe ${shortReply[1]} · Kiasi ${shortReply[2].replace(/[.!]+$/, '')}`;
 }
 

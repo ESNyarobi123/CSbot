@@ -913,6 +913,46 @@ test('asking what to do next in an active check preserves the symptom instead of
   }
 });
 
+test('connected without internet after guest payment checks the transaction, then the affected devices', async () => {
+  const beforePayment = await say('Kitu kingine Leo refreshing imefanyika lakin still kwangu wateja wako connected without internet');
+  assert.match(beforePayment.body,/imejiunga na Wi-Fi.*simu nyingine/s);
+  assert.equal(beforePayment.handoff,undefined);
+  const report = 'Mteja amelipia automatic lakin hapat mtandao kabisa kwenye simu yake ameandikiwa connected without internet';
+  const paid = await say(report,beforePayment.memory);
+  assert.match(paid.body,/imejiunga na Wi-Fi.*muamala.*kabla ya kulipa tena.*yanasubiri au yamekamilika/s);
+  assert.equal(paid.handoff,undefined);
+  const system = await say('Wotefy',paid.memory);
+  assert.match(system.body,/muamala.*yanasubiri au yamekamilika/s);
+  assert.equal(system.memory.support.system,'wotefy');
+  const completed = await say('Malipo yamekamilika',system.memory);
+  assert.match(completed.body,/simu nyingine/);
+  assert.equal(completed.memory.support.paymentStatus,'Completed');
+  assert.equal(completed.handoff,undefined);
+  const otherDevices = await say('Simu zote',completed.memory);
+  assert.match(otherDevices.body,/WAN.*router|router.*WAN/);
+  const extended = await say('Simu zote zimeunganishwa bila intaneti',completed.memory);
+  assert.match(extended.body,/WAN.*router|router.*WAN/);
+  assert.equal(extended.memory.support.paymentStatus,'Completed');
+  const oneDevice = await say('Simu moja tu',completed.memory);
+  assert.match(oneDevice.body,/portal.*Active.*uingie tena/);
+  const pending = await say('Pending',system.memory);
+  assert.match(pending.body,/tarehe na kiasi/);
+  assert.equal(pending.memory.dashboardQuestion,'pending_payment_details');
+  const caseReview = await say('Tarehe 3 Dec 2026, TZS 2500',pending.memory);
+  assert.equal(caseReview.supportAlert,'payment_review');
+  assert.equal(caseReview.memory.lastSupport.problem,system.memory.support.problem);
+  assert.equal(caseReview.memory.lastSupport.system,'wotefy');
+  const album = await customerTurn(client,chat(system.memory),'[WhatsApp album]\n[WhatsApp image]\n[WhatsApp image]',[],false,
+    {count:2, images:[{base64:'',mimetype:'image/png',mediaId:'91'}]});
+  assert.equal(album.handoff,true);
+  assert.equal(album.memory.lastSupport.evidenceMediaId,'91');
+  assert.match(album.memory.lastSupport.checkResult,/ametuma picha/);
+  assert.doesNotMatch(album.memory.lastSupport.checkResult,/WhatsApp album|WhatsApp image/);
+  const english = await say('A guest paid for LubFy Wi-Fi but the phone is connected without internet', {language:'en'});
+  assert.match(english.body,/joined Wi-Fi.*check the payment status/s);
+  assert.equal(english.memory.support.system,'lubfy');
+});
+
 test('a short acknowledgement after an unreadable screenshot asks for the page title', async () => {
   const memory = {language:'sw',support:{system:'wotefy',waitingFor:'problem',evidenceMediaId:'44'}};
   const oldPrompt = 'Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?';

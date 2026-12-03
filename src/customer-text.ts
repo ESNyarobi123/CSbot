@@ -71,6 +71,10 @@ const accessAfterPayment = /\b(?:ha(?:i(?:ja)?|ja|a)unganish\w*|ha(?:i|a)pati (?
 const hotspotPaymentTaken = /\b(?:wanaunga|anaunga|wanaunganishwa|ananunua)\s+(?:(?:vocha|kifurushi)(?:\s+cha)?\s+)?\d[\d,.]*\b/i;
 const fundsLeft = /\b(?:hela|pesa|fedha)\s+(?:inaenda|imeenda|zimeenda|ina(?:katwa|toka)|imekatwa|zimekatwa)\b/i;
 
+export function wifiConnectedWithoutInternet(text: string) {
+  return /\b(?:connected[,. ]+(?:(?:but )?no|without) internet(?: access)?|connects? (?:to (?:the )?wi-?fi )?(?:but (?:has )?no|without) internet|(?:i|zi|wa)?meunganishwa (?:kwenye wi[ -]?fi )?(?:lakini )?(?:bila|hakuna|haina|hazina) (?:intaneti|mtandao)|(?:ina|wana)connect (?:kwenye wi[ -]?fi )?(?:ila|lakini) ha(?:i|wa)pat(?:i)? (?:internet|intaneti|mtandao))\b/i.test(text);
+}
+
 export function voucherCheckStage(text: string) {
   const answer = /^(?:ni\s+)?(kabla|baada|before|after)(?:\s+ya)?(?:\s+(?:(?:kuingiza|kuweka) (?:vocha|code)|(?:entering|submitting) (?:the )?(?:voucher|code)))?(?:[,. ]+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
   if (answer) return /^(?:kabla|before)$/i.test(answer) ? 'before' : 'after';
@@ -128,9 +132,11 @@ export function symptomOf(text: string) {
   if (/\b(?:kifaa|device|router|access point|eap)\b.{0,34}\b(?:kinaonyesha|kinaandik(?:a|ia|wa)|kiko|kipo|shows?|is|stays?|(?:still )?shows)\s+(?:(?:as|hali ya)\s+)?pending\b/i.test(line)) return 'device_pending';
   if (hotspotPaymentTaken.test(line) && fundsLeft.test(line) &&
       /\b(?:haifany[ai](?: kazi)?|hazifany[ai](?: kazi)?|haingii|hawajaunganishwa|hawapati (?:intaneti|internet|wi-?fi))\b/i.test(line)) return 'access_payment';
-  if (reportsPayment.test(line) && (accessAfterPayment.test(line) ||
+  const connectedWithoutInternet = wifiConnectedWithoutInternet(line);
+  if (reportsPayment.test(line) && (connectedWithoutInternet || accessAfterPayment.test(line) ||
       (/\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&
        /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haipati|bado|pending|still|not activated)\b/i.test(line)))) return 'access_payment';
+  if (connectedWithoutInternet) return 'wifi_no_internet';
   if (paymentPage.test(line) && pageBlocked.test(line)) return 'checkout_page';
   if ((hotspotCheckout.test(line) || clientCurrency.test(line) && checkoutAmount.test(line)) && unableToPay.test(line)) {
     return 'guest_checkout_failure';
