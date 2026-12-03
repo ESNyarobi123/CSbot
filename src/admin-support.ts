@@ -8,7 +8,7 @@ export function adminSupportAction(message: string, group = false): AdminSupport
   if (group && (!text || /^(?:(?:sawa|ok(?:ay)?|asante|nimeona|nashughulikia|naangalia|ngojea|ngoja|on it|checking|thanks|noted)[.! ,]*|[\p{S}\p{P}\uFE0F]+)$/iu.test(text))) {
     return { kind: 'internal' };
   }
-  const reply = /^(?:mjibu hivi|mwandikie(?: hivi)?|reply(?: with)?|send to customer)\b[\s:,.–—-]+([\s\S]+)$/i.exec(text);
+  const reply = /^(?:mjibu hivi|mwandikie(?: hivi)?|mwambie mteja(?: (?:kuwa|kwamba|hivi))?|reply(?: with)?|send to customer)\b[\s:,.–—-]+([\s\S]+)$/i.exec(text);
   if (reply?.[1].trim()) return { kind: 'reply', text: reply[1].trim() };
 
   const details = /^(?:tunahitaji(?: taarifa(?: hizi)?)?|omba(?: taarifa(?: hizi)?)?|muulize|mwulize|need (?:the following )?(?:details|information)|ask(?: the customer)?)\b[\s:,.–—-]+([\s\S]+)$/i.exec(text);
@@ -21,9 +21,12 @@ export function adminSupportAction(message: string, group = false): AdminSupport
     return { kind: 'internal' };
   }
   if (group && /[?？]\s*$/.test(text)) return { kind: 'internal' };
-
-  const resolved = /^(?:tatizo limetatuliwa|shida imeisha|tume\s*sha\s*(?:solve(?:na)?|fix|tatua|rekebisha)|tume\s*(?:fix|solve(?:na)?|tatua|rekebisha)|imetatuliwa|imefungwa|resolved|solved|fixed|we (?:have )?(?:fixed|solved|resolved))\b[\s:,.–—-]*([\s\S]*)$/i.exec(text);
-  if (resolved && !text.endsWith('?') && !/\b(?:bado|haijaisha|not yet|pending)\b/i.test(resolved[1])) {
+  const statement = text.replace(/^(?:(?:hii|hilo|hili|hiyo|ile|the|this)\s+)?(?:in?shu|issue|kesi|case|shida|tatizo)(?:\s+(?:hii|hili|hiyo|tayari))?\s*(?=[\s,:–—-]|(?:ime|lime|ina|lina))/i, '').replace(/^[\s,.:–—-]+/, '');
+  const ongoing = /\b(?:(?:i|li)na(?:shughulikiwa|fanyiwa kazi)|tuna(?:endelea|shughulikia|kagua|angalia)|ha(?:i|li)ja(?:tatuliwa|isha|rekebishwa|solve\w*|fix\w*)|not (?:yet )?(?:fixed|solved|resolved)|still (?:checking|working|investigating|unresolved)|(?:being|getting) (?:handled|fixed|investigated)|in progress|pending|partially|not yet)\b/i;
+  if (ongoing.test(statement) || /\b(?:ila|lakini|but)\b.{0,35}\b(?:bado|still|haij\w+)\b/i.test(statement)) return { kind: 'internal' };
+  const resolved = /^(?:(?:i|li)me(?:sha)?\s*(?:tatuliwa|isha|fungwa|rekebishwa|solve(?:d|ka)?|fix(?:ed|ika)?)|(?:tu|ni)me(?:\s*sha)?\s*(?:solve(?:d|na)?|fix(?:ed)?|tatua|rekebisha)|resolved|solve(?:d)?|fixed|(?:is |has been )?(?:resolved|solved|fixed)|we (?:have )?(?:fixed|solved|resolved))\b[\s:,.–—-]*([\s\S]*)$/i.exec(statement);
+  if (resolved && !/[?？]\s*$/.test(statement)) {
+    if (/\bbado\b/i.test(resolved[1])) return { kind: 'internal' };
     const detail = resolved[1].trim();
     return { kind: 'resolved', text: /^(?:(?:hii|hilo|hiyo) )?(?:shida|tatizo)(?: (?:hii|hili|hiyo|ya mteja|la mteja)){0,2}[.! ]*$/i.test(detail) ? '' : detail };
   }

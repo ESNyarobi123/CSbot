@@ -24,6 +24,19 @@ test('group assignments stay internal while a tagged resolution still reaches su
     {kind:'reply',text:'Unaweza kujaribu tena?'});
 });
 
+test('ordinary case wording distinguishes a completed fix, work in progress and a customer update', () => {
+  for (const body of ['hii inshu solve','hii shidaimetatuliwa','Tatizo limetatuliwa','Hili tatizo limeshatatuliwa',
+    'Hii issue imesolve','The issue has been resolved','Tumesha solve']) {
+    assert.deepEqual(adminSupportAction(body,true),{kind:'resolved',text:''},body);
+  }
+  for (const body of ['inashughulikiwa','Hii inshu inashughulikiwa','Tatizo linafanyiwa kazi','Bado haijasolve',
+    'Issue not solved yet','Tume solve lakini bado haifanyi kazi','Hii issue solved?']) {
+    assert.deepEqual(adminSupportAction(body,true),{kind:'internal'},body);
+  }
+  assert.deepEqual(adminSupportAction('Mwambie mteja kuwa kesi bado inashughulikiwa',true),
+    {kind:'reply',text:'kesi bado inashughulikiwa'});
+});
+
 const sw = (text) => text;
 const say = (swText, _en) => swText;
 
