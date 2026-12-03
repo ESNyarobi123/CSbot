@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestPortalNavigation, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -294,7 +294,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const portalIssue = conversation.memory.support?.waitingFor === 'check' ? conversation.memory.support.problem
         : !conversation.memory.support && conversation.memory.handoffPending && update?.status !== 'resolved'
           ? conversation.memory.lastSupport?.problem : undefined;
-      const asksForInstructions = asksHowToCheck(newest) || !hasPhoto &&
+      const asksForInstructions = asksHowToCheck(newest) || guestDevicePortalStep(newest, conversation.memory.guestDeviceSetup) || !hasPhoto &&
         (pendingDeviceReply(newest, conversation.memory.support, sw => sw) || portalPreviewOpened(newest, conversation.memory.support) ||
           portalIssue && symptomOf(portalIssue) === 'redirect' && guestPortalNavigation(newest, undefined, sw => sw));
       const passwordRecovery = !hasPhoto && passwordRecoveryIssue(newest, conversation.memory.passwordRecoverySystem);

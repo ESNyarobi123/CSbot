@@ -22,7 +22,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1410,6 +1410,13 @@ async function answer(
     const responseTime = !photo && !newSite && supportResponseTime(newest, conversation.memory, say,
       lastReply?.direction === 'outbound' ? lastReply.body : undefined);
     if (responseTime) return { body: responseTime, memory: { ...conversation.memory, language } };
+    const continuingDeviceSetup = !newSite && (memory.guestDeviceSetup || Boolean(previousRequest && guestDevicePortalStep(previousRequest)));
+    const guestDeviceStep = !quotationWords.test(newest) && guestDevicePortalStep(newest, continuingDeviceSetup);
+    if (guestDeviceStep) return {
+      body: guestDevicePortalHelp(guestDeviceStep, say),
+      memory: { ...conversation.memory, system: systemFrom(newest) || conversation.memory.system, language, guestDeviceSetup: true },
+    };
+    delete memory.guestDeviceSetup;
     const pointsToWithdrawalEvidence = !newSite && /\b(?:picha|screenshot|photo)\b/i.test(newest) &&
       /\b(?:tarehe|kiasi|date|amount)\b/i.test(newest) &&
       (pendingDashboard === 'pending_withdrawal_details' || Boolean(openWithdrawalCase(memory)));

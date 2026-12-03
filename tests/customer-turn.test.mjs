@@ -33,6 +33,37 @@ test('referral guidance uses the agent platform named by the customer', async ()
   assert.doesNotMatch((await say('Kiasi gani cha commission ya referral kwa agent wa LubFy?')).body, /nakili/);
 });
 
+test('the portal TV setup request is answered from the shared device flow even with a screenshot', async () => {
+  const caption = 'Hii part ya "Weka TV au Kifaa cha Kutiririsha" inafanya vipi kazi? Manaa hii portal haitokei kwenye TV au computer.';
+  const memory = { system:'lubfy', support:{ problem:'Ujumbe wa awali wa portal', system:'lubfy', waitingFor:'check' } };
+  const initial = await customerTurn(client, chat(memory), caption, [], false, {count:1});
+  assert.match(initial.body, /simu yako.*Weka TV au kifaa cha kutiririsha.*anwani ya MAC.*vocha/s);
+  assert.deepEqual(initial.memory.support,memory.support);
+  assert.equal(initial.memory.guestDeviceSetup,true);
+  assert.equal(initial.handoff,undefined);
+  const phone = await say('Portal haifunguki kwenye simu pia', initial.memory);
+  assert.match(phone.body, /Sign in to network.*browser.*Weka TV/s);
+  const hidden = await say('Haionekani', initial.memory);
+  assert.match(hidden.body, /Sasisha.*anwani ya MAC/);
+  const mac = await say('MAC naipata wapi?', hidden.memory);
+  assert.match(mac.body, /Settings.*Network.*MAC address/);
+  const paid = await say('Nimelipa ila TV bado offline', mac.memory);
+  assert.match(paid.body, /portal imethibitisha malipo.*Wi-Fi kwenye TV/);
+  assert.equal(paid.stage,undefined);
+  const english = await say('How do I set up a TV or streaming device on WoteFy?', {preferredLanguage:'en'});
+  assert.match(english.body, /phone.*Set up a TV or streaming device.*voucher/s);
+  assert.equal(english.memory.system,'wotefy');
+  const resumed = await say('LubFy', {}, [
+    {direction:'inbound',body:'Nipe maelekesho jinsy ya kuunga TV'},
+    {direction:'outbound',body:'Ni mfumo upi unaotumia?'},
+  ]);
+  assert.match(resumed.body, /Weka TV au kifaa cha kutiririsha/);
+  assert.equal(resumed.memory.system,'lubfy');
+  const unrelated = await say('EAP 650 bei gani?', initial.memory);
+  assert.doesNotMatch(unrelated.body,/Weka TV au kifaa cha kutiririsha/);
+  assert.equal(unrelated.memory.guestDeviceSetup,undefined);
+});
+
 test('an owner locating the model on the device goes straight to the label', async () => {
   const position = await say('Model inapatikana sehemu ipi kwenye kifaa changu? Nielekeze ili nikutumie kiongozi wangu');
   assert.match(position.body, /stika iliyo chini au nyuma.*Model No/);

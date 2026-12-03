@@ -99,6 +99,7 @@ export interface Conversation {
       paymentKind?: 'withdrawal';
       verifiedCheck?: { summary: string; checkedAt: string } };
     recentTopic?: string;
+    guestDeviceSetup?: true;
     /** Chat language, so a bare model name does not flip the reply to English. */
     language?: 'sw' | 'en';
     /** Explicit choice for replies, including when the customer copies text in another language. */

@@ -246,6 +246,43 @@ export function guestPortalObservation(text: string) {
   if (/\b(?:connected[,. ]+(?:without|no) internet(?: access)?|connected but no internet|imeunganishwa (?:lakini )?(?:hakuna|haina) intaneti)\b/i.test(text)) return 'connected_no_internet';
 }
 
+const streamingDevice = /\b(?:smart[ -]?)?tv\b|\b(?:televisheni|runinga|fire\s?stick|chromecast|streaming (?:stick|device)|kifaa cha kutiririsha)\b/i;
+const guestDeviceButton = /\b(?:weka|ongeza|set\s*up|add)\s+(?:(?:a|the)\s+)?(?:tv|televisheni)\s+(?:au|or)\s+(?:kifaa cha kutiririsha|(?:a\s+)?streaming device)\b/i;
+
+export function guestDevicePortalStep(text: string, pending = false) {
+  const namedDevice = streamingDevice.test(text);
+  const namedButton = guestDeviceButton.test(text);
+  if (!namedButton && /\b(?:bei|price|stock|mnauza|ninunue|buy|invoice|quotation)\b/i.test(text)) return;
+  const asksSetup = namedDevice && /\b(?:portal|vocha|voucher|wi[ -]?fi|jinsi|jinzi|jinsy|kuung\w*|unganish\w*|connect\w*|setup|set up)\b/i.test(text);
+  if (!namedButton && !asksSetup && !pending) return;
+  if (!namedButton && pending && /\b(?:simu|phone)\b/i.test(text) && /\b(?:portal|ukurasa wa vocha|voucher page)\b/i.test(text) &&
+      /\b(?:haifunguki|haufunguki|haitokei|haionekani|doesn.t (?:open|appear)|won.t (?:open|appear))\b/i.test(text)) return 'phone_portal';
+  if (/\b(?:mac|anwani ya kifaa)\b/i.test(text) &&
+      (namedDevice || /\b(?:wapi|gani|nini|where|find|address|ipata\w*)\b/i.test(text))) return 'mac';
+  if (/\b(?:haionekani|haipo kwenye orodha|sioni (?:kifaa|tv|kwenye orodha)|siioni|doesn.t (?:show up|appear)|not (?:listed|showing)|can.t find)\b/i.test(text)) return 'missing';
+  if (/\b(?:nimelipa|imeshalipiwa|vocha imekubali|paid|voucher (?:was )?accepted)\b/i.test(text) &&
+      /\b(?:bado|still|offline|haijaunganishwa|not connected)\b/i.test(text)) return 'after_payment';
+  if (namedButton || asksSetup || pending && supportSystemAnswer(text)) return 'overview';
+}
+
+export function guestDevicePortalHelp(step: NonNullable<ReturnType<typeof guestDevicePortalStep>>, say: Say) {
+  if (step === 'phone_portal') return say(
+    'Kwenye simu iliyounganishwa na Wi-Fi ya eneo hilo, angalia kama kuna ujumbe wa *Sign in to network* na ubonyeze. Ikiwa ujumbe hauonekani, fungua kiungo cha ukurasa wa vocha cha eneo hilo kwenye browser. Ukurasa ukifunguka, ndipo utumie *Weka TV au kifaa cha kutiririsha*.',
+    'On the phone connected to the site’s Wi-Fi, tap *Sign in to network* if it appears. Otherwise open that site’s voucher page link in your browser. Once the page opens, choose *Set up a TV or streaming device*.');
+  if (step === 'mac') return say(
+    'Kwenye TV, fungua *Settings → Network* na tafuta *Wi‑Fi MAC address*. Kwenye baadhi ya TV ipo chini ya *About* au *Network status*. Kwenye portal ya simu, tumia *Weka anwani ya MAC* na uandike anwani ya Wi‑Fi ya TV kwenye fomu.',
+    'On the TV, open *Settings → Network* and look for its *Wi-Fi MAC address*. Some models show it under *About* or *Network status*. On the phone’s portal, choose *Enter the MAC address* and enter the TV’s Wi-Fi address in that form.');
+  if (step === 'missing') return say(
+    'Hakikisha TV iko kwenye Wi-Fi ileile inayotumia ukurasa huu wa vocha. Kwenye simu, bonyeza *Sasisha* kwenye orodha ya vifaa. TV ikiendelea kutoonekana, chagua *Weka anwani ya MAC* na uandike anwani ya Wi-Fi ya TV kutoka kwenye mipangilio ya mtandao.',
+    'Make sure the TV is on the same Wi-Fi as this voucher portal. On your phone, refresh the device list. If the TV still doesn’t appear, choose *Enter the MAC address* and enter the TV’s Wi-Fi address from its network settings.');
+  if (step === 'after_payment') return say(
+    'Kwenye simu, angalia kama portal imethibitisha malipo au vocha kwa TV uliyochagua. Ikithibitishwa, zima na washa Wi-Fi kwenye TV kisha iunganishe tena kwenye mtandao uleule. Kama bado haifanyi kazi, niambie hali inayoonekana kwenye portal na kwenye TV.',
+    'On your phone, check whether the portal confirmed payment or voucher redemption for the TV you selected. If it did, toggle Wi-Fi on the TV and reconnect it to the same network. If it still doesn’t work, tell me what the portal and the TV show.');
+  return say(
+    'Chaguo hilo linakuruhusu kuunganisha TV kupitia simu yako hata kama ukurasa wa vocha haufunguki kwenye TV.\n\n1. Unganisha TV kwenye Wi-Fi ya eneo hilo.\n2. Kwenye simu iliyounganishwa kwenye Wi-Fi hiyo, fungua ukurasa wa vocha na bonyeza *Weka TV au kifaa cha kutiririsha*.\n3. Chagua TV kwenye orodha. Isipoonekana, tumia *Weka anwani ya MAC* na uandike anwani ya Wi-Fi ya TV.\n4. Chagua kifurushi kisha lipia au tumia vocha, kulingana na chaguo zinazoonekana. Portal itaidhinisha TV uliyochagua.',
+    'This option lets you connect your TV from your phone even if the voucher portal doesn’t open on the TV.\n\n1. Connect the TV to the site’s Wi-Fi.\n2. On a phone connected to that Wi-Fi, open the voucher portal and tap *Set up a TV or streaming device*.\n3. Choose the TV from the list. If it’s missing, choose *Enter the MAC address* and enter the TV’s Wi-Fi address.\n4. Choose a package and pay or use a voucher, depending on the options shown. The portal authorizes the TV you selected.');
+}
+
 export function guestPortalNavigation(text: string, system: Intake['system'], say: Say, resumingLink = false) {
   const publicLink = /\b(?:link|kiungo|url|anwani)\b/i.test(text) && /\b(?:portal|vocha|voucher|guest wi-?fi)\b/i.test(text) &&
     /\b(?:sijui|sina|sipati|wapi|naipataje|nahitaji|where|how|don.t know|don.t have|can.t find)\b/i.test(text) &&
