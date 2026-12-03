@@ -615,6 +615,41 @@ test('an explanation request for an unreadable attachment stays on the attachmen
   assert.equal(referencesImageContext('Wi-Fi billing ina maana gani?'), false);
 });
 
+test('an uncaptioned album and a reference back to it stay on the evidence without clearing a quote', async () => {
+  const memory = { language:'sw', product:{ id:'eap', name:'TP LINK EAP 650' }, quoteFor:'product' };
+  const photo = {count:2};
+  for (const caption of ['[WhatsApp image]\n[WhatsApp image]', '[WhatsApp album]']) {
+    const received = await customerTurn(client,chat(memory),caption,[],false,photo);
+    assert.match(received.body,/Ni sehemu gani ungependa niangalie/);
+    assert.deepEqual(received.memory.product,memory.product);
+    assert.equal(received.memory.deviceIdentification,undefined);
+    for (const reference of ['Natumia hiyo', 'Ninatumia iyo mkuu', 'Hiyo ndiyo ninayotumia']) {
+      const follow = await customerTurn(client,chat(received.memory),reference,[],false,photo);
+      assert.match(follow.body,/Unapoitumia, nini kinatokea/);
+      assert.equal(follow.handoff,undefined);
+      assert.deepEqual(follow.memory.product,memory.product);
+    }
+  }
+});
+
+test('a captionless album uses one identifiable screenshot and links its evidence to support',
+  { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
+    const screenshot = async (line, mediaId) => ({ mediaId, mimetype:'image/png', base64: (await sharp(Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="160"><rect width="800" height="160" fill="white"/><text x="30" y="90" font-family="sans-serif" font-size="46">${line}</text></svg>`,
+    )).png().toBuffer()).toString('base64') });
+    const blank = {base64:'',mimetype:'image/png'};
+    const login = await screenshot('Login failed. Incorrect password.', '22');
+    const portal = await screenshot('Hotspot portal error.', '23');
+    const memory = {language:'sw'};
+    const reply = await customerTurn(client,chat(memory),'[WhatsApp album]',[],false,{count:2,images:[blank,login]});
+    assert.match(reply.body,/hitilafu.*WoteFy au LubFy/);
+    assert.equal(reply.memory.support.problem,'Siwezi kuingia kwenye akaunti');
+    assert.equal(reply.memory.support.evidenceMediaId,'22');
+    const conflict = await customerTurn(client,chat(memory),'[WhatsApp album]',[],false,{count:2,images:[portal,login]});
+    assert.match(conflict.body,/Ni sehemu gani ungependa niangalie/);
+    assert.equal(conflict.memory.support,undefined);
+  });
+
 test('a caption asking what the screenshot means gets the observed screen explanation',
   { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
     const bytes = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="260"><rect width="800" height="260" fill="white"/><g font-family="sans-serif" font-size="46"><text x="40" y="75">Payment gateways</text><text x="40" y="150">Add Gateway</text><text x="40" y="225">Snippe</text></g></svg>')).png().toBuffer();

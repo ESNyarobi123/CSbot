@@ -4,7 +4,7 @@ process.env.DATABASE_URL ??= 'postgres://localhost/csbot';
 const { errorFromScreenText, fleetSnapshotFromText, identifiedDeviceReply, isWifiSpeedClass, labelModel, photoReply, photoInquiry, portalPreviewControl, referencedPhotoIds, referencesImageContext, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails } = await import('../dist/product-photo.js');
 
 test('image follow-ups select the latest group without crossing another topic or a receipt', () => {
-  const image = (id, body = '[WhatsApp image]') => ({ id, kind: 'image', body });
+  const image = (id, body = '[WhatsApp image]', seconds = 75) => ({ id, kind: 'image', body, occurred_at: new Date(seconds * 1000) });
   const album = { id: '3', kind: 'album', body: '[WhatsApp album]' };
   const topic = { id: '2', kind: 'text', body: 'Bei ya waya ni kiasi gani?' };
   assert.equal(referencesImageContext('Nabonyeza wapi hapo?'), true);
@@ -12,6 +12,8 @@ test('image follow-ups select the latest group without crossing another topic or
   assert.deepEqual(referencedPhotoIds([image('5'), image('4'), album, topic, image('1')]), ['5', '4']);
   assert.deepEqual(referencedPhotoIds([topic, image('1')]), []);
   assert.deepEqual(referencedPhotoIds([image('2', 'Risiti yangu'), image('1')]), []);
+  assert.equal(referencesImageContext('Ninatumia iyo mkuu'), true);
+  assert.deepEqual(referencedPhotoIds([image('5'), image('4'), image('2', '[WhatsApp image]', 15)]), ['5', '4']);
 });
 
 test('OCR matches gateway settings from visible controls and a provider', () => {

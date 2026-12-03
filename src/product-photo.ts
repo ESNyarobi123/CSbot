@@ -144,7 +144,7 @@ const privateOrSupport = /\b(malipo|lipa|nimelipa|risiti|muamala|receipt|paid|pa
 export function photoInquiry(newest: string, stage: Conversation['stage'], identifying = false) {
   if (asksPaymentGatewayRole(newest)) return true;
   if (privateOrSupport.test(newest) || (!identifying && labelModel(newest))) return false;
-  const caption = newest.replaceAll('[WhatsApp image]', '').trim();
+  const caption = newest.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim();
   if (!caption) return !['ready_to_pay', 'payment_reported', 'paid'].includes(stage);
   return identifying || refersToPhoto.test(caption);
 }
@@ -180,7 +180,7 @@ export function fleetSnapshotReference(text: string) {
 }
 
 export function referencesImageContext(text: string) {
-  return asksImageMeaning(text) || fleetSnapshotReference(text) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
+  return asksImageMeaning(text) || usingPicturedItem(text) || fleetSnapshotReference(text) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
     /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text) ||
     /\b(?:nabonyeza|bonyeza|tap|click)\b.{0,25}\b(?:hapo|apo|there)\b/i.test(text);
 }
@@ -193,11 +193,17 @@ export function asksImageMeaning(text: string) {
     /^(?:(?:ina\s*maana gani|inamaanisha nini|inaonyesha nini)|what (?:does (?:this|that|the (?:image|photo|screenshot)) (?:mean|show)|is (?:this|that)(?: showing)?))(?:\s+(?:mkuu|boss|please))?[.!? ]*$/i.test(caption);
 }
 
-export function referencedPhotoIds(latestInbound: readonly { id: string; kind: string; body: string }[]) {
+export function referencedPhotoIds(latestInbound: readonly { id: string; kind: string; body: string; occurred_at: Date }[]) {
   const ids: string[] = [];
+  let latestImageAt: number | undefined;
   for (const message of latestInbound) {
     if (message.kind === 'album') continue;
     if (message.kind !== 'image' || /\b(?:risiti|receipt|malipo|paid|nimelipa)\b/i.test(message.body)) break;
+    const occurredAt = message.occurred_at.getTime();
+    latestImageAt ??= occurredAt;
+    // A later reference can arrive minutes after an album. Older uploads
+    // should only be reused if they were sent together with its newest image.
+    if (latestImageAt - occurredAt > 5_000) break;
     ids.push(message.id);
     if (ids.length === 3) break;
   }
@@ -221,6 +227,21 @@ export async function printedModel(base64: string) {
 
 export function readPhotoText(base64: string) {
   return readLabel(Buffer.from(base64, 'base64')).catch(() => undefined);
+}
+
+export function usingPicturedItem(text: string) {
+  return /^(?:(?:na|ni(?:na)?|tu(?:na)?)tumia\s+(?:hii|hiyo|iyo|hiki|hicho|ile)|(?:hii|hiyo|iyo|hiki|hicho|ile)(?:\s+ndiyo)?\s+(?:ninayotumia|nayotumia)|(?:i am|i['’]m|we are) using (?:this|that)(?: one)?)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
+}
+
+export async function albumSupportScreen(images: ReplyPhoto[]) {
+  const screens = (await Promise.all(images.slice(0, 3).map(async image => ({
+    image, screen: supportScreenFromText(await readPhotoText(image.base64)),
+  })))).flatMap(({ image, screen }) => screen ? [{ screen, mediaId: image.mediaId }] : []);
+  const first = screens.find(({ screen }) => screen.screenSystem) ?? screens[0];
+  if (first && screens.every(({ screen }) => screen.kind === first.screen.kind &&
+      screen.screenProblem === first.screen.screenProblem && (!screen.screenSystem || screen.screenSystem === first.screen.screenSystem))) {
+    return first;
+  }
 }
 
 export function fleetSnapshotFromText(text?: string): FleetSnapshot | undefined {

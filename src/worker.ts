@@ -401,8 +401,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const imageIds = pending.filter(message => message.kind === 'image' && (awaitingAgent || message.auto_reply)).map(message => message.id);
       if (eligible && canReply && !imageIds.length && referencesImageContext(newest)) {
         // An attachment and the customer's question can be processed in separate batches.
-        const recent = await client.query<{ id: string; kind: string; body: string }>(
-          `SELECT id,kind,body FROM messages WHERE conversation_id=$1 AND id<$2 AND direction='inbound'
+        const recent = await client.query<{ id: string; kind: string; body: string; occurred_at: Date }>(
+          `SELECT id,kind,body,occurred_at FROM messages WHERE conversation_id=$1 AND id<$2 AND direction='inbound'
            AND kind NOT LIKE 'history:%' AND occurred_at BETWEEN $3::timestamptz - interval '3 minutes' AND $3
            ORDER BY occurred_at DESC,id DESC LIMIT 5`, [conversationId, firstMessage, pending[0].occurred_at]);
         imageIds.push(...referencedPhotoIds(recent.rows));

@@ -11,7 +11,7 @@ import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
+import { albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, usingPicturedItem, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -3660,6 +3660,19 @@ async function answer(
     decision.query = '';
   }
   const identifyForHelp = memory.deviceIdentification?.purpose === 'help';
+  if (photo && 'count' in photo && photo.count > 1) {
+    const caption = newest.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim();
+    const usingIt = usingPicturedItem(caption);
+    if (usingIt || !caption && photoInquiry(newest, conversation.stage)) {
+      const observed = await albumSupportScreen(photo.images ?? []);
+      if (observed) return understoodReply(observed.screen, memory, say, newest, observed.mediaId);
+      if (!memory.deviceIdentification) return result(usingIt
+        ? say('Sawa. Unapoitumia, nini kinatokea au unaona ujumbe gani kwenye skrini?',
+          'Got it. What happens when you use it, or what message do you see on the screen?')
+        : say('Nimepokea picha zako. Ni sehemu gani ungependa niangalie? Unaweza kuniandikia ujumbe unaoonekana au kuniambia unahitaji msaada gani.',
+          'I received your images. Which part should I look at? You can type the message shown or tell me what help you need.'));
+    }
+  }
   if (photo && photoInquiry(newest, conversation.stage, identifyForHelp)) {
     if ('count' in photo) {
       const outcome = identifyForHelp ? identifiedDeviceReply({}, memory, say) : await photoReply({}, memory, say);
