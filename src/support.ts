@@ -218,6 +218,10 @@ export function asksNextSupportStep(text: string) {
   return /^(?:(?:sawa|ok(?:ay)?|sasa|mkuu|kaka|so|please)[,. ]+)*(?:ni\s*fanye(?:je|\s+(?:nini|nn|vipi))|what (?:should|can|do) i do(?: next| now)?|(?:give me|show me|tell me) (?:the )?(?:process|steps|instructions)|(?:naomba|nipe|nionyeshe|nioneshe) (?:process|hatua(?: zake)?|maelekezo))(?:(?:[,. ]+)(?:mkuu|kaka|boss|please|sasa|tafadhali))?[.!? ]*$/i.test(text.trim());
 }
 
+export function asksSeparateSupportProcedure(text: string) {
+  return /^(?:(?:sawa|mkuu|kaka|please|tafadhali)[,. ]+)*(?:(?:naomba\s+)?(?:(?:m?nifahamishe|u?nielekeze|nipe maelekezo|u?nionyeshe)\s+)?(?:jinsi|namna)\s+ya\s+\S|(?:nawezaje|nitawezaje)\s+\S|how (?:do|can|should) (?:i|we)\s+\S)/i.test(text.trim());
+}
+
 export function supportCheckPending(text: string) {
   const reply = text.trim().replace(/[.!]+$/, '').trim()
     .replace(/^(?:sawa|ok|okay)[,. ]+/i, '')

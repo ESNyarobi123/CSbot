@@ -6,7 +6,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
@@ -22,7 +22,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -2009,6 +2009,9 @@ async function answer(
     }
     if (!smallTalkOnly(newest)) delete memory.salesRanking;
     const previousDashboardText = recentCustomerRequest(history) ?? previousCustomerText;
+    const accessFollowUp = !photo && !newSite && lastReply?.direction === 'outbound'
+      ? guestAccessFollowUp(newest, lastReply.body, say) : undefined;
+    if (accessFollowUp) return { body: accessFollowUp, memory: { ...memory, language } };
     const previousTopic = previousDashboardText && dashboardTopic(previousDashboardText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
     const renewalReply = lastReply?.direction === 'outbound' &&
@@ -2032,12 +2035,14 @@ async function answer(
       const renewalSystem = renewal && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
+      const accessSystem = topic === 'guest_access_control' && !newSite
+        ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) : '';
       const referralSystem = topic === 'agent_referral' && !newSite
         ? memory.systemInUse || [...history].slice(-10).reverse()
           .map(line => line.direction === 'inbound' ? systemFrom(line.body) : '').find(Boolean) : undefined;
       const statedSystem = systemFrom(newest);
       const system = topic === 'account_password' ? passwordSystemFor(newest) :
-        statedSystem || (renewal && renewalReply && systemFrom(renewalReply)) || referralSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+        statedSystem || (renewal && renewalReply && systemFrom(renewalReply)) || referralSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || accessSystem || memory.system ||
           (revisitingPackage && confirmedSystemInHistory(history)) ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (renewal && system) memory.system = system;
@@ -3426,6 +3431,10 @@ async function answer(
           delete memory.support;
           return result(supportReceipt(memory.lastSupport, say, !evidenceMediaId), { handoff: true, supportAlert: 'handoff' });
         }
+      }
+      if (!photo && !currentSymptom && asksSeparateSupportProcedure(newest)) {
+        return result(say('Niambie jina la ukurasa au modeli ya kifaa unachotaka nifafanue ili nikuelekeze kwenye hatua sahihi.',
+          'Tell me the page name or device model you’re asking about so I can give you the right steps.'));
       }
       if (!photo && await supportConfirmation(newest, intakeState.problem) === 'confirmed') {
         const { checkInstruction: _instruction, ...issue } = details;

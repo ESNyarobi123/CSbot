@@ -1479,6 +1479,51 @@ test('early renewal questions keep the date intent through platform selection an
   assert.doesNotMatch(guest.body,/Your WoteFy plan|Siku zilizobaki kwenye mpango wa sasa/);
 });
 
+test('a new Wi-Fi access-control question preserves the original reconnect check', async () => {
+  const support = {system:'wotefy',waitingFor:'check',
+    problem:'Mteja akitoka mbali kidogo na Wi-Fi yangu akirudi inamuomba alipie tena wakati tayari kalipia',
+    checkInstruction:'Je, kifurushi kilikuwa Active simu iliporudi?'};
+  const lastSupport = {system:'wotefy',problem:'Portal ilikuwa inachelewa'};
+  const memory = {language:'sw',support,lastSupport,handoffPending:true};
+  const question = 'Naomba mnifahamishe jinsi ya kumblock mtu anae scan wifi kwa mtu mwingine';
+  const reply = await say(question,memory);
+  assert.match(reply.body,/QR.*portal.*hotspot.*Live clients.*Block/s);
+  assert.equal(reply.handoff,undefined);
+  assert.deepEqual(reply.memory.support,support);
+  assert.deepEqual(reply.memory.lastSupport,lastSupport);
+  const history = [{direction:'inbound',body:question},{direction:'outbound',body:reply.body}];
+  const qr = await say('Kwa QR',reply.memory,history);
+  assert.match(qr.body,/Jaribu QR.*fungua tovuti.*vocha au malipo/s);
+  assert.deepEqual(qr.memory.support,support);
+  const tether = await say('Kupitia hotspot ya simu',reply.memory,history);
+  assert.match(tether.body,/simu inayounganishwa moja kwa moja/);
+  assert.deepEqual(tether.memory.support,support);
+  const observation = 'Kifurushi bado kilikuwa Active lakini iliomba nilipie tena';
+  const observed = await say(observation,reply.memory);
+  assert.equal(observed.handoff,true);
+  assert.equal(observed.memory.lastSupport.checkResult,observation);
+  assert.equal(observed.memory.lastSupport.problem,support.problem);
+
+  const unselected = await say('Nitawezaje kuzuia wateja kushare hotspot?');
+  assert.match(unselected.body,/WoteFy au LubFy/);
+  const selected = await say('LubFy',unselected.memory);
+  assert.match(selected.body,/\*Clients\*.*\*Block\*/);
+  assert.doesNotMatch(selected.body,/Live clients/);
+  const direct = await say('How do I block a phone on my Wi-Fi in LubFy?',{language:'en'});
+  assert.match(direct.body,/\*Clients\*.*\*Block\*/);
+  assert.equal(direct.handoff,undefined);
+});
+
+test('a procedural question is not saved as a result of a different support check', async () => {
+  const support = {system:'wotefy',waitingFor:'check',problem:'Portal haifunguki',
+    checkInstruction:'Jaribu kufungua portal kwa mkono kwenye browser.'};
+  const reply = await say('Naomba unielekeze jinsi ya kuweka nembo kwenye bango', {language:'sw',support});
+  assert.match(reply.body,/jina la ukurasa au modeli/);
+  assert.equal(reply.handoff,undefined);
+  assert.deepEqual(reply.memory.support,support);
+  assert.equal(reply.memory.lastSupport,undefined);
+});
+
 test('password help clarifies mailbox versus platform and never needs the customer’s password', async () => {
   const first = await say('Nataka kubadili password ya email',{language:'sw',systemInUse:'lubfy'});
   assert.match(first.body,/WoteFy au LubFy.*email yenyewe/);

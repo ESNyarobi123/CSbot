@@ -1,8 +1,8 @@
 import { supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'renewal_timing_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'renewal_timing_platform' | 'guest_access_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -196,6 +196,17 @@ function discoveryLocation(text: string) {
     ? place : undefined;
 }
 
+export function guestAccessFollowUp(text: string, previousReply: string, say: Say) {
+  if (!previousReply.includes('*Block*') || !/\b(?:hotspot ya simu ya kwanza|first phone.s hotspot)\?/i.test(previousReply)) return;
+  const answer = text.trim();
+  if (/^(?:(?:inaingia|inajiunga|anaingia|anatumia|it joins)\s+)?(?:moja kwa moja|directly|kwa qr|qr|ana(?:scan|skani) qr|inaskani qr)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(answer)) return say(
+    'Jaribu QR kwa simu ambayo haijawahi kulipia kwenye Wi-Fi hiyo. Ikiunganishwa, fungua tovuti ya kawaida uone kama portal inaomba vocha au malipo. Ikipata intaneti bila kuombwa malipo, niambie kilichotokea ili tuangalie ruhusa ya simu hiyo.',
+    'Try the QR on a phone that has never paid on that Wi-Fi. After it joins, open a regular website to see whether the portal asks for a voucher or payment. If the site loads without payment, tell me what happened so we can check that phone’s access.');
+  if (/^(?:(?:ni|kupitia|kwa|anatumia|anashare|via|using)\s+)?(?:hotspot(?: ya simu(?: ya kwanza)?)?|tethering)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(answer)) return say(
+    'Kama simu ya pili inapitia hotspot ya simu ya kwanza, kwenye orodha yako utaangalia simu inayounganishwa moja kwa moja na Wi-Fi yako. Kagua kifaa hicho na matumizi yake kabla ya kuchukua hatua.',
+    'If the second phone uses the first phone’s hotspot, look for the phone connected directly to your Wi-Fi in your client list. Check that device and its usage before taking action.');
+}
+
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false, followsRenewal = false): DashboardTopic | undefined {
   const trims = text.trim();
   if (pending === 'password_scope' && (platformAnswer.test(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
@@ -214,6 +225,12 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
       /^(?:sioni (?:kifurushi|vifurushi)|hakuna (?:kifurushi|vifurushi)|(?:i )?(?:can.t|cannot|don.t) see (?:a |any |the )?packages?|no packages?)(?:\s+(?:mkuu|kaka|boss|please))?[.!? ]*$/i.test(trims)) {
     return 'voucher_creation_package';
   }
+  const managesAccess = /\b(?:(?:ku|kumu?|ni|ni[mp]?)?block(?:i)?|(?:ku|kum|ni)?zuia|kumzuia|prevent|stop|restrict|limit access)\b/i.test(text);
+  const networkAccess = /\b(?:wi[ -]?fi|hotspot|voucher|vocha|shared access|mac address|guest access)\b/i.test(text);
+  const sharing = /\b(?:scan\w*|qr|(?:ku)?shar\w*|(?:ku)?shirik\w*|kwa mtu mwingine|kwa watu wengine|tether\w*)\b/i.test(text);
+  const device = /\b(?:mteja|wateja|mtu|watu|simu|kifaa|customers?|guests?|phones?|devices?|mac)\b/i.test(text);
+  if ((pending === 'guest_access_platform' && platformAnswer.test(trims)) ||
+      (managesAccess && networkAccess && (sharing || device))) return 'guest_access_control';
   if (supportQuestion(text)) return;
   const siteCount = /\bhow many (?:registered |existing )?(?:sites?|hotspots?) (?:do (?:i|we) have|have (?:i|we) (?:added|registered)|are (?:registered |listed )?(?:in|on|under) (?:my|our) account)\b/i.test(text) ||
     /\b(?:nina|niko na|tuna|tuko na|nimesajili|tumesajili) (?:jumla ya )?(?:sites?|saites?|maeneo|hotspots?) (?:ngapi|mangapi)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu) (?:ni |ziko |yapo |zipo )?(?:ngapi|mangapi)\b/i.test(text);
@@ -313,6 +330,7 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'subscription_renewal' && !system) return 'renewal_platform';
   if (topic === 'subscription_renewal_timing' && !system) return 'renewal_timing_platform';
+  if (topic === 'guest_access_control' && !system) return 'guest_access_platform';
   if (topic === 'agent_referral' && !system) return 'referral_platform';
   if (topic === 'account_password' && !system && !namedMailbox.test(text) && !mailboxAnswer.test(text.trim())) return 'password_scope';
   if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
@@ -391,6 +409,18 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
   if (topic === 'wan_address') return say(
     'Ingia kwenye router yako na uangalie *WAN* au *Internet Status*. Hapo utaona IP iliyopangiwa muunganisho wa intaneti. Kama mtoa huduma anatumia CGNAT, IP hiyo inaweza kutofautiana na public IP inayoonekana kwenye intaneti.',
     'Sign into your router and check *WAN* or *Internet Status* for the IP assigned to its internet connection. If your provider uses CGNAT, that address can differ from the public IP seen on the internet.');
+  if (topic === 'guest_access_control') {
+    const explanation = say(
+      'QR ya kujiunga na Wi-Fi inaweza kuunganisha simu ya pili kwenye mtandao. Hakikisha simu hiyo inaombwa vocha au malipo kwenye portal kabla ya kupewa intaneti. Kama intaneti inatoka kwenye hotspot ya simu ya kwanza, hapo ni aina tofauti ya kushiriki.',
+      'A Wi-Fi QR code can let a second phone join the network. Check that the portal still asks that phone for a voucher or payment before granting internet access. Sharing internet through the first phone’s personal hotspot is a separate case.');
+    if (!system) return explanation + '\n\n' + say(
+      'Unatumia WoteFy au LubFy? Nikijua mfumo nitakuonyesha sehemu ya kukagua au kuzuia kifaa.',
+      'Are you using WoteFy or LubFy? I’ll point you to the controls for checking or blocking the device.');
+    const page = system === 'wotefy' ? '*Live clients*' : '*Clients*';
+    return explanation + '\n\n' + say(
+      `Kwenye ${page}, tafuta simu hiyo na hakiki anwani yake ya MAC. Ukithibitisha ndiyo kifaa unachotaka kuzuia, chagua *Block*. Simu ya pili inaingia kwenye Wi-Fi yako moja kwa moja au kupitia hotspot ya simu ya kwanza?`,
+      `In ${page}, find that phone and check its MAC address. Once you confirm it is the intended device, choose *Block*. Is the second phone joining your Wi-Fi directly or using the first phone’s hotspot?`);
+  }
   if (topic === 'join_wifi_qr') return say(
     'Kwa bango la wageni, tumia QR ya kujiunga na mtandao wa wageni. Weka jina la Wi‑Fi pia ili mtu aweze kujiunga mwenyewe. Ijaribu kwa simu ambayo bado haijaunganishwa, kisha hakikisha portal inaonekana baada ya kujiunga.',
     'For the sign, use a QR code that joins the guest network. Include the Wi-Fi name for people who join manually. Test the QR on a phone that isn’t connected yet, then check whether the portal appears after joining.');
