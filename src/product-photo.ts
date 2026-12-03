@@ -4,7 +4,7 @@ import { catalog, money, readProduct, requestedBrand, searchProducts } from './p
 import type { Conversation } from './store.js';
 import type { Outcome } from './assistant.js';
 import { understandImage, type UnderstoodImage } from './brain.js';
-import { systemFrom, systemLabel } from './customer-text.js';
+import { symptomOf, systemFrom, systemLabel } from './customer-text.js';
 import { firstSupportStep } from './support.js';
 
 export interface ProductPhotoContext { model?: string; source?: 'customer' }
@@ -153,7 +153,26 @@ export function supportPhotoInquiry(text: string, memory: Conversation['memory']
   if (/\b(?:risiti|receipt|nimelipa|nimeshalipa|payment sent|bei|price|stock|nunua)\b/i.test(text)) return false;
   if (memory.support?.waitingFor === 'check') return false;
   return Boolean(memory.support) ||
+    symptomOf(text) === 'voucher_stage_unknown' ||
     /\b(?:haifunguki|inagoma|imegoma|imekwama|error|hitilafu|tatizo|shida|(?:can.t|cannot) log ?in|not working)\b/i.test(text);
+}
+
+export function reportedGuestConnection(caption: string, memory: Conversation['memory'], say: Say, evidenceMediaId?: string): Outcome | undefined {
+  if (symptomOf(caption) !== 'voucher_stage_unknown') return;
+  const support: SupportIntake = {
+    ...memory.support,
+    system: systemFrom(caption) || memory.support?.system || memory.systemInUse,
+    problem: caption.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim().slice(0, 500),
+    evidenceMediaId: evidenceMediaId ?? memory.support?.evidenceMediaId,
+  };
+  const step = support.system && firstSupportStep(support, say);
+  support.waitingFor = step ? 'check' : 'system';
+  support.checkInstruction = step || undefined;
+  return { memory: { ...memory, support }, body: say(
+    'Nimeelewa hitilafu inatokea unapojaribu kumuunganisha mteja.',
+    'I understand the error comes up when you try to connect a customer.') + ' ' + (step || say(
+    'Unatumia WoteFy au LubFy?',
+    'Are you using WoteFy or LubFy?')) };
 }
 
 export function fleetSnapshotReference(text: string) {
@@ -421,6 +440,12 @@ export function understoodReply(
       'The screenshot shows *Payment gateways*, where you choose or add ways to accept payments. Would you like to know what a gateway does or how to connect one?'),
   };
   if (read.kind === 'error' && read.confidence >= 0.75) {
+    if (!read.screenProblem || read.screenProblem === 'portal_error') {
+      const reported = reportedGuestConnection(caption, {
+        ...memory, support: { ...memory.support, system: read.screenSystem || memory.support?.system },
+      }, say, evidenceMediaId);
+      if (reported) return reported;
+    }
     const support = { ...memory.support, evidenceMediaId: evidenceMediaId ?? memory.support?.evidenceMediaId };
     const platform = systemFrom(caption) || read.screenSystem || support.system || memory.systemInUse;
     support.system = platform || undefined;

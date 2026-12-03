@@ -11,7 +11,7 @@ import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
+import { asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -22,7 +22,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -2423,8 +2423,10 @@ async function answer(
       };
     }
     if (photo && supportPhoto) {
-      const read = 'count' in photo ? undefined : await understandImage(photo, language);
       const mediaId = screenshotMediaId(photo);
+      const reported = reportedGuestConnection(newest, { ...memory, language }, say, mediaId);
+      if (reported) return reported;
+      const read = 'count' in photo ? undefined : await understandImage(photo, language);
       if (read?.kind === 'error' && read.confidence >= 0.75)
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       if (read && read.confidence >= 0.75 && isPaymentSettingsImage(read))
@@ -3201,6 +3203,7 @@ async function answer(
     const sameCheck = intakeState.waitingFor === 'check' &&
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
     if (sameCheck) {
+      if (!photo && intakeState.checkInstruction && asksNextSupportStep(newest)) return result(intakeState.checkInstruction);
       const askingForHelp = /^(?:m(?:a)?saada(?: (?:wa|kuhusu))?|help(?: with)?) (?:wi[ -]?fi|hotspot|mtandao|intaneti)(?:\s+(?:mkuu|please))?[.!? ]*$/i.test(newest.trim());
       if (!photo && askingForHelp && intakeState.checkInstruction) return result(intakeState.checkInstruction);
       const voucherStage = !photo && previousSymptom === 'voucher_stage_unknown' && voucherCheckStage(newest);
@@ -3215,6 +3218,19 @@ async function answer(
           'After entering the voucher, what message appears, or does the page return to the voucher entry screen?');
         memory.support = { ...intakeState, problem, checkInstruction: instruction };
         return result(instruction);
+      }
+      if (!photo && previousSymptom === 'voucher_stage_unknown') {
+        const dashboard = /^(?:(?:ni|ipo|inatokea|kwenye|katika|on|in|the)\s+)*(?:dashboard|panel|dashibodi)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(newest.trim());
+        const phone = /^(?:(?:ni|ipo|inatokea|kwenye|katika|on|in|the)\s+)*(?:simu(?: ya mteja)?|(?:customer.s |guest.s )?phone)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(newest.trim());
+        if (dashboard || phone) {
+          const instruction = dashboard ? say(
+            'Kwenye dashboard, niandikie jina la ukurasa na kitufe ulichobonyeza kabla ya ujumbe kutokea. Hilo litatusaidia kujua hatua inayokwama.',
+            'In the dashboard, tell me the page name and the button you pressed just before the message appeared.')
+            : say('Kwenye simu ya mteja, gusa jina la Wi-Fi la eneo hilo. Simu inaunganishwa na kufungua ukurasa wa vocha, au ujumbe unatokea kabla ukurasa haujafunguka?',
+              'On the customer’s phone, tap the site Wi-Fi name. Does the phone connect and open the voucher page, or does the message appear before that page opens?');
+          memory.support = { ...intakeState, checkInstruction: instruction };
+          return result(instruction);
+        }
       }
       if (!photo && supportCheckPending(newest)) {
         return result(say('Sawa, ukipata nafasi ya kujaribu niambie ulichoona.', 'When you get a chance to try it, let me know what you see.'));

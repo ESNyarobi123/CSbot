@@ -671,6 +671,43 @@ test('a voucher screenshot clarification distinguishes opening the portal from e
   assert.equal(correction.handoff, undefined);
 });
 
+test('a guest connection screenshot keeps the reported action and asks for the missing step', async () => {
+  const caption = 'Nimejaribu kumuunganisha mteja napata ujumbe huu inagoma';
+  const photo = { count: 1, images: [{ base64: Buffer.from('unreadable').toString('base64'), mimetype: 'image/png', mediaId: '44' }] };
+  const initial = await customerTurn(client, chat({}), caption, [], false, photo);
+  assert.match(initial.body, /unapojaribu kumuunganisha mteja.*WoteFy au LubFy/);
+  assert.equal(initial.memory.support.problem, caption);
+  assert.equal(initial.memory.support.evidenceMediaId, '44');
+  assert.equal(initial.handoff, undefined);
+  const platform = await say('Wotefy', initial.memory);
+  assert.match(platform.body, /simu ya mteja.*dashboard/);
+  assert.equal(platform.memory.support.problem, caption);
+  assert.equal(platform.memory.support.evidenceMediaId, '44');
+  const where = await say('Kwenye dashboard', platform.memory);
+  assert.match(where.body, /jina la ukurasa na kitufe/);
+  assert.equal(where.handoff, undefined);
+  const phone = await say('Kwenye simu ya mteja', platform.memory);
+  assert.match(phone.body, /jina la Wi-Fi.*ukurasa wa vocha/);
+  assert.equal(phone.memory.support.evidenceMediaId, '44');
+
+  const read = { kind: 'error', confidence: 0.9, model: '', brand: '', summary: 'Connection error' };
+  const english = understoodReply(read, { systemInUse: 'lubfy' }, (_sw, en) => en,
+    'I tried to connect a guest and this error keeps coming up', '45');
+  assert.match(english.body, /connect a customer.*phone.*dashboard/);
+  assert.equal(english.memory.support.evidenceMediaId, '45');
+});
+
+test('asking what to do next in an active check preserves the symptom instead of reporting a result', async () => {
+  const support = { system: 'wotefy', problem: 'Account login failed', waitingFor: 'check',
+    evidenceMediaId: '44', checkInstruction: 'Check that you’re using the intended account, then try again.' };
+  for (const question of ['Nifanye nn', 'Sasa nifanye nini?', 'What should I do now?']) {
+    const reply = await say(question, { language: 'en', support });
+    assert.equal(reply.body, support.checkInstruction);
+    assert.deepEqual(reply.memory.support, support);
+    assert.equal(reply.handoff, undefined);
+  }
+});
+
 test('a short acknowledgement after an unreadable screenshot asks for the page title', async () => {
   const memory = {language:'sw',support:{system:'wotefy',waitingFor:'problem',evidenceMediaId:'44'}};
   const oldPrompt = 'Nimepokea picha. Unaweza kuniandikia ujumbe unaoonekana au kueleza hatua inayokwama?';

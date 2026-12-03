@@ -207,7 +207,12 @@ export function supportProgress(text: string, memory: Conversation['memory'], sa
 }
 
 export function asksHowToCheck(text: string) {
-  return /^(?:(?:sawa|ok|okay|mkuu|kaka|ila|lakini)\b[,. ]+)*(?:naangalia(?:je|\s+(?:vipi|wapi))|niangalie(?:je|\s+wapi)|nitaangaliaje|naipataje|naifunguaje|ninafunguaje|nitajuaje|naonaje|naiona wapi|nifanyeje|naanzia wapi|nitaipata wapi|naipata wapi|(?:na|nita|ni)bonyez[ae] wapi|sijui (?:nitaangalia|naangalia|pa kuanzia|jinsi|wapi)|sifahamu (?:jinsi|wapi)|how (?:do|can|should) i (?:check|find|see|open|test|know)|where (?:do|can|should) i (?:check|look|find|see|tap|click))\b/i.test(text.trim());
+  return asksNextSupportStep(text) ||
+    /^(?:(?:sawa|ok|okay|mkuu|kaka|ila|lakini)\b[,. ]+)*(?:naangalia(?:je|\s+(?:vipi|wapi))|niangalie(?:je|\s+wapi)|nitaangaliaje|naipataje|naifunguaje|ninafunguaje|nitajuaje|naonaje|naiona wapi|nifanyeje|naanzia wapi|nitaipata wapi|naipata wapi|(?:na|nita|ni)bonyez[ae] wapi|sijui (?:nitaangalia|naangalia|pa kuanzia|jinsi|wapi)|sifahamu (?:jinsi|wapi)|how (?:do|can|should) i (?:check|find|see|open|test|know)|where (?:do|can|should) i (?:check|look|find|see|tap|click))\b/i.test(text.trim());
+}
+
+export function asksNextSupportStep(text: string) {
+  return /^(?:(?:sawa|ok(?:ay)?|sasa|mkuu|kaka|so)[,. ]+)*(?:ni\s*fanye(?:je|\s+(?:nini|nn|vipi))|what (?:should|can|do) i do(?: next| now)?)(?:\s+(?:mkuu|kaka|boss|please|sasa))?[.!? ]*$/i.test(text.trim());
 }
 
 export function supportCheckPending(text: string) {
@@ -457,6 +462,9 @@ export function firstSupportStep(
   if (symptom === 'wifi_rejoin') return say(
     'Tujaribu simu moja inayoshindwa kurudi. Baada ya kukatika, inashindwa kuunganishwa tena kwenye Wi-Fi, au inaunganishwa lakini ukurasa wa kuingia haufunguki?',
     'Let’s check one phone that has trouble rejoining. After it drops, does it fail to reconnect to Wi-Fi, or does it reconnect but the sign-in page stays closed?');
+  if (symptom === 'voucher_stage_unknown' && !/\b(?:vocha|vouchers?|portal|captive|sign[ -]?in page)\b/i.test(support.problem ?? '')) return say(
+    'Ujumbe unaonekana kwenye simu ya mteja anapojaribu kujiunga na Wi-Fi, au kwenye dashboard unapojaribu kumuunganisha?',
+    'Does the message appear on the customer’s phone as they join Wi-Fi, or in the dashboard when you try to connect them?');
   if (symptom === 'voucher_stage_unknown') return say(
     'Tatizo linaonekana kabla mteja hajaingiza vocha, au baada ya kuiingiza?',
     'Does the issue appear before the customer enters their voucher, or after they submit it?');

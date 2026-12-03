@@ -136,9 +136,11 @@ export function symptomOf(text: string) {
     if (wifiRejoin.test(line) && wifiNetwork.test(line)) return 'wifi_rejoin';
     if (joinsWifi.test(line)) return 'wifi_join';
   }
-  if (signInPage.test(line) && referencesSupportScreenshot(line) &&
-      /\b(?:ku(?:mu)?ung(?:a|anisha) (?:mtu|mteja|simu)|wi-?fi|(?:connect|sign in).{0,25}(?:the|a|my) (?:guest|customer|phone))\b/i.test(line) &&
-      /\b(?:inakuja (?:tena|hivyo|iv[y]?o|vile)|tatizo|shida|error|problem|doesn.t work|happens again)\b/i.test(line)) return 'voucher_stage_unknown';
+  const guestConnection = /\b(?:ku(?:mu)?ung(?:a|anisha) (?:mtu|mteja|simu)|connect(?:ing)? (?:a |the |my )?(?:guest|customer|(?:their )?phone))\b/i.test(line);
+  const connectionReport = referencesSupportScreenshot(line) ||
+    /\b(?:ujumbe (?:huu|huo|kama huu)|this (?:message|error|screenshot))\b/i.test(line);
+  if (connectionReport && (guestConnection || signInPage.test(line) && /\bwi-?fi\b/i.test(line)) &&
+      (failure.test(line) || /\b(?:inakuja (?:tena|hivyo|iv[y]?o|vile)|tatizo|shida|problem|doesn.t work|happens again)\b/i.test(line))) return 'voucher_stage_unknown';
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
       /\b(?:device|router|kifaa|gateway|eap|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';
   if (/\b(?:router|kifaa|vifaa|access point|switch|eap|devices?)\b.{0,55}\b(?:haiwaki|hakiwaki|hakina umeme|no power|won.t power on|keeps? restarting|turns? on and off)\b/i.test(line)) return 'power';
