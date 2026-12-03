@@ -118,6 +118,10 @@ export function symptomOf(text: string) {
       /\b(?:(?:wa|a)na\s*(?:connect|jiunga|ung[a-z]*|tumia|pata|fungua)|(?:can\s+)?(?:connect(?:ing)?|join(?:ing)?|browse(?:s|d|ing)?|get online|use the internet))\b/i.test(line) &&
       /\b(?:bila(?: hata)?\s+(?:ku\s*lip(?:ia|a)|malipo|(?:kuingiza\s+)?vocha)|without(?: even)?\s+(?:paying|(?:entering\s+)?(?:a\s+)?voucher)|(?:skip\w*|bypass\w*) (?:the )?(?:guest )?portal)\b/i.test(line) &&
       !/\b(?:naweza kupata|nawezaje|how (?:do|can) i|get free wi-fi)\b/i.test(line)) return 'unexpected_guest_access';
+  const returningGuest = /\b(?:aki(?:rudi|toka)|niki(?:rudi|toka)|waki(?:rudi|toka)|akirud|kurudi|amerudi|reconnect\w*|return(?:s|ed|ing)?|came back|join(?:s|ed)? again)\b/i.test(line);
+  const askedToRepay = /\b(?:(?:(?:a|wa|ni|ku)?lip(?:a|ia|e|ie)|malipo|kutozwa)\s+tena|(?:pay|payment)\s+again|(?:asks?|prompts?|asked|prompted) .{0,20}(?:repay|pay again))\b/i.test(line);
+  const hadPaid = /\b(?:ka(?:sha)?lip(?:a|ia)|(?:ni|a|wa|tu)(?:li|me)(?:sha)?lip(?:a|ia)|paid|previous payment|(?:vocha|voucher|kifurushi|package)\s+(?:(?:ya |was )?(?:awali|previous|active)|bado))\b/i.test(line);
+  if (returningGuest && askedToRepay && hadPaid && hotspotCheckout.test(line)) return 'paid_access_rejoin';
   if (/\b(?:vifurushi|kifurushi|packages?)\b/i.test(line) &&
       /\b(?:haihifadhi|havihifadhi|haijasave|nashindwa ku(?:hifadhi|hariri)|siwezi ku(?:hifadhi|hariri)|(?:won.t|doesn.t|can.t|cannot|unable to) (?:save|edit|update)|(?:save|update|edit) (?:fails?|shows an error))\b/i.test(line)) return 'package_edit';
   if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:(?:my|a|the|another|new|omada)\s+){0,3}(?:device|router|access?\s*point|AP|EAP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';

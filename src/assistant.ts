@@ -22,7 +22,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
-import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -184,7 +184,7 @@ function fallback(text: string, memory: Conversation['memory']): Decision {
     answer.intent = 'assistant_identity';
   } else if (/\b(on(gea|gelesha)|zungumza|unganisha|talk|speak|connect|human|agent|mhudumu)\b.{0,28}\b(admin|human|agent|mhudumu|mtu|meneja|support)\b|\b(?:nataka|nahitaji|naomba|need|want)\s+(?:a |an )?(?:mhudumu|human|agent)\b|^(admin|agent|mhudumu|human)[.!? ]*$/i.test(text.trim())) {
     answer.intent = 'human';
-  } else if (['access_payment', 'unexpected_guest_access'].includes(symptomOf(text) ?? '')) {
+  } else if (['access_payment', 'paid_access_rejoin', 'unexpected_guest_access'].includes(symptomOf(text) ?? '')) {
     answer.intent = 'support';
   } else if (/\b(nimelipa|nimeshalipa|nimeshatuma pesa|i(?:'ve| have) paid|i paid|payment sent)\b/i.test(text) &&
       !paymentDenied.test(text) && !paymentQuestion.test(text)) {
@@ -3189,22 +3189,25 @@ async function answer(
     return result(say('Nimeongeza email kwenye ombi lako la msaada. Timu tayari ina maelezo ya tatizo.',
       'I added the email to your support request. The team already has the issue details.'), { handoff: true, supportAlert: 'handoff' });
   }
-  const guestAccessCase = !newSite && !memory.support && memory.handoffPending && !memory.supportUpdate &&
-    symptomOf(memory.lastSupport?.problem ?? '') === 'unexpected_guest_access' && guestAccessObservation(newest)
-    ? memory.lastSupport : undefined;
-  const supportActive = (!monthly || symptomOf(newest) === 'access_payment') && !shoppingNow && !['human', 'payment_reported', 'ready_to_pay'].includes(decision.intent) && (decision.intent !== 'plan' || Boolean(symptomOf(newest)) || (awaitingSupport && Boolean(systemFrom(newest))))
-    && (decision.intent === 'support' || supportQuestion(newest) || awaitingSupport || Boolean(recoveredReport || guestAccessCase));
-  if (monthly && symptomOf(newest) !== 'access_payment') delete memory.support;
+  const reportedSymptom = symptomOf(newest);
+  const paymentAccessIssue = reportedSymptom === 'access_payment' || reportedSymptom === 'paid_access_rejoin';
+  const pastSymptom = symptomOf(memory.lastSupport?.problem ?? '');
+  const existingObservation = !newSite && !memory.support && memory.handoffPending && !memory.supportUpdate &&
+    (pastSymptom === 'unexpected_guest_access' && guestAccessObservation(newest) ||
+      pastSymptom === 'paid_access_rejoin' && paidRejoinObservation(newest)) ? memory.lastSupport : undefined;
+  const supportActive = (!monthly || paymentAccessIssue) && !shoppingNow && !['human', 'payment_reported', 'ready_to_pay'].includes(decision.intent) && (decision.intent !== 'plan' || Boolean(reportedSymptom) || (awaitingSupport && Boolean(systemFrom(newest))))
+    && (decision.intent === 'support' || supportQuestion(newest) || awaitingSupport || Boolean(recoveredReport || existingObservation));
+  if (monthly && !paymentAccessIssue) delete memory.support;
   if (!onlyDetect && supportActive) {
     if (memory.supportUpdate?.status === 'resolved') delete memory.supportUpdate;
-    const currentSymptom = symptomOf(newest);
+    const currentSymptom = reportedSymptom;
     const sameScreenshot = (currentSymptom === 'redirect' || currentSymptom === 'voucher_stage_unknown') && referencesSupportScreenshot(newest);
     // A new turn can arrive after the intake was already handed off. The system
     // and email are still known facts of this chat, so a follow-up about a device
     // must not start the questions over.
-    const carried = memory.support ?? (guestAccessCase ? {
-      problem: guestAccessCase.problem, system: guestAccessCase.system, email: guestAccessCase.email,
-      evidenceMediaId: guestAccessCase.evidenceMediaId, waitingFor: 'check' as const,
+    const carried = memory.support ?? (existingObservation ? {
+      problem: existingObservation.problem, system: existingObservation.system, email: existingObservation.email,
+      evidenceMediaId: existingObservation.evidenceMediaId, waitingFor: 'check' as const,
     } : memory.lastSupport && memory.handoffPending && !newSite &&
         memory.supportUpdate?.status !== 'resolved'
       ? { system: memory.lastSupport.system, email: memory.lastSupport.email,
@@ -3215,8 +3218,10 @@ async function answer(
       : { ...carried, system: carried?.system ?? memory.systemInUse };
     if (recoveredReport && !intakeState.problem) intakeState = { ...intakeState, problem: recoveredReport, waitingFor: 'check' };
     const previousSymptom = symptomOf(intakeState.problem ?? '');
-    if (currentSymptom && currentSymptom !== previousSymptom &&
-        (intakeState.waitingFor === 'check' || currentSymptom === 'access_payment')) {
+    const rejoinResult = !photo && previousSymptom === 'paid_access_rejoin' &&
+      (!currentSymptom || currentSymptom === previousSymptom || currentSymptom === 'voucher_session') ? paidRejoinObservation(newest) : undefined;
+    if (!rejoinResult && currentSymptom && currentSymptom !== previousSymptom &&
+        (intakeState.waitingFor === 'check' || paymentAccessIssue)) {
       intakeState = { system: intakeState.system, email: intakeState.email,
         evidenceMediaId: sameScreenshot ? intakeState.evidenceMediaId : undefined };
     }
@@ -3224,6 +3229,28 @@ async function answer(
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
     if (sameCheck) {
       if (!photo && intakeState.checkInstruction && asksNextSupportStep(newest)) return result(intakeState.checkInstruction);
+      if (rejoinResult) {
+        const observed = rejoinResult;
+        if (observed === 'expired') {
+          const body = say(
+            'Ikiwa kifurushi cha awali kiliisha kabla ya simu kurudi, portal inaweza kuomba kifurushi kipya. Ikiwa hali hiyo ilionekana kabla ya muda uliolipiwa kuisha, niambie muda wa kuisha ulioonyeshwa na muda ambao simu ilirudi.',
+            'If the original package expired before the phone rejoined, the portal may ask for a new package. If it asked before the paid period ended, tell me the expiry time shown and when the phone rejoined.');
+          memory.support = { ...intakeState, checkInstruction: body };
+          return result(body);
+        }
+        if (observed === 'active' || observed === 'charged_twice') {
+          memory.lastSupport = { problem: intakeState.problem, system: intakeState.system, email: intakeState.email,
+            evidenceMediaId: intakeState.evidenceMediaId, checkResult: newest.slice(0, 280) };
+          delete memory.support;
+          return result(observed === 'charged_twice' ? say(
+            'Nimepeleka taarifa ya makato yaliyorudiwa kwa timu. Subiri ukaguzi kabla ya kulipa tena. Ukiweza, tuma tarehe na kiasi cha kila muamala.',
+            'I’ve sent the report of the repeated charge to the team. Wait for the review before paying again. If you can, send the date and amount of each transaction.')
+            : say(
+              'Nimepeleka kwa timu taarifa kuwa portal iliomba malipo tena wakati kifurushi bado kilionekana *Active*. Subiri ukaguzi kabla ya kulipia tena. Ukiweza, tuma jina la site na muda ambao simu ilirudi.',
+              'I’ve told the team the portal requested payment again while the package still showed *Active*. Wait for the review before paying again. If you can, share the site name and when the phone rejoined.'),
+          { handoff: true, supportAlert: observed === 'charged_twice' ? 'payment_review' : 'handoff' });
+        }
+      }
       if (previousSymptom === 'unexpected_guest_access' && (!currentSymptom || currentSymptom === previousSymptom)) {
         const observed = !photo && guestAccessObservation(newest);
         if (observed === 'browsing') {

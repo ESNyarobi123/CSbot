@@ -766,6 +766,40 @@ test('unexpected guest access distinguishes joining Wi-Fi from actually browsing
   assert.equal(english.memory.support.system, 'lubfy');
 });
 
+test('paying again after rejoining Wi-Fi checks the original package and routes the reported result', async () => {
+  const { symptomOf } = await import('../dist/customer-text.js');
+  const { paidRejoinObservation } = await import('../dist/support.js');
+  const issue = 'Chagamoto nyingine,,mteja akitoka mbali kidg tu na wifi yangu akirud inamuomba alipie tena wakati ilikuwa tyr kalipia';
+  assert.equal(symptomOf(issue), 'paid_access_rejoin');
+  assert.equal(symptomOf('Wateja wakirudi kwenye Wi-Fi wanaambiwa walipe tena ingawa walishalipia.'), 'paid_access_rejoin');
+  assert.equal(symptomOf('A customer reconnects to Wi-Fi and the portal asks them to pay again even though they already paid.'), 'paid_access_rejoin');
+  assert.notEqual(symptomOf('Malipo ya Wi-Fi yanagoma kila nikijaribu kulipia tena'), 'paid_access_rejoin');
+  assert.equal(paidRejoinObservation('Bado kinatumika'),'active');
+  assert.equal(paidRejoinObservation('The customer was not charged twice'),undefined);
+  assert.equal(paidRejoinObservation('Mteja hajakatwa mara mbili'),undefined);
+  const memory = {language:'sw',handoffPending:true,lastSupport:{system:'wotefy',problem:'Tatizo la picha ya awali',evidenceMediaId:'99'}};
+  const initial = await say(issue, memory);
+  assert.match(initial.body,/kifurushi cha awali kabla ya kulipia tena.*Active/);
+  assert.equal(initial.memory.support.system,'wotefy');
+  assert.equal(initial.memory.support.problem,issue.replace(',,',' '));
+  assert.equal(initial.memory.support.evidenceMediaId,undefined);
+  assert.equal(initial.handoff,undefined);
+  const active = await say('Kifurushi bado kiko active',initial.memory);
+  assert.equal(active.supportAlert,'handoff');
+  assert.equal(active.memory.lastSupport.problem,initial.memory.support.problem);
+  assert.equal(active.memory.lastSupport.checkResult,'Kifurushi bado kiko active');
+  assert.match(active.body,/subiri ukaguzi kabla ya kulipia tena/i);
+  const expired = await say('Muda wake umeisha',initial.memory);
+  assert.match(expired.body,/ikiwa kifurushi cha awali kiliisha.*kabla ya muda uliolipiwa kuisha/i);
+  assert.equal(expired.handoff,undefined);
+  const expiredVoucher = await say('Vocha imeisha',initial.memory);
+  assert.equal(expiredVoucher.body,expired.body);
+  const duplicate = await say('Mteja amekatwa mara mbili',initial.memory);
+  assert.equal(duplicate.supportAlert,'payment_review');
+  assert.equal(duplicate.memory.lastSupport.checkResult,'Mteja amekatwa mara mbili');
+  assert.match(duplicate.body,/tarehe na kiasi/);
+});
+
 test('asking what to do next in an active check preserves the symptom instead of reporting a result', async () => {
   const support = { system: 'wotefy', problem: 'Account login failed', waitingFor: 'check',
     evidenceMediaId: '44', checkInstruction: 'Check that you’re using the intended account, then try again.' };

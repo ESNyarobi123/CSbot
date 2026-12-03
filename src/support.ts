@@ -386,6 +386,7 @@ export function pendingDeviceReply(text: string, support: Intake | undefined, sa
 
 export function supportCheckHelp(support: Intake, say: Say): string {
   switch (symptomOf(support.problem ?? '')) {
+    case 'paid_access_rejoin': return paidRejoinCheck(say);
     case 'unexpected_guest_access': return guestAccessCheck(say);
     case 'device_pending': return firstSupportStep(support, say) ?? say(
       'Fungua orodha ya vifaa kwenye site husika. Ni mfumo gani unaotumia kuona hali ya kifaa?',
@@ -437,6 +438,22 @@ function guestAccessCheck(say: Say) {
     'I understand. On the affected phone, does joining Wi-Fi show the voucher page, or can the customer browse normal websites without a voucher or payment? When checking, make sure the phone is using that Wi-Fi with mobile data turned off.');
 }
 
+function paidRejoinCheck(say: Say) {
+  return say(
+    'Kwa mteja aliyeshalipia, hakiki kifurushi cha awali kabla ya kulipia tena. Angalia hali ya kifurushi au kipindi cha matumizi kwenye mfumo wakati simu ileile iliporudi kwenye Wi-Fi ileile. Kinaonekana bado kiko *Active* au muda wake umeisha?',
+    'For a customer who already paid, check the original package before paying again. In the system, look at the package or session status when the same phone rejoined the same Wi-Fi. Does it still show *Active*, or has it expired?');
+}
+
+export function paidRejoinObservation(text: string) {
+  if (/[?？]|\b(?:sijui|sijaangalia|not sure|don.t know|if|kama)\b/i.test(text)) return;
+  if (/\b(?:amekatwa|nimekatwa|imemkata|charged|deducted)\b.{0,30}\b(?:mara mbili|tena|twice|again)\b/i.test(text) &&
+      !/\b(?:sijakatwa|hajakatwa|haijakatwa|hakukatwa|haikumkata|not|wasn.t|weren.t|isn.t|didn.t|never)\b.{0,30}\b(?:katwa|charged|deducted|mara mbili|twice|again)\b/i.test(text)) return 'charged_twice';
+  if (/\b(?:hakijaisha|haijaisha|hasn.t expired|not expired)\b/i.test(text)) return 'active';
+  if (/\b(?:muda (?:wake )?umeisha|kimeisha|imeisha|expired|time ran out)\b/i.test(text) &&
+      !/\b(?:not expired|hakijaisha|haijaisha)\b/i.test(text)) return 'expired';
+  if (/^(?:(?:kinaonyesha|inaonyesha|kifurushi|kipindi|package|session|it|shows|is|still|bado|kipo|kiko|ipo|iko|ni)\s+)*(?:active|hai|kinatumika|inatumika)(?:[,. ]+(?:mkuu|kaka|boss|still|bado))?[.! ]*$/i.test(text.trim())) return 'active';
+}
+
 export function supportAdminMessage(
   conversation: Conversation, support: SupportDetails, status: SupportAlertStatus, hasAttachment: boolean,
 ) {
@@ -481,6 +498,7 @@ export function firstSupportStep(
   say: (sw: string, en: string) => string,
 ): string | undefined {
   const symptom = symptomOf(support.problem ?? '');
+  if (symptom === 'paid_access_rejoin' && support.system) return paidRejoinCheck(say);
   if (symptom === 'unexpected_guest_access' && support.system) return guestAccessCheck(say);
   if (symptom === 'voucher_creation') return say(
     'Fungua fomu ya kutengeneza vocha na kagua kama umechagua kifurushi. Ukibonyeza kutengeneza vocha, unaona ujumbe gani au ni sehemu gani imewekewa alama ya kosa?',

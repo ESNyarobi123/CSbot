@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -310,6 +310,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const paymentContext = conversation.memory.dashboardQuestion ?? (!hasPhoto &&
         (openWithdrawalCase(conversation.memory) || priorRequest && pendingWithdrawalTurn(priorRequest)) ? 'pending_withdrawal_details' : undefined);
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
+        symptomOf(newest) === 'paid_access_rejoin' ||
+        !hasPhoto && symptomOf(conversation.memory.support?.problem ?? '') === 'paid_access_rejoin' && paidRejoinObservation(newest) ||
         (!hasPhoto && voucherCheckoutObservation(newest, conversation.memory)) ||
         confirmsActivePlanDuringDeviceCheck(newest, conversation.memory.support) ||
         pendingWithdrawalTurn(newest, paymentContext, hasPhoto,
