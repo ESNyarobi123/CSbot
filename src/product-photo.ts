@@ -39,10 +39,41 @@ export function isPaymentSettingsImage(read: UnderstoodImage) {
     (paymentGateway.test(read.summary) || /\b(?:mobile.money providers?|orodha ya njia za malipo)\b/i.test(read.summary)));
 }
 
+const trafficAlertTitle = /\b(?:heavy\s+data\s+use|possible\s+hotspot\s+sharing)\b/i;
+
+export function trafficAlertQuestion(text: string) {
+  if (!trafficAlertTitle.test(text) || /\b(?:invoice|bei gani|price|stock|ninunue|buy|lub[ -]?fy)\b/i.test(text)) return false;
+  return /\b(?:msg|message|ujumbe|arifa|alert|notification|wote[ -]?fy|ss[ -]?domada)\b/i.test(text) ||
+    /^(?:heavy\s+data\s+use|possible\s+hotspot\s+sharing)$/i.test(text.trim().replace(/^[\s"“]+|[\s"”?.!]+$/g, ''));
+}
+
+export function trafficAlertGuidance(say: Say, text = '') {
+  if (/\b(?:niandikie|naomba uniandikie|nitengenezee|draft|write (?:a |me a )?)\b/i.test(text) && /\b(?:mteja|customer|guest)\b/i.test(text)) {
+    return say('Habari, tumeona matumizi makubwa ya data kwenye muunganisho wako wa Wi-Fi. Je, ulikuwa unapakua faili kubwa, unaangalia video au unashiriki muunganisho na kifaa kingine? Taarifa yako itatusaidia kuelewa matumizi hayo.',
+      'Hi, we noticed high data usage on your Wi-Fi connection. Were you downloading a large file, watching video, or sharing the connection with another device? Your reply will help us understand the usage.');
+  }
+  return say(
+    'Arifa ya *Heavy data use* kwenye WoteFy huonyesha kuwa matumizi ya Wi-Fi yana viashiria vya uwezekano wa kushiriki hotspot. Video au kupakua faili kubwa pia kunaweza kuongeza matumizi. Alama iliyo kwenye arifa ni jumla ya viashiria.',
+    'WoteFy’s *Heavy data use* alert means the Wi-Fi traffic showed signs of possible hotspot sharing. Video and large downloads can also drive heavy usage. The score adds up the indicators.') + '\n\n' + say(
+    'Fungua *Live clients*, chagua mteja aliye kwenye arifa na kagua viashiria pamoja na matumizi yake kabla ya kuamua kumzuia.',
+    'Open *Live clients*, find the client shown in the alert, and review the indicators and usage before deciding whether to block them.');
+}
+
+export function trafficAlertFollowUp(text: string, previousReply: string, say: Say) {
+  if (!trafficAlertTitle.test(previousReply) || !/\bLive clients\b/i.test(previousReply)) return;
+  if (/^(?:sawa[, ]+|so[, ]+|je[, ]+)?(?:ni(?:mu?)?\s*(?:block|zuie)|should i block (?:them|the client|this device))(?:\s+(?:mteja|huyu|huyo|hapo|mkuu|sasa))?[.!? ]*$/i.test(text.trim())) {
+    return say('Kagua kwanza viashiria kwenye *Live clients* na uthibitishe kifaa kinachohusika. Ukiona kinakiuka masharti ya mtandao wako, unaweza kuamua kukizuia kulingana na masharti hayo.',
+      'First check the indicators under *Live clients* and confirm which device is involved. If it violates your network rules, decide whether to block it under those rules.');
+  }
+}
+
 export function supportScreenFromText(text: string | undefined): UnderstoodImage | undefined {
   const error = errorFromScreenText(text);
   if (error || !text) return error;
   const line = text.replace(/\s+/g, ' ');
+  if (trafficAlertTitle.test(line) && /\b(?:sharing indicators|possible hotspot sharing|live clients)\b/i.test(line)) {
+    return { kind: 'traffic_alert', screenSystem: 'wotefy', summary: '', brand: '', model: '', confidence: 1 };
+  }
   if (/\b(?:add (?:a )?gateway|configure (?:a )?gateway|payment gateways?|payment providers?)\b/i.test(line) &&
       /\b(?:snippe|anypay|m[ -]?pesa|mobile money|credentials?|minimum|configured|configure)\b/i.test(line)) {
     return { kind: 'payment_settings', summary: '', brand: '', model: '', confidence: 1 };
@@ -429,7 +460,7 @@ export async function explainAttachedImage(
     const read = await understandImage(image, memory.language).catch(() => undefined);
     if (read && read.confidence >= 0.75) {
       if (read.kind === 'device') return identifiedDeviceReply({ model: read.model || wifiSpeedClassOnLabel(visible) }, memory, say);
-      if (read.kind === 'error' || isPaymentSettingsImage(read)) return understoodReply(read, memory, say, caption, image.mediaId);
+      if (read.kind === 'error' || read.kind === 'traffic_alert' || isPaymentSettingsImage(read)) return understoodReply(read, memory, say, caption, image.mediaId);
       if (read.summary) return { memory, body: read.summary };
       if (read.kind === 'receipt') return { memory, body: say(
         'Picha inaonekana kuwa ya risiti au taarifa ya muamala. Ni sehemu ipi ya risiti unayotaka nieleze?',
@@ -451,6 +482,7 @@ export function understoodReply(
   read: UnderstoodImage, memory: Conversation['memory'], say: (sw: string, en: string) => string,
   caption = '', evidenceMediaId?: string,
 ): Outcome {
+  if (read.kind === 'traffic_alert') return { memory, body: trafficAlertGuidance(say, caption) };
   if (isPaymentSettingsImage(read)) return {
     memory: { ...memory, paymentSettingsPending: true },
     body: asksImageMeaning(caption) || asksPaymentGatewayRole(caption, true) ? paymentGatewayRole(say, true) +

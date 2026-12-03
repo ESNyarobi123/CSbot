@@ -308,7 +308,7 @@ Use confidence below 0.5 when the photo is too far away, blurry or shows only pa
 }
 
 const understood = z.object({
-  kind: z.enum(['device', 'pricing', 'payment_settings', 'portal', 'receipt', 'error', 'document', 'other']).default('other'),
+  kind: z.enum(['device', 'pricing', 'payment_settings', 'portal', 'receipt', 'error', 'traffic_alert', 'document', 'other']).default('other'),
   summary: z.string().max(400).default(''),
   brand: z.string().max(60).default(''),
   model: z.string().max(80).default(''),
@@ -337,6 +337,7 @@ Return JSON only. Decide "kind":
 - "portal": a Wi-Fi login or landing page a customer sees to connect.
 - "receipt": a payment receipt or transaction confirmation.
 - "error": an error message or a broken screen.
+- "traffic_alert": the WoteFy notification explicitly titled Heavy data use or Possible hotspot sharing, with sharing indicators or a reference to Live clients. General data use charts are not this notification.
 - "document": a letter, form or written document.
 - "other": anything else.
 "summary" is one short sentence in ${language === 'en' ? 'English' : 'Kiswahili'} describing what is visible (keep interface labels in their original language). Fill "model" only with a legible full model printed on the device or packaging. AC1200, AX3000, Wi-Fi 6, a power rating, and a hardware version alone are not models. Fill "brand" only if it is legible. Never infer an exact model from appearance.

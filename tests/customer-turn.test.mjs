@@ -669,6 +669,41 @@ test('a caption asking what the screenshot means gets the observed screen explan
     assert.doesNotMatch(users.body,/Omada|Wi.Fi billing|AP/);
   });
 
+test('a WoteFy traffic notification stays in dashboard support instead of POS or an older case', async () => {
+  const lastSupport = {system:'wotefy',problem:'Mteja anaombwa kulipa tena'};
+  const memory = {language:'sw',handoffPending:true,lastSupport,product:{id:'eap',name:'TP LINK EAP 650'}};
+  const photo = {count:1};
+  const question = 'Naomba msg ya heavy data use';
+  const reply = await customerTurn(client,chat(memory),'[WhatsApp image]\n'+question,[],false,photo);
+  assert.match(reply.body,/Heavy data use.*viashiria vya uwezekano.*Live clients/s);
+  assert.doesNotMatch(reply.body,/katalogi|POS|lebo/);
+  assert.equal(reply.handoff,undefined);
+  assert.deepEqual(reply.memory.lastSupport,lastSupport);
+  assert.deepEqual(reply.memory.product,memory.product);
+  const follow = await say('Nimu block?',reply.memory,[{direction:'inbound',body:question},{direction:'outbound',body:reply.body}]);
+  assert.match(follow.body,/Kagua kwanza.*Live clients.*masharti/);
+  assert.match((await say('What does the possible hotspot sharing alert mean?',{language:'en'})).body,/WoteFy.*possible hotspot sharing.*Live clients/s);
+  assert.match((await say('Niandikie ujumbe kwa mteja aliyepewa arifa ya Heavy data use',memory)).body,/Habari.*matumizi makubwa ya data.*Je, ulikuwa/s);
+  assert.doesNotMatch((await say('Kwa heavy data use, bei gani ya EAP 650?',memory)).body,/WoteFy.*viashiria/);
+});
+
+test('OCR recognizes a traffic alert when the caption only asks about the screenshot',
+  {skip: spawnSync('tesseract', ['--version']).status !== 0}, async () => {
+    const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240">
+      <rect width="1000" height="240" fill="white"/><g font-family="sans-serif" font-size="44">
+      <text x="30" y="65">Heavy data use</text><text x="30" y="130">Possible hotspot sharing</text>
+      <text x="30" y="195">Review in Live clients</text></g></svg>`)).png().toBuffer();
+    const photo = {base64:bytes.toString('base64'),mimetype:'image/png',mediaId:'89'};
+    const reply = await customerTurn(client,chat({language:'sw'}),'Hii ina maana gani?',[],false,photo);
+    assert.match(reply.body,/Heavy data use.*Live clients/s);
+    const active = {language:'sw',handoffPending:true,lastSupport:{system:'wotefy',problem:'Portal haifunguki'}};
+    const unchanged = await customerTurn(client,chat(active),'[WhatsApp image]',[],false,photo);
+    assert.match(unchanged.body,/Heavy data use.*Live clients/s);
+    assert.deepEqual(unchanged.memory.lastSupport,active.lastSupport);
+    assert.equal(unchanged.handoff,undefined);
+    assert.equal(supportScreenFromText('Data usage: heavy data use in this month'),undefined);
+  });
+
 test('a readable fleet screenshot answers the device status and keeps the controller check in context',
   { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
     const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="280">

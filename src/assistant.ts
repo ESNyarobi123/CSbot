@@ -11,7 +11,7 @@ import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, usingPicturedItem, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
+import { albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, trafficAlertFollowUp, trafficAlertGuidance, trafficAlertQuestion, understoodReply, usingPicturedItem, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -1417,6 +1417,9 @@ async function answer(
       memory: { ...conversation.memory, system: systemFrom(newest) || conversation.memory.system, language, guestDeviceSetup: true },
     };
     delete memory.guestDeviceSetup;
+    const trafficAlert = trafficAlertQuestion(newest) ? trafficAlertGuidance(say, newest)
+      : !newSite && lastReply?.direction === 'outbound' ? trafficAlertFollowUp(newest, lastReply.body, say) : undefined;
+    if (trafficAlert) return { body: trafficAlert, memory: { ...memory, language } };
     const pointsToWithdrawalEvidence = !newSite && /\b(?:picha|screenshot|photo)\b/i.test(newest) &&
       /\b(?:tarehe|kiasi|date|amount)\b/i.test(newest) &&
       (pendingDashboard === 'pending_withdrawal_details' || Boolean(openWithdrawalCase(memory)));
@@ -2470,11 +2473,12 @@ async function answer(
         const visible = await readPhotoText(image.base64);
         const fleet = fleetSnapshotFromText(visible);
         if (fleet) return fleetSnapshotReply(fleet, { ...memory, language }, say, newest, image.mediaId);
+        const screen = supportScreenFromText(visible);
+        if (screen?.kind === 'traffic_alert') return understoodReply(screen, { ...memory, language }, say, newest, image.mediaId);
         if (caseScreenshot || !supportPhoto) continue;
         if (isCaseScreenshot(newest) && withdrawalPendingScreen(visible)) {
           return withdrawalScreenshotReply({ ...memory, language }, image.mediaId, say);
         }
-        const screen = supportScreenFromText(visible);
         if (screen) return understoodReply(screen, { ...memory, language }, say, newest, image.mediaId);
       }
     }
@@ -2497,7 +2501,7 @@ async function answer(
       const reported = reportedGuestConnection(newest, { ...memory, language }, say, mediaId);
       if (reported) return reported;
       const read = 'count' in photo ? undefined : await understandImage(photo, language);
-      if (read?.kind === 'error' && read.confidence >= 0.75)
+      if (read && (read.kind === 'error' || read.kind === 'traffic_alert') && read.confidence >= 0.75)
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       if (read && read.confidence >= 0.75 && isPaymentSettingsImage(read))
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
