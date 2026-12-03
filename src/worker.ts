@@ -595,7 +595,7 @@ try {
             const account = await row(client, 'SELECT enabled FROM accounts WHERE id=$1', [fu.account_id]);
             if (!account?.enabled) { await cancelFollowUps(client, fu.conversation_id); continue; }
             await enqueue(client, { accountId: fu.account_id, conversationId: fu.conversation_id,
-              jid: fu.jid, origin: fu.kind === 'handoff_ping' ? 'handoff' : 'bot', body: fu.body });
+              jid: fu.jid, origin: fu.kind === 'handoff_ping' || fu.kind === 'post_support' ? 'handoff' : 'bot', body: fu.body });
             await markFollowUpSent(client, fu.id);
           }
         });
