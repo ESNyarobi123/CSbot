@@ -2062,6 +2062,31 @@ test('speed increase distinguishes a guest limit from the site connection and ke
   assert.match(lubfy.body, /LubFy.*Speed.*Custom/);
 });
 
+test('a heavy-use request distinguishes one client, a shared package, and a data allowance', async () => {
+  const question = 'Nataka kueeka speed limit kwa mteja anayetumia data kubwa sana';
+  const prior = {system:'wotefy',problem:'Portal haifunguki',waitingFor:'check'};
+  const first = await say(question,{language:'sw',support:prior});
+  assert.match(first.body,/huyu mteja pekee au kwa kila mteja.*Mbps.*MB au GB/s);
+  assert.doesNotMatch(first.body,/ongeza|eneo zima/);
+  assert.equal(first.memory.dashboardQuestion,'guest_speed_scope');
+  assert.deepEqual(first.memory.support,prior);
+  const each = await say('Kwa Kila mteja',first.memory);
+  assert.match(each.body,/WoteFy.*Speed & sort order.*Down Mbps.*Up Mbps/s);
+  assert.match(each.body,/kwa kila mteja.*jumla ya data.*MB au GB/s);
+  assert.deepEqual(each.memory.support,prior);
+  const one = await say('Kwa mteja huyo tu',first.memory);
+  assert.match(one.body,/kifurushi cha pamoja huathiri wanaokitumia.*Omada Controller.*Rate Limit/s);
+  assert.equal(one.handoff,undefined);
+  const direct = await say('How can I limit the speed for one heavy user on LubFy?',{language:'en'});
+  assert.match(direct.body,/shared package limit affects its users.*LubFy.*router or controller model/s);
+  const lower = await say('Nataka kupunguza kasi ya kifurushi cha WoteFy kwa kila mteja');
+  assert.match(lower.body,/Speed & sort order.*Down Mbps.*Up Mbps/);
+  const unselected = await say('Nataka kuweka speed limit kwa mteja mmoja tu');
+  assert.equal(unselected.memory.dashboardQuestion,'client_speed_platform');
+  const selected = await say('WoteFy',unselected.memory);
+  assert.match(selected.body,/Omada Controller.*Config.*Rate Limit/);
+});
+
 test('operator requests for analytics bypass an old support intake and clarify bandwidth units', async () => {
   const memory = { systemInUse: 'wotefy', support: { waitingFor: 'system', problem: 'Portal haifunguki' } };
   const results = await say('Can you analyse and temm me which of my sites are doing well', memory);

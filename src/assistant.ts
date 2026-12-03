@@ -326,7 +326,7 @@ Use off_topic for clear requests unrelated to networking equipment, Wi-Fi busine
 Use assistant_identity when the customer asks whether they are talking to a person, an AI, or the Connect Solution assistant.
 Use dashboard_help with dashboardTopic for operator questions about site performance (site_performance), current network rate in Mbps (live_rate), network usage with unclear units (bandwidth), transferred data over a period (data_usage), a QR code with unclear purpose (qr), a QR that opens the public Wi-Fi portal (portal_qr), a QR for an account, payment or voucher (access_qr), or what CSbot and its FAQ can help with (capabilities). A request to see account figures is not a fault report. Never generate figures or claim that you have accessed account data. Treat a report that a QR, analytics or another dashboard feature is failing as support.
 Use dashboard_help with site_inventory when the operator wants to find or count the sites already registered in their account. A plan's maximum site allowance and an account's current registered sites are different questions.
-Distinguish reading a speed from wanting to increase it. For a request to increase speed, use package_speed only if the customer means a guest or voucher speed limit, and connection_speed only if they mean the site connection. Otherwise use speed_change to clarify. When dashboardQuestion is speed_scope, use the same distinction to interpret the customer's latest reply in context.
+Distinguish reading a speed, setting a cap in Mbps, and increasing or reducing a speed. Use package_speed for limits shared by customers of a voucher package, client_speed_limit for a limit on one specific device, guest_speed_scope if a guest limit is requested and its scope is unclear, and connection_speed for the site's upstream connection. Use speed_change if the customer has not specified whether they mean the site's connection or guest access. Preserve that scope across dashboard follow-up answers. MB or GB refer to the amount of data transferred, not the speed limit.
 Use dashboard_help with network_address for an unclear request for an IP or host address. Use controller_address for questions about which Omada address to enter during adoption, device_address for how to find the local IP of a router or AP, and wan_address for the address of the customer's WAN connection. Infer omitted details only from the current thread. Never invent a current IP.
 Use dashboard_help with dashboardTopic site_sales when people are not buying packages at an existing hotspot or the operator wants to know where sales are dropping. With memory.dashboardQuestion sales_step, use sales_payment when customers reach the portal, see packages or can select one. Selecting a package does not establish that payment works. With sales_checkout, use sales_demand only when the operator reports a completed purchase or says nobody connects. A concrete portal or payment error is support.
 Use dashboard_help with site_discovery when a hotspot operator asks how visitors can find out that Wi-Fi is available before joining it, and arrival_sms when they specifically ask whether nearby arrivals can get a text message or phone alert. With memory.dashboardQuestion site_discovery, read a stated site location or a reference to notifications as a follow-up unless the newest message changes the topic. Use join_wifi_qr for a QR code that joins a guest network before the visitor is connected, and portal_qr for a QR code pointing to the portal page.
@@ -1391,7 +1391,7 @@ async function answer(
   delete memory.paymentHelp;
   delete memory.omadaSubscription;
   delete memory.comparingEquipment;
-  const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' ||
+  const packageSystem = pendingDashboard === 'package_kind' || pendingDashboard === 'speed_scope' || pendingDashboard === 'guest_speed_scope' ||
     pendingDashboard === 'voucher_creation_package' ? memory.dashboardPackageSystem : undefined;
   delete memory.dashboardPackageSystem;
   let menuNumber: string | undefined;
@@ -2033,23 +2033,24 @@ async function answer(
       const previousAddressSystem = topic === 'controller_address' && dashboardContext === 'network_address' && previousDashboardText
         ? systemFrom(previousDashboardText) : '';
       const renewal = topic === 'subscription_renewal' || topic === 'subscription_renewal_timing';
+      const guestSpeed = topic === 'guest_speed_scope' || topic === 'client_speed_limit';
       const renewalSystem = renewal && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
-      const accessSystem = topic === 'guest_access_control' && !newSite
+      const accessSystem = (topic === 'guest_access_control' || guestSpeed || topic === 'package_speed') && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) : '';
       const referralSystem = topic === 'agent_referral' && !newSite
         ? memory.systemInUse || [...history].slice(-10).reverse()
           .map(line => line.direction === 'inbound' ? systemFrom(line.body) : '').find(Boolean) : undefined;
       const statedSystem = systemFrom(newest);
       const system = topic === 'account_password' ? passwordSystemFor(newest) :
-        statedSystem || (renewal && renewalReply && systemFrom(renewalReply)) || referralSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || accessSystem || memory.system ||
+        statedSystem || (renewal && renewalReply && systemFrom(renewalReply)) || referralSystem || previousAddressSystem || ((editingPackage || guestSpeed || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || accessSystem || memory.system ||
           (revisitingPackage && confirmedSystemInHistory(history)) ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
       if (renewal && system) memory.system = system;
       if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
-      if ((topic === 'package_change' || topic === 'speed_change' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;
+      if ((topic === 'package_change' || topic === 'speed_change' || topic === 'guest_speed_scope' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;
       return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousDashboardText : newest), memory: { ...memory, language } };
     }
     if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {

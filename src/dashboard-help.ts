@@ -1,8 +1,8 @@
 import { supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'speed_change', 'guest_speed_scope', 'client_speed_limit', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'renewal_timing_platform' | 'guest_access_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'guest_speed_scope' | 'client_speed_platform' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'renewal_timing_platform' | 'guest_access_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -140,21 +140,28 @@ function speedTopic(text: string, pending?: DashboardQuestion): DashboardTopic |
   if (comparedRates(text)) return 'speed_mismatch';
   const actualRate = /\b(?:mbps (?:halisi|za sasa)|kasi (?:halisi|inayotumika sasa)|actual (?:speed|mbps|throughput)|(?:current|live) (?:mbps|throughput))\b/i.test(text);
   if (actualRate && /\b(?:wapi|naonaje|naziona|naweza kuona|where|how (?:do|can) (?:i|we) (?:see|view|check))\b/i.test(text)) return 'live_rate';
-  const change = /\b(?:ongeza|kuongeza|iongeze(?:ke)?|kubadilisha|weka|kupandisha|ku[ -]?seti?|increas\w*|rais\w*|boost\w*|upgrad\w*|chang\w*|set|adjust\w*)\b/i.test(text);
-  const guest = !accountPlan.test(text) && /\b(?:vocha|vouchers?|kifurushi|vifurushi|packages?|kwa kila (?:mteja|mtumiaji)|per (?:user|guest|customer)|for (?:each|my) (?:customers?|guests?|users?))\b/i.test(text);
+  const change = /\b(?:(?:ku)?(?:ongeza|badilisha|weka|punguza|seti?|dhibiti)|kue+ka|iongeze(?:ke)?|kupandisha|kushusha|ku[ -]seti?|increas\w*|rais\w*|boost\w*|upgrad\w*|chang\w*|set|adjust\w*|reduc\w*|lower\w*|throttl\w*|cap\w*|limit(?:ing)? (?:the |their |a guest.s )?(?:speed|bandwidth|download|upload))\b/i.test(text);
+  const individual = /\b(?:mteja|mtu|mtumiaji|kifaa) (?:mmoja|kimoja|huyu|huyo|hiki)(?: tu)?\b|\b(?:one|this|that|a specific|a single) (?:heavy |particular )?(?:guest|user|customer|client|device)\b/i.test(text);
+  const guest = !accountPlan.test(text) && /\b(?:vocha|vouchers?|kifurushi|vifurushi|packages?|kwa kila (?:mteja|mtumiaji)|wateja wote|per (?:user|guest|customer|client)|for (?:each|every|my) (?:customers?|guests?|users?|clients?))\b/i.test(text);
   const upstream = /\b(?:isp|fiber|fibre|mtoa huduma|line ya intaneti|internet line|broadband|eneo zima|site nzima|whole (?:site|network))\b/i.test(text);
+  const guestMention = !accountPlan.test(text) && /\b(?:mteja|wateja|mtumiaji|watumiaji|guest|client|customer|users?)\b/i.test(text);
   const rate = /\b(?:mbps|bandwidth|speed limit|kikomo cha kasi)\b/i.test(text) ||
-    (/\b(?:kasi|speed)\b/i.test(text) && (guest || upstream || /\b(?:wi-?fi|router|intaneti|internet|access point|device|kifaa)\b/i.test(text)));
+    (/\b(?:kasi|speed)\b/i.test(text) && (individual || guest || guestMention || upstream || /\b(?:wi-?fi|router|intaneti|internet|access point|device|kifaa)\b/i.test(text)));
   if (rate && change) {
     const comparesSetting = /\b(?:zile zile|zilezile|the same as|match (?:the setting|what i set))\b/i.test(text) &&
       /\b(?:apps?|dashboard|settings)\b/i.test(text);
+    if (individual && !upstream) return 'client_speed_limit';
     if ((guest || comparesSetting) && !upstream) return 'package_speed';
+    if (guestMention && !upstream) return 'guest_speed_scope';
     if (upstream && !guest) return 'connection_speed';
     return 'speed_change';
   }
-  if (pending !== 'speed_scope') return;
   const reply = text.trim().replace(/[.!?]+$/, '').trim();
-  if (/^(?:(?:ni|ya|kwa|for|the)\s+)*(?:vocha|kifurushi(?: cha (?:wateja|mteja))?|vifurushi(?: vya wateja)?|(?:kila )?(?:mteja|wateja)|(?:each )?(?:guests?|customers?|users?)|(?:guest )?packages?)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'package_speed';
+  if (pending === 'client_speed_platform' && platformAnswer.test(reply)) return 'client_speed_limit';
+  if (pending !== 'speed_scope' && pending !== 'guest_speed_scope') return;
+  if (pending === 'guest_speed_scope' && platformAnswer.test(reply)) return 'guest_speed_scope';
+  if (/^(?:(?:ni|ya|kwa|for|the)\s+)*(?:mmoja|mteja (?:mmoja|huyo|huyu)|kifaa kimoja|huyo|one(?: (?:guest|user|customer|device))?|just one)(?:\s+(?:tu|mkuu|kaka|boss))*$/i.test(reply)) return 'client_speed_limit';
+  if (/^(?:(?:ni|ya|kwa|for|the)\s+)*(?:vocha|kifurushi(?: cha (?:wateja|mteja))?|vifurushi(?: vya wateja)?|(?:kila )?(?:mteja|wateja)|wateja wote|(?:(?:each|every) )?(?:guests?|customers?|users?)|(?:guest )?packages?)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'package_speed';
   if (/^(?:(?:ni|ya|kwa|for|the|kasi ya)\s+)*(?:site nzima|eneo zima|intaneti yote|(?:whole |entire )?(?:site|network)|(?:my )?internet(?: line)?)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'connection_speed';
 }
 
@@ -320,6 +327,8 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'qr') return 'qr_purpose';
   if (topic === 'bandwidth') return 'usage_measure';
   if (topic === 'speed_change') return 'speed_scope';
+  if (topic === 'guest_speed_scope') return 'guest_speed_scope';
+  if (topic === 'client_speed_limit' && !system && !/\bomada\b/i.test(text)) return 'client_speed_platform';
   if (topic === 'site_sales') return 'sales_step';
   if (topic === 'sales_payment') return 'sales_checkout';
   if (topic === 'package_change') return 'package_kind';
@@ -521,8 +530,23 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
     'Kama ununuzi unakamilika ukijaribu, angalia kama watu wanafika kwenye Wi‑Fi na wanaelewa bei kabla ya kuamua. Linganisha idadi ya wanaounganisha na malipo yaliyokamilika kwa kipindi kilekile. Kwa saa ambazo kuna watu wengi, huwa wanaona jina la Wi‑Fi na maelekezo ya kujiunga?',
     'If a test purchase goes through, check whether visitors reach the Wi‑Fi and can see the prices before deciding. Compare connections with completed payments over the same period. At busy times, can visitors see the Wi‑Fi name and how to join?');
   if (topic === 'speed_change') return say(
-    'Unaweza kuongeza kikomo cha Mbps cha kifurushi ikiwa intaneti yako ina kasi ya kutosha. Unataka kuongeza kasi ya intaneti kwa eneo zima au kikomo cha Mbps kwa kila mteja?',
-    'You can raise a package’s speed limit if your internet connection has capacity to spare. Do you want to increase the speed for the whole site or raise the Mbps limit per customer?');
+    'Unataka kubadilisha kasi ya intaneti ya eneo zima au kikomo cha Mbps kwa kila mteja?',
+    'Do you want to change the internet speed for the whole site or the Mbps limit per guest?');
+  if (topic === 'guest_speed_scope') return say(
+    'Unataka kuweka kikomo kwa huyu mteja pekee au kwa kila mteja anayetumia kifurushi hicho? Mbps ni kikomo cha kasi. Kama lengo ni kuweka jumla ya data anayotumia, angalia kikomo cha MB au GB kwenye kifurushi.',
+    'Do you want a limit for this customer only or for every customer using the package? Mbps caps speed. If you want to cap the total data used, look for the package allowance in MB or GB.');
+  if (topic === 'client_speed_limit') {
+    const shared = say('Kubadili kikomo cha kifurushi cha pamoja huathiri wanaokitumia. Kwa mteja mmoja, tumia udhibiti wa kifaa chake au kifurushi tofauti kwa vocha yake inayofuata.',
+      'Changing a shared package limit affects its users. For one guest, use a control for that device or a separate package for their next voucher.');
+    if (system === 'wotefy' || /\bomada\b/i.test(text)) return shared + '\n\n' + say(
+      'Kwa simu inayotumia Omada AP, fungua *Clients* kwenye Omada Controller, hakiki MAC ya simu, kisha angalia *Config → Rate Limit* ikiwa chaguo hilo lipo. Pima kasi baada ya kuhifadhi, na hakiki tena mteja akiingia upya kwa sababu mfumo unaweza kutumia tena kikomo cha kifurushi.',
+      'For a phone connected to an Omada AP, open *Clients* in Omada Controller, verify the phone’s MAC, and look under *Config → Rate Limit* if available. Test after saving and after the guest signs in again, since the platform may reapply the package limit.');
+    return shared + '\n\n' + (system === 'lubfy' ? say(
+      'Kwa simu iliyo tayari kwenye LubFy, niambie modeli ya router au controller ya site ili nikupe hatua zinazofaa kifaa hicho.',
+      'For a phone already on LubFy, tell me the site router or controller model so I can give the right steps.')
+      : say('Unatumia WoteFy au LubFy? Hatua za simu ambayo tayari imeunganishwa hutegemea router au controller.',
+        'Are you using WoteFy or LubFy? Steps for a device that is already connected depend on the router or controller.'));
+  }
   if (topic === 'package_speed') {
     const settings = system === 'wotefy' ? say(
       'Kwenye *Packages* za WoteFy, hariri kifurushi husika na fungua *Speed & sort order* uone *Down Mbps* na *Up Mbps*.',
@@ -532,8 +556,8 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       'Kwenye dashboard, fungua kifurushi cha wateja na uangalie mipangilio ya kasi ya download na upload (Mbps).',
       'In your dashboard, open the customer package and look for its download and upload speed limits in Mbps.');
     return settings + '\n\n' + say(
-      'Mbps unazoweka ni kikomo cha kifurushi. Kasi ya mteja inaweza kuwa chini kutokana na kasi ya intaneti, mawimbi ya Wi-Fi au matumizi ya wateja wengine. Linganisha download na *Down Mbps*, na upload na *Up Mbps*.',
-      'The Mbps you set is the package limit. A customer may get less depending on the internet connection, Wi-Fi signal, and what other guests are using. Compare download with the download limit and upload with the upload limit.');
+      'Mbps unazoweka ni kikomo cha kifurushi kwa kila mteja anayekitumia. Kasi ya mteja inaweza kuwa chini kulingana na muunganisho wake. Kwa jumla ya data anayoweza kutumia, tumia kikomo cha MB au GB cha kifurushi.',
+      'The Mbps you set is the limit for each customer using that package. A customer may get less depending on the connection. To cap total data use, set the package allowance in MB or GB.');
   }
   if (topic === 'speed_mismatch') {
     const rates = comparedRates(text);
