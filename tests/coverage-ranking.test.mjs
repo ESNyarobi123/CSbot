@@ -91,6 +91,25 @@ test('a distance nothing reaches is stated honestly, with the highest recorded f
   assert.match(outcome.body, /AP ya pili/);
 });
 
+test('an Omada replacement quotes relevant catalog options and keeps the upper end of the required range', async () => {
+  const history = [
+    { direction: 'inbound', body: 'Acces point AX3000 Omada inaenda mita ngapi?' },
+    { direction: 'outbound', body: 'Umbali hutegemea modeli na eneo.' },
+  ];
+  const request = 'Nataka acces point Omada ya umbali kati ya 300-350. Ni EAP ngapi na inashilingi ngapi? Nataka nibadilishe hii iliyopo ni EAP225.';
+  const outcome = await respond(client, conversation({}), request, history);
+  assert.equal(outcome.memory.requirements.coverageMeters, 350);
+  assert.match(outcome.body, /Kwa mita 350, hakuna modeli iliyorekodiwa kufikia umbali huo/);
+  assert.match(outcome.body, /TP LINK EAP 610 — TZS 430,000/);
+  assert.match(outcome.body, /eneo lote.*sehemu moja hadi nyingine/);
+  assert.doesNotMatch(outcome.body, /EAP 225|Cudy|CAT 6|Sijaipata bidhaa hiyo/);
+  const reply = await respond(client, conversation(outcome.memory), 'Eneo lote', [
+    ...history, { direction: 'inbound', body: request }, { direction: 'outbound', body: outcome.body },
+  ]);
+  assert.match(reply.body, /panga access point karibu/);
+  assert.equal(reply.memory.requirements.coverageMeters, 350);
+});
+
 test('a customer already on Omada is not led to a model their controller cannot manage', async () => {
   const outcome = await respond(client, conversation({ facts: { fleet: 'omada', coverage_m: '150' } }),
     'Nahitaji access point ya mita 150', []);

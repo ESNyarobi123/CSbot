@@ -32,12 +32,20 @@ const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
  * ------------------------------------------------------------------------- */
 
 const metres = /\b(?:mita|metres?|meters?|mtr)\s*(\d{1,5})\b|\b(\d{1,5})\s*(?:mita|metres?|meters?|mtr)\b/i;
+const metreRange = /\b(?:mita|metres?|meters?|mtr)\s*(\d{1,5})\s*(?:[-–—_]|hadi|mpaka|to)\s*(\d{1,5})\b|\b(\d{1,5})\s*(?:[-–—_]|hadi|mpaka|to)\s*(\d{1,5})\s*(?:mita|metres?|meters?|mtr|m)\b/i;
+const contextualRange = /\b(?:umbali(?:\s+kati\s+ya)?|distance(?:\s+of)?|range(?:\s+of)?)\s*(\d{1,5})\s*(?:[-–—_]|hadi|mpaka|to)\s*(\d{1,5})\b/i;
 // "kilomita" is how most customers spell it in a WhatsApp message; only
 // "kilometa"/"km" were read, so a 2 km link request lost its distance.
 const kilometres = /\b(?:kilomit\w*|kilomet\w*|km)\s*(\d+(?:[.,]\d+)?)\b|\b(\d+(?:[.,]\d+)?)\s*(?:kilomit\w*|kilomet\w*|km)\b/i;
-export function siteDistance(text: string) {
+export function siteDistance(text: string, metresInContext = false) {
   if (/\b(?:waya|cables?|wires?|kebo|nyaya|cat\s?-?\s?6)\b/i.test(text)) return undefined;
   const km = kilometres.exec(text);
+  const range = !km && (metreRange.exec(text) ?? (metresInContext ? contextualRange.exec(text) : null));
+  if (range) {
+    const start = Number(range[1] ?? range[3]);
+    const end = Number(range[2] ?? range[4]);
+    if (start > 0 && end > 0) return Math.max(start, end);
+  }
   const match = km || metres.exec(text);
   if (!match) return undefined;
   const value = Number((match[1] ?? match[2]).replace(',', '.')) * (km ? 1000 : 1);

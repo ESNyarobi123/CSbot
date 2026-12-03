@@ -1389,6 +1389,8 @@ async function answer(
   delete memory.dashboardPackageSystem;
   let menuNumber: string | undefined;
   let rememberedCoverage: number | undefined;
+  let coverageShopping = false;
+  let replacingAccessPoint: string | undefined;
   let coverageAlternativeOnly = false;
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
@@ -1844,7 +1846,31 @@ async function answer(
       'Pendekezo hilo limewekwa kwenye foleni ya ukaguzi wa timu. Asante kwa kueleza jinsi litakavyowasaidia.',
       'That suggestion is in the team’s review queue. Thanks for explaining how it would help.'),
     memory: { ...memory, language } };
-    if (!photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
+    if (!photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
+        !cableWords.test(newest) && !installationWords.test(newest)) {
+      const asksForAp = (value: string) => /\b(?:acc?ess?\s+points?|aps?|eap)\b/i.test(value);
+      const selectsModel = (value: string) => /\b(?:(?:eap|ap|modeli?)\s+(?:gani|ngapi|ipi)|which\s+(?:omada\s+)?(?:ap|model|access point))\b/i.test(value);
+      const prior = previousRequest ?? '';
+      const followsAp = asksForAp(prior) || deviceQuery(prior) === 'access point';
+      const target = siteDistance(newest, followsAp && /\b(?:mita ngapi|how many met(?:re|er)s)\b/i.test(prior));
+      const explicitRequest = asksForAp(newest) && selectsModel(newest);
+      const coverageContinuation = /\b(?:umbali|mita|meters?|metres?|range|reach|coverage|cover)\s*(?=\d|\b)/i.test(newest) &&
+        (memory.planning === 'coverage' && memory.optionQuery === 'access point' || followsAp && selectsModel(prior));
+      if (target && (explicitRequest || coverageContinuation)) {
+        rememberedCoverage = target;
+        coverageShopping = true;
+        const replacementContext = explicitRequest ? newest : prior;
+        if (/\b(?:(?:ni|ku|tu)?badilish\w*|replace|replacing|upgrade from)\b/i.test(replacementContext) && selectsModel(replacementContext)) {
+          const current = labelModel(replacementContext);
+          if (current) replacingAccessPoint = specKey(current);
+        }
+        memory.planning = 'coverage';
+        memory.optionQuery = 'access point';
+        memory.facts.coverage_m = String(target);
+        memory.requirements = { ...memory.requirements, coverageMeters: target };
+      }
+    }
+    if (!coverageShopping && !photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
       const coverageContext = memory.coverageExtension ?? (previousRequest && !pendingDashboard
         ? extendCoverage(previousRequest, undefined, say)?.pending : undefined);
       const extension = !supportQuestion(newest) && !/\b(?:nunua|kuagiza|nauza|mnauza|buy|sell|order|stock)\b/i.test(newest) &&
@@ -2595,7 +2621,7 @@ async function answer(
   }
   const referringToAp = deviceQuery(newest) === 'access point' && /\b(?:hiyo|iyo|ile|hii|that|this)\b/i.test(newest) &&
     !modelQuery(newest) && !requestedBrand(newest);
-  const previousApQuestion = referringToAp ? recentCustomerRequest(history) : undefined;
+  const previousApQuestion = referringToAp || coverageShopping && !requestedBrand(newest) ? recentCustomerRequest(history) : undefined;
   const priorBrand = previousApQuestion && requestedBrand(previousApQuestion)?.exec(previousApQuestion)?.[0];
   const brandText = memory.productOptions?.length && /^(?:(?:za|ya|by|from)\s+)?to[ -]?link[.!? ]*$/i.test(newest.trim())
     ? 'TP Link' : priorBrand ? `${newest} ${priorBrand}` : newest;
@@ -3667,6 +3693,16 @@ async function answer(
     }
   }
   if (decision.intent === 'product') {
+    const layoutQuestion = say(
+      'Je, unataka Wi-Fi kwa simu kwenye eneo lote, au kupeleka intaneti kutoka sehemu moja hadi nyingine?',
+      'Do you need Wi-Fi for phones across the whole area, or a link between two locations?');
+    const coverageWithoutMatch = () => {
+      memory.coverageExtension = { distance: rememberedCoverage };
+      return result(say(
+        'Kwa lengo la mita ' + rememberedCoverage + ', sijathibitisha AP moja inayofaa wala bei ya mpangilio mzima.',
+        'For a target of ' + rememberedCoverage + ' m, I couldn’t verify a suitable single AP or a price for the full layout.')
+        + '\n\n' + layoutQuestion);
+    };
     // A category word ("access point") is a list request, not a model. The classifier
     // sometimes answers with one model it guessed, so the category it named wins.
     if (!brandFilter && !modelQuery(newest) && !cableWords.test(newest)) {
@@ -3710,10 +3746,12 @@ async function answer(
       }
       if (isApList) {
         const accessPoints = items.filter(item => soldAsAccessPoint(item) &&
+          (!replacingAccessPoint || !specKeys(item).includes(replacingAccessPoint)) &&
           (!coverageAlternativeOnly || item.id !== memory.product?.id));
         items.splice(0, items.length, ...accessPoints);
       }
       if (!items.length) {
+        if (coverageShopping) return coverageWithoutMatch();
         log.debug({ query: decision.query }, 'Product search returned no matches');
         if (decision.sendImage && !purchaseWordsWithoutImage(newest)) {
           const uploaded = await uploadedPhoto(client, decision.query);
@@ -3726,7 +3764,7 @@ async function answer(
       if (customerBrand) {
         const matching = items.filter(item => customerBrand.test(`${item.name} ${'brand' in item ? item.brand ?? '' : ''}`));
         items.splice(0, items.length, ...matching);
-        if (!items.length) return result(await missingProduct(decision.query ?? '', newest, memory, say, voice));
+        if (!items.length) return coverageShopping ? coverageWithoutMatch() : result(await missingProduct(decision.query ?? '', newest, memory, say, voice));
       }
       const exact = items.filter(item => [item.name, 'sku' in item ? item.sku : undefined].some(value =>
         typeof value === 'string' && value.toLowerCase() === decision.query.toLowerCase()));
@@ -3832,7 +3870,7 @@ async function answer(
               say(`Kwa mita ${meters}, hizi zinafikia kulingana na vipimo zilizorekodiwa`,
                 `For ${meters} m, these reach it based on recorded specifications`))
               + '\n' + optionLines(fitting)
-            : rememberedCoverage ? say(
+            : rememberedCoverage && !coverageShopping ? say(
               `Kwa mita ${meters}, sijathibitisha AP iliyo stock inayofikia umbali huo peke yake.`,
               `For ${meters} m, I couldn’t verify an in-stock AP with that range on its own.`) :
               say(`Kwa mita ${meters}, hakuna modeli iliyorekodiwa kufikia umbali huo peke yake.`,
@@ -3854,7 +3892,7 @@ async function answer(
             parts.push(say('Zote hapa ni EAP — zitaingia kwenye Omada controller uliyonayo, na roaming inakuwa moja kwa moja.',
               'All of these are EAP units — they join the Omada controller you already have, with seamless roaming.'));
           }
-          parts.push(memory.requirements?.obstacles ? say('Umbali kwenye vipimo ni wa eneo la wazi. Kuta, miti na mahali pa kufunga AP huathiri umbali halisi.',
+          parts.push(memory.requirements?.obstacles || coverageShopping && !fitting.length ? say('Umbali kwenye vipimo ni wa eneo la wazi. Kuta, miti na mahali pa kufunga AP huathiri umbali halisi.',
             'The quoted range assumes open space. Walls, trees and mounting position affect actual coverage.') :
             say('Umbali huo ni wa eneo la wazi. Kuta, miti na mahali pa kuweka AP huathiri signal — niambie eneo ni la wazi au kuna vizuizi.',
               'Those figures assume open space. Walls, trees and AP placement affect the signal — tell me whether the site is open or obstructed.'));
@@ -3862,7 +3900,10 @@ async function answer(
           // for it gets a real cable-and-fitting total instead of a made-up one.
           if (!coverageFollowup) parts.push(say('Kifaa kitawekwa umbali gani kutoka kwenye router? Nikakupa bei ya waya kwa mita na installation pamoja na kifaa.',
             'How far from the router will the device sit? I can then price the cable per metre plus installation with the device.'));
-          parts.push(say('Ni model ipi unayochagua? Au niambie "model zingine" nikakuonyesha zaidi.',
+          if (coverageShopping && !fitting.length) {
+            memory.coverageExtension = { distance: meters };
+            parts.push(layoutQuestion);
+          } else parts.push(say('Ni model ipi unayochagua? Au niambie "model zingine" nikakuonyesha zaidi.',
             'Which model do you want? Or say "more models" and I will show you the rest.'));
           return result(parts.join('\n\n'));
         }
@@ -4045,6 +4086,7 @@ async function answer(
       { stage: 'quoted', imageUrl });
     } catch (error) {
       log.warn('Current product details unavailable');
+      if (coverageShopping) return coverageWithoutMatch();
       return commercialUnavailable(error, 'Katalogi haijarudisha taarifa za sasa.',
         'The catalog hasn’t returned the current details.');
     }

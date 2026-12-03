@@ -1467,6 +1467,34 @@ test('a distance answer follows the coverage question rather than quoting cable'
   assert.equal(reply.memory.installationQuote.cableMeters, undefined);
 });
 
+test('access-point shopping distinguishes the target distance from the model being replaced', async () => {
+  const { siteDistance } = await import('../dist/brain.js');
+  assert.equal(siteDistance('mita300_350'), 350);
+  assert.equal(siteDistance('mita 250 hadi 320'), 320);
+  assert.equal(siteDistance('350–300 metres'), 350);
+  assert.equal(siteDistance('waya mita 300–350'), undefined);
+  assert.equal(siteDistance('umbali kati ya 300–350'), undefined);
+  assert.equal(siteDistance('umbali kati ya 300–350', true), 350);
+  const question = 'Nataka acces point omada inayo enda umbali kati ya 300-350 ni EAP ngapi na inashilingi ngapi nataka nibadilishe hii iliyopo ni EAP225';
+  const previous = [
+    { direction: 'inbound', body: 'Acces point AX3000 omada inaenda mita ngapi' },
+    { direction: 'outbound', body: 'Umbali halisi unategemea modeli na eneo.' },
+  ];
+  const first = await say(question, {}, previous);
+  assert.equal(first.memory.requirements?.coverageMeters, 350);
+  assert.equal(first.memory.optionQuery, 'access point');
+  assert.match(first.body, /mita 350.*eneo lote/s);
+  assert.doesNotMatch(first.body, /Sijaipata bidhaa hiyo|tuma picha ya kifaa/i);
+  const history = [...previous, { direction: 'inbound', body: question }, { direction: 'outbound', body: first.body }];
+  const followup = await say('Kifaa kiende umbali wa mita300_350', first.memory, history);
+  assert.equal(followup.memory.requirements?.coverageMeters, 350);
+  assert.match(followup.body, /mita 350/);
+  assert.doesNotMatch(followup.body, /Sijaipata bidhaa hiyo|tuma picha ya kifaa/i);
+  const recovery = await say('Kifaa kiende umbali wa mita300_350', {}, history);
+  assert.equal(recovery.memory.requirements?.coverageMeters, 350);
+  assert.match(recovery.body, /mita 350/);
+});
+
 test('a beginner who says mfumo wa vocha gets guidance and can ask which devices are available', async () => {
   const first = await say('Nahitaji kuanza biashara ya Mfumo wa vocha');
   assert.match(first.body, /eneo moja/);
