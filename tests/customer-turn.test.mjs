@@ -541,6 +541,36 @@ test('an album can answer a support question from the readable screen instead of
     assert.deepEqual(reply.memory.support,memory.support);
   });
 
+test('an explanation request for an unreadable attachment stays on the attachment', async () => {
+  const memory = { language: 'sw', system: 'lubfy', product: {id:'eap',name:'TP LINK EAP 650'} };
+  const captions = ['Ikiwa hivi ina maana gani', '[WhatsApp image]\nHiyo inamaanisha nini?', 'What does the screenshot show?'];
+  const { referencesImageContext } = await import('../dist/product-photo.js');
+  for (const caption of captions) {
+    assert.equal(referencesImageContext(caption), true);
+    const reply = await customerTurn(client,chat(memory),caption,[],false,{count:1});
+    assert.match(reply.body,/sijaweza kusoma|couldn’t read/i);
+    assert.doesNotMatch(reply.body,/Wi.Fi billing|modeli kwenye lebo/i);
+    assert.deepEqual(reply.memory.product,memory.product);
+    assert.equal(reply.handoff,undefined);
+  }
+  const album = await customerTurn(client,chat(memory),'Ikiwa hivi ina maana gani',[],false,{count:2});
+  assert.match(album.body,/picha kadhaa.*Ni ipi/);
+  assert.equal(referencesImageContext('Wi-Fi billing ina maana gani?'), false);
+});
+
+test('a caption asking what the screenshot means gets the observed screen explanation',
+  { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
+    const bytes = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="260"><rect width="800" height="260" fill="white"/><g font-family="sans-serif" font-size="46"><text x="40" y="75">Payment gateways</text><text x="40" y="150">Add Gateway</text><text x="40" y="225">Snippe</text></g></svg>')).png().toBuffer();
+    const reply = await customerTurn(client,chat({}),'Ikiwa hivi ina maana gani',[],false,{base64:bytes.toString('base64'),mimetype:'image/png'});
+    assert.match(reply.body,/Payment gateway.*inayochakata malipo/);
+    assert.equal(reply.memory.paymentSettingsPending,true);
+    assert.equal(reply.handoff,undefined);
+    const statuses = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="260"><rect width="800" height="260" fill="white"/><g font-family="sans-serif" font-size="46"><text x="40" y="75">WiFi User</text><text x="40" y="150">ONLINE</text><text x="40" y="225">OFFLINE</text></g></svg>')).png().toBuffer();
+    const users = await customerTurn(client,chat({}),'Ikiwa hivi ina maana gani',[],false,{base64:statuses.toString('base64'),mimetype:'image/png'});
+    assert.match(users.body,/Online.*muunganisho.*Offline.*mtumiaji/);
+    assert.doesNotMatch(users.body,/Omada|Wi.Fi billing|AP/);
+  });
+
 test('a readable fleet screenshot answers the device status and keeps the controller check in context',
   { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
     const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="280">

@@ -11,7 +11,7 @@ import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
-import { asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
+import { asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, understoodReply, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -2376,6 +2376,9 @@ async function answer(
     }
     const caseScreenshot = openCase?.problem && !memory.support && !memory.deviceIdentification &&
       (!caseSystem || caseSystem === openCase.system) && isCaseScreenshot(newest);
+    if (photo && asksImageMeaning(newest) && !caseScreenshot) {
+      return explainAttachedImage(photo, { ...conversation.memory, language }, say, newest);
+    }
     const supportPhoto = (memory.deviceIdentification?.purpose !== 'help' || supportQuestion(newest)) &&
       supportPhotoInquiry(newest, memory);
     const checkingFleet = fleetSnapshotReference(newest) ||

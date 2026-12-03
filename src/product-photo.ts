@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { catalog, money, readProduct, requestedBrand, searchProducts } from './pos.js';
 import type { Conversation } from './store.js';
 import type { Outcome } from './assistant.js';
-import type { UnderstoodImage } from './brain.js';
+import { understandImage, type UnderstoodImage } from './brain.js';
 import { systemFrom, systemLabel } from './customer-text.js';
 import { firstSupportStep } from './support.js';
 
@@ -161,9 +161,17 @@ export function fleetSnapshotReference(text: string) {
 }
 
 export function referencesImageContext(text: string) {
-  return fleetSnapshotReference(text) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
+  return asksImageMeaning(text) || fleetSnapshotReference(text) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
     /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text) ||
     /\b(?:nabonyeza|bonyeza|tap|click)\b.{0,25}\b(?:hapo|apo|there)\b/i.test(text);
+}
+
+export function asksImageMeaning(text: string) {
+  const caption = text.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim();
+  // The unnamed object is supplied by the attachment. A named question
+  // such as "Wi-Fi billing ina maana gani?" stays a text question.
+  return /^(?:(?:ikiwa|ikiwa ni|ikionyesha|kama)\s+)?(?:hivi|hii|hiyo|hiki|hicho|hili|hilo|picha hii|kwenye picha)\s+(?:ina\s*maana gani|inamaanisha nini|inaonyesha nini|ni nini|ni kitu gani|inaeleza nini)(?:\s+(?:mkuu|kaka|boss|tafadhali))?[.!? ]*$/i.test(caption) ||
+    /^(?:(?:ina\s*maana gani|inamaanisha nini|inaonyesha nini)|what (?:does (?:this|that|the (?:image|photo|screenshot)) (?:mean|show)|is (?:this|that)(?: showing)?))(?:\s+(?:mkuu|boss|please))?[.!? ]*$/i.test(caption);
 }
 
 export function referencedPhotoIds(latestInbound: readonly { id: string; kind: string; body: string }[]) {
@@ -355,6 +363,44 @@ export async function photoReply(
     `I read ${model} in the photo. I couldn’t verify the price and stock for that exact model. Could you confirm the full model on the label?`) };
 }
 
+export async function explainAttachedImage(
+  photo: IncomingPhoto, memory: Conversation['memory'], say: Say, caption: string,
+): Promise<Outcome> {
+  const image = 'count' in photo ? photo.images?.[0] : photo;
+  if ('count' in photo && photo.count > 1) return { memory, body: say(
+    'Nimepokea picha kadhaa. Ni ipi unataka nieleze? Unaweza kutaja kilichoandikwa juu yake au kuituma peke yake.',
+    'I received several images. Which one should I explain? Tell me its heading or send it on its own.') };
+  if (image) {
+    const visible = await readPhotoText(image.base64);
+    if (visible && /\bwi[ -]?fi\s+users?\b/i.test(visible) && /\bonline\b/i.test(visible) && /\boffline\b/i.test(visible)) {
+      return { memory, body: say(
+        'Pichani, *Online* inaonyesha mtumiaji mwenye muunganisho unaoonekana kuwa hai kwenye orodha. *Offline* inaonyesha orodha haioni muunganisho hai kwa mtumiaji huyo kwa sasa. Unaulizia mtumiaji aliyeandikwa *Offline*, au kuna sehemu nyingine ya picha ungependa nieleze?',
+        'In this screenshot, *Online* means the list shows an active connection for that user. *Offline* means the list currently shows no active connection for that user. Are you asking about a user marked *Offline*, or another part of the screenshot?') };
+    }
+    if (withdrawalPendingScreen(visible)) return { memory, body: say(
+      'Picha inaonyesha ombi la kutoa pesa liko *Pending*. Hali hiyo inaonyesha ombi bado linasubiri kuchakatwa au kuthibitishwa.',
+      'The screenshot shows a withdrawal marked *Pending*. That means the request is still awaiting processing or confirmation.') };
+    const fleet = fleetSnapshotFromText(visible);
+    if (fleet) return fleetSnapshotReply(fleet, memory, say, caption, image.mediaId);
+    const screen = supportScreenFromText(visible);
+    if (screen) return understoodReply(screen, memory, say, caption, image.mediaId);
+    const device = labelModel(visible ?? '');
+    if (device) return identifiedDeviceReply({ model: device }, memory, say);
+    const read = await understandImage(image, memory.language).catch(() => undefined);
+    if (read && read.confidence >= 0.75) {
+      if (read.kind === 'device') return identifiedDeviceReply({ model: read.model || wifiSpeedClassOnLabel(visible) }, memory, say);
+      if (read.kind === 'error' || isPaymentSettingsImage(read)) return understoodReply(read, memory, say, caption, image.mediaId);
+      if (read.summary) return { memory, body: read.summary };
+      if (read.kind === 'receipt') return { memory, body: say(
+        'Picha inaonekana kuwa ya risiti au taarifa ya muamala. Ni sehemu ipi ya risiti unayotaka nieleze?',
+        'This appears to be a receipt or transaction record. Which part would you like me to explain?') };
+    }
+  }
+  return { memory, body: say(
+    'Nimepokea picha, lakini sijaweza kusoma sehemu unayoulizia vizuri. Niandikie ujumbe unaoonekana kwenye picha au tuma picha ya karibu ya sehemu hiyo.',
+    'I received the image, but I couldn’t read the part you’re asking about clearly. Type the message shown or send a close-up of that part.') };
+}
+
 /**
  * Reply to an image that is NOT a device photo. The classifier above tells us
  * what the picture actually is, so a Wi-Fi package page is met with a question
@@ -367,7 +413,7 @@ export function understoodReply(
 ): Outcome {
   if (isPaymentSettingsImage(read)) return {
     memory: { ...memory, paymentSettingsPending: true },
-    body: asksPaymentGatewayRole(caption, true) ? paymentGatewayRole(say, true) +
+    body: asksImageMeaning(caption) || asksPaymentGatewayRole(caption, true) ? paymentGatewayRole(say, true) +
       (/\b(?:(?:ku)?fanya?je|nifanyeje|fanye nini|what (?:do|should) i do)\b/i.test(caption) ? say(
         ' Kama unataka kutumia akaunti yako ya mtoa huduma kupokea malipo, chagua *Add Gateway*. Unataka kutumia mtoa huduma gani?',
         ' To accept payments through your own provider account, select *Add Gateway*. Which provider would you like to use?') : '') : say(
