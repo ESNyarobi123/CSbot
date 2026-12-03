@@ -2269,6 +2269,45 @@ test('a LubFy admin alert is not answered with a price list', async () => {
   assert.equal(reply.memory.plan.kind, 'wifi');
 });
 
+test('automated replies and renewal notices leave the conversation intact', async () => {
+  const memory = { system: 'lubfy', handoffPending: true, lastSupport: { problem: 'Simu hazirudi kwenye Wi-Fi.' } };
+  const notices = [
+    '*Auto Reply*\nWelcome, thank you for contacting me, I will get back to you shortly.\nwhatauto.ai',
+    '"Habari!\n\nTumekumiss mtandaoni! Rudi kwenye intaneti. Lipia huduma yako leo na uendelee kufurahia intaneti.\nLipia sasa: https://example.test/pay?campaign=renew',
+    'Hello!\n\nWe missed you. Come back and enjoy your service.\nRenew now: https://example.test/renew',
+  ];
+  for (const notice of notices) {
+    const reply = await say(notice, memory);
+    assert.equal(reply.body, '');
+    assert.deepEqual(reply.memory, memory);
+  }
+  const customer = await say(notices[1] + '\n\nNauliza, Wi-Fi billing ni nini?', memory);
+  assert.match(customer.body, /Wi.Fi|vocha/i);
+  assert.notEqual(customer.body, '');
+});
+
+test('support timing follows the handoff without restarting intake', async () => {
+  const memory = { language: 'sw', handoffPending: true, lastSupport: {
+    system: 'lubfy', problem: 'Simu nyingine haziunganishwi tena baada ya kutolewa kwenye mtandao.',
+  } };
+  const { supportReceipt, supportResponseTime } = await import('../dist/support.js');
+  const sw = value => value;
+  const history = [{ direction: 'outbound', body: supportReceipt(memory.lastSupport, sw) }];
+  for (const question of ['Kwa muda gani', 'Itachukua muda gani mkuu?', 'Timu itanijibu lini?']) {
+    const reply = await say(question, memory, history);
+    assert.match(reply.body, /Sina muda uliothibitishwa.*foleni ya msaada/);
+    assert.deepEqual(reply.memory.lastSupport, memory.lastSupport);
+    assert.equal(reply.memory.handoffPending, true);
+    assert.equal(reply.handoff, undefined);
+  }
+  const english = await say('How long will it take?', { ...memory, preferredLanguage: 'en' }, [
+    { direction: 'outbound', body: supportReceipt(memory.lastSupport, (_sw, en) => en) },
+  ]);
+  assert.match(english.body, /confirmed response time.*support queue/);
+  assert.equal(supportResponseTime('Kwa muda gani?', memory, sw, 'Kifurushi hicho kinagharimu TZS 10,000.'), undefined);
+  assert.equal(supportResponseTime('Timu itanijibu lini?', { ...memory, supportUpdate: { status: 'resolved' } }, sw), undefined);
+});
+
 test('creating a customer account is not answered by selling a gateway', async () => {
   const reply = await say('Gateway tunamtengenezea mteja account wapi? Sd omada au lubfy');
   assert.match(reply.body, /dashboard/i);

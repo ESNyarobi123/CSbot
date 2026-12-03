@@ -160,8 +160,17 @@ export function supportQuestion(text: string) {
  * chat to sell to a notification.
  */
 export function platformNotice(text: string) {
-  if (/^\[WhatsApp template\]$/i.test(text.trim())) return true;
-  if (/^hi there!\s*(?:👋\s*)?thanks for reaching out to us\./i.test(text.trim()) &&
+  const body = text.trim();
+  if (/^\[WhatsApp template\]$/i.test(body)) return true;
+  if (/^\*?auto[ -]?reply\*?\s*\r?\n/i.test(body) &&
+      /\b(?:thank(?:s| you) for (?:contacting|reaching out)|asante kwa kuwasiliana)\b/i.test(body) &&
+      /\n\s*(?:https?:\/\/)?whatauto\.ai\/?$/i.test(body)) return true;
+  if (/^[“"']?(?:habari|hello|hi)[!.]\s*\n/i.test(body) &&
+      /\b(?:tumekumiss|tumekukosa|we miss you|we missed you)\b/i.test(body) &&
+      /\b(?:furahia|enjoy|rudi|come back)\b/i.test(body) &&
+      /\n\s*(?:lipia sasa|jiunge sasa|renew now|pay now|subscribe now)\s*:\s*https?:\/\/\S+[”"']?$/i.test(body) &&
+      !/[?？](?=\s|$)/.test(body)) return true;
+  if (/^hi there!\s*(?:👋\s*)?thanks for reaching out to us\./i.test(body) &&
       /this channel is used for sharing exciting offers and updates\./i.test(text) &&
       /please reach us on\b/i.test(text) && /we look forward to assisting you![\s]*$/i.test(text.trim()) &&
       (text.match(/https?:\/\/[^\s]+/gi)?.length ?? 0) >= 2) return true;

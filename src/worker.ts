@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestPortalNavigation, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestPortalNavigation, handoffPrompt, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -299,7 +299,9 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
           (awaitsProforma(newest) || confirmsProforma(newest)) ||
         Boolean(conversation.memory.installationQuote?.order || conversation.memory.documentReviewPending) && requestsOrderPdf(newest);
       if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
-      const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw));
+      const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw) ||
+        !hasPhoto && supportResponseTime(newest, conversation.memory, sw => sw,
+          previousTurn?.direction === 'outbound' ? previousTurn.body : undefined));
       const priorRequest = history.at(-1)?.direction === 'outbound' && history.at(-2)?.direction === 'inbound' ? history.at(-2)?.body : undefined;
       const paymentContext = conversation.memory.dashboardQuestion ?? (!hasPhoto &&
         (openWithdrawalCase(conversation.memory) || priorRequest && pendingWithdrawalTurn(priorRequest)) ? 'pending_withdrawal_details' : undefined);
