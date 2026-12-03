@@ -1248,6 +1248,40 @@ test('when a customer points to a saved withdrawal photo, staff gets the evidenc
   assert.equal(duplicate.supportAlert,undefined);
 });
 
+test('voucher earnings guidance and payout evidence stay in their respective withdrawal paths', async () => {
+  const earnings = await say('Unaweza nielekeza jinsi ya kujitoa Hela mteja alolipia vocha mtandaon', {language:'sw',systemInUse:'wotefy'});
+  assert.match(earnings.body,/Withdrawals.*Request payout/);
+  assert.equal(earnings.handoff,undefined);
+  assert.equal(earnings.memory.paymentHelp.kind,'withdrawal');
+  const restated = await say('Kunamteja kalipia mtandaoni Leo Sasa nalishindwa namna ya kuitoa iyo ela', earnings.memory);
+  assert.match(restated.body,/Withdrawals.*Request payout/);
+  assert.equal(restated.handoff,undefined);
+  const report = 'Nimetoa pesa imekaa pending muda mrefu sana. Sikuanza na country code, niliandika 0712345678. Nataka pesa irudi kwa wallet';
+  const initial = await say(report,{language:'sw',systemInUse:'wotefy'});
+  assert.equal(initial.memory.dashboardQuestion,'pending_withdrawal_details');
+  assert.equal(initial.memory.withdrawalDestinationConcern,true);
+  assert.equal(initial.memory.withdrawalReportedStatus,'Pending');
+  let turn = initial;
+  for (const follow of ['Ndiyo pesa imekatwa','Hakuna sms yeyote']) {
+    turn = await say(follow,turn.memory);
+    assert.match(turn.body,/historia ya kutoa pesa.*tarehe na kiasi/);
+    assert.equal(turn.memory.dashboardQuestion,'pending_withdrawal_details');
+    assert.equal(turn.memory.withdrawalDestinationConcern,true);
+    assert.equal(turn.handoff,undefined);
+  }
+  const review = await say('Tarehe 3 Dec 2026, TZS 2500',turn.memory);
+  assert.equal(review.supportAlert,'payment_review');
+  assert.equal(review.memory.lastSupport.paymentKind,'withdrawal');
+  assert.match(review.memory.lastSupport.problem,/msimbo wa nchi/);
+  assert.match(review.memory.lastSupport.checkResult,/Hali Pending/);
+  assert.doesNotMatch(JSON.stringify(review.memory.lastSupport),/0712345678/);
+  const recovered = await say('Hakuna sms yeyote',{language:'sw',system:'wotefy'}, [
+    {direction:'inbound',body:report},{direction:'outbound',body:'Fungua Withdrawals'},
+    {direction:'inbound',body:'Ndiyo pesa imekatwa'},{direction:'outbound',body:'Je, unaona reference kwenye SMS?'}]);
+  assert.equal(recovered.memory.withdrawalDestinationConcern,true);
+  assert.equal(recovered.memory.dashboardQuestion,'pending_withdrawal_details');
+});
+
 test('a readable withdrawal screenshot contributes its own requested amount and date to support',
   { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
     const memory = {language:'sw',system:'wotefy',dashboardQuestion:'pending_withdrawal_details'};

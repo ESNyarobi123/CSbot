@@ -7,7 +7,7 @@ type Say = (sw: string, en: string) => string;
 
 export type BalanceComparison = { previous: number; current: number; currency?: string };
 
-const withdrawal = /\b(?:withdraw(?:als?|ing)?|cash[ -]?out|payout|kutoa|kuto|nikitoa|ukitoa|wakitoa|nitoaje)\b|\byakutoa\b/i;
+const withdrawal = /\b(?:withdraw(?:als?|ing)?|cash[ -]?out|payout|ku(?:ji|i|zi)?toa|kuto|nikitoa|ukitoa|wakitoa|nitoaje)\b|\byakutoa\b/i;
 const fees = /\b(?:makato|ada|fee[s]?|charges?|gharama)\b/i;
 const payment = /\b(?:payment[s]?|gateway|malipo|[au]nalipia|[au]nalipa)\b/i;
 const destination = /\b(?:m[ -]?pesa|wallet|pochi|akaunti|account|till|paybill|bank)\b/i;
@@ -23,6 +23,10 @@ export function reportsUnauthorizedPayment(text: string) {
 
 const pendingFunds = /\b(?:pending|inachakatwa|yanasubiri|inasubiri uthibitisho|still processing)\b/i;
 const paymentTypeAnswer = /^(?:(?:ni|ya|ni ya|kuhusu|it.s|it is|a|the)\s+)*(?:kutoa(?: (?:pesa|fedha))?|withdrawal|payout|malipo(?: (?:ya mteja|niliyofanya|niliyopokea))?|payment|transfer)[.! ]*$/i;
+
+export function withdrawalDestinationConcern(text: string) {
+  return /\b(?:country code|dialling code|dialing code|msimbo wa nchi|namba ya nchi|wrong (?:phone |recipient )?number|namba (?:isiyo sahihi|iliyokosewa)|wrong recipient)\b/i.test(text);
+}
 
 export function pendingWithdrawalTurn(text: string, question?: string, photo = false, completedPreviously = false) {
   const ongoing = question === 'pending_withdrawal_details';
@@ -42,6 +46,8 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (reportedWithdrawal && (late.test(text) || pendingFunds.test(text))) return 'report';
   if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
+  if (/^(?:(?:ndi(?:y)?o|yes|sawa|yes indeed)[,. ]+)?(?:(?:pesa|hela|fedha|salio) (?:ili|ime|zime|li|lime)katwa|nimekatwa|(?:the )?(?:money|funds|balance) (?:was|were|has been) deducted)(?:\s+(?:tayari|kwenye wallet|already|from my wallet))?[.! ]*$/i.test(text.trim())) return 'debit_confirmed';
+  if (/^(?:hakuna sms(?: yeyote| yoyote)?|sijapata (?:sms|ujumbe)(?: wowote)?|no sms(?: at all)?|i (?:didn.t|haven.t) (?:get|receive) (?:an? )?sms)[.! ]*$/i.test(text.trim())) return 'no_receipt';
   if (/^(?:(?:na)?tak[ai]?\s+(?:itoke|ifike|zi(?:toke|fike))\s+(?:halk|haraka|sasa|mapema|leo)|(?:i need|i want) (?:it|the funds|the money) (?:now|today|urgently|as soon as possible))[.! ]*$/i.test(text.trim())) return 'urgent';
   const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|imeonyesha|inaandika|imeandika|ipo|iko|bado|it says|it shows|it is|i see|still)\s+)*(pending|completed|imekamilika)(?:\s+(?:(?:ni )?mu?da mrefu(?: sasa)?|(?:for )?a long time|naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
   if (status) return status === 'pending' ? 'pending_status' : 'completed_status';
@@ -102,7 +108,7 @@ export function asksAboutPendingFunds(text: string, choosingType = false) {
 }
 
 export function reportsPendingWithdrawal(text: string) {
-  return withdrawal.test(text) && asksAboutPendingFunds(text) &&
+  return (withdrawal.test(text) && asksAboutPendingFunds(text) || pendingFunds.test(text) && pendingWithdrawalTurn(text) === 'report') &&
     !/\b(?:what if|kama niki|ikipata|haiko pending|not pending|no longer pending)\b/i.test(text);
 }
 
@@ -277,7 +283,12 @@ export function paymentHelp(
     return answer(say('Niandikie tarehe na kiasi cha muamala huo kama vinavyoonekana kwenye dashboard. Ficha PIN na OTP.',
       'Send the date and amount of that transaction as shown in your dashboard. Keep PINs and one-time codes private.'), 'balance', 'pending_balance_details');
   }
-  if (supportQuestion(text) || reportedIssue.test(text)) return;
+  const voucherProceeds = withdrawal.test(text) &&
+    /\b(?:vocha|vouchers?|(?:ka|a(?:me|li)|wa(?:me|li))lip(?:ia|a)|paid)\b/i.test(text) &&
+    /\b(?:(?:kuna)?mteja|wateja|customer|guest|mauzo|sales|earnings)\b/i.test(text) &&
+    /\b(?:pesa|h?ela|fedha|earnings|money|proceeds)\b/i.test(text) &&
+    !/\b(?:refund|kurudish\w*|kumrudish\w*|chargeback|reverse|nimeshatoa|withdrawal failed|nimejaribu kutoa|imegoma|inakataa|inagoma|error|hitilafu)\b/i.test(text);
+  if ((supportQuestion(text) && !voucherProceeds) || reportedIssue.test(text)) return;
   const answeringPlatform = system && supportSystemAnswer(text) &&
     (pending?.kind === 'withdrawal' && !pending.system ||
       previousReply === withdrawalPlatform.sw || previousReply === withdrawalPlatform.en);
@@ -286,7 +297,7 @@ export function paymentHelp(
   const asksForWalletFunds = /\b(?:wallet|pochi)\b/i.test(text) && /\b(?:pesa|hela|fedha|money|funds)\b/i.test(text) &&
     /\b(?:(?:na|nita)(?:zi|i)(?:pata|toa|chukua)(?:je|\s+vipi)|nawezaje\s+ku(?:zi|i)?(?:pata|toa|chukua)|nahamishaje|how (?:do|can) (?:i|we) (?:access|get|move|transfer|take out))\b/i.test(text) &&
     !/\b(?:deposit|top up|kuweka|into (?:my |our |the )?(?:(?:wote[ -]?fy|lub[ -]?fy|ss[ -]?domada) )?wallet)\b/i.test(text);
-  const asksWithdrawalSteps = asksForWalletFunds || withdrawal.test(text) &&
+  const asksWithdrawalSteps = voucherProceeds || asksForWalletFunds || withdrawal.test(text) &&
     /\b(?:jinsi|namna|nafanyaje|nawezaje|nitoaje|how (?:do|can|to)|steps to)\b/i.test(text);
   const minimum = /\b(?:minimum|kiwango cha chini|kiasi (?:cha chini|kidogo zaidi))\b/i.test(text);
   const asksWithdrawalBreakdown = pending?.kind === 'withdrawal' &&

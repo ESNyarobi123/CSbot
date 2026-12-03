@@ -48,6 +48,7 @@ export interface Conversation {
     passwordRecoverySystem?: 'wotefy' | 'lubfy';
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
     withdrawalEvidenceMediaId?: string;
+    withdrawalDestinationConcern?: true;
     withdrawalReportedStatus?: 'Pending' | 'Completed' | 'CompletedNotReceived';
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     salesRanking?: import('./sales-ranking.js').SalesRanking;

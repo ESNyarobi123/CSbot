@@ -24,7 +24,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1373,6 +1373,8 @@ async function answer(
   delete memory.passwordRecoverySystem;
   const withdrawalEvidenceMediaId = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalEvidenceMediaId : undefined;
   const withdrawalReportedStatus = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalReportedStatus : undefined;
+  const payoutDestinationReported = pendingDashboard === 'pending_withdrawal_details' && memory.withdrawalDestinationConcern;
+  delete memory.withdrawalDestinationConcern;
   delete memory.withdrawalEvidenceMediaId;
   delete memory.withdrawalReportedStatus;
   const pendingBillingChoice = memory.billingChoicePending;
@@ -1642,18 +1644,21 @@ async function answer(
       withdrawalReportedStatus === 'Completed' || withdrawalReportedStatus === 'CompletedNotReceived');
     let priorWithdrawalSystem: ReturnType<typeof systemFrom> | undefined;
     let priorWithdrawalPending = false;
+    let recoveredDestinationConcern = false;
     if (!withdrawalStatus && !newSite && !pendingDashboard && !photo && !symptomOf(newest)) {
       const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details');
-      if (status === 'pending_status' || status === 'completed_status' || status === 'urgent') {
+      if (status === 'pending_status' || status === 'completed_status' || status === 'urgent' || status === 'debit_confirmed' || status === 'no_receipt') {
         const recent = [...history].reverse().filter(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
           !paymentDetailsForReview(line.body, 'pending_withdrawal_details'));
-        const followsPending = status === 'urgent' && recent[0] &&
-          pendingWithdrawalTurn(recent[0].body, 'pending_withdrawal_details') === 'pending_status';
-        const prior = recent[followsPending ? 1 : 0];
+        const followUps = ['pending_status', 'debit_confirmed', 'no_receipt'];
+        const scope = recent.slice(0, 4);
+        const prior = scope.find(line => !followUps.includes(pendingWithdrawalTurn(line.body, 'pending_withdrawal_details') ?? ''));
         if (prior && pendingWithdrawalTurn(prior.body)) {
           withdrawalStatus = status;
           priorWithdrawalSystem = systemFrom(prior.body);
-          priorWithdrawalPending = Boolean(followsPending);
+          priorWithdrawalPending = reportsPendingWithdrawal(prior.body) || scope.slice(0, scope.indexOf(prior))
+            .some(line => pendingWithdrawalTurn(line.body, 'pending_withdrawal_details') === 'pending_status');
+          recoveredDestinationConcern = withdrawalDestinationConcern(prior.body);
         }
       }
     }
@@ -1760,7 +1765,9 @@ async function answer(
         problem: voucher?.problem ?? (payout
           ? completedWithdrawal ? say('Mteja anaripoti ombi linaonyesha Completed lakini fedha hazijafika.',
             'Customer reports the withdrawal shows Completed but funds have not arrived.')
-            : say('Mteja anaomba kufuatilia ombi la kutoa pesa.', 'Customer requests a withdrawal status check.')
+          : payoutDestinationReported || recoveredDestinationConcern || withdrawalDestinationConcern(newest) ? say('Mteja anaomba kufuatilia ombi la kutoa pesa. Ana wasiwasi kuhusu namba ya mpokeaji au msimbo wa nchi.',
+            'Customer requests a withdrawal review and reports a possible problem with the recipient number or country code.')
+          : say('Mteja anaomba kufuatilia ombi la kutoa pesa.', 'Customer requests a withdrawal status check.')
           : paymentReviewQuestion === 'pending_balance_details'
             ? say('Mteja anaripoti tofauti ya salio inayohusu muamala huu.', 'Customer reports a balance discrepancy related to this transaction.')
             : paymentReviewQuestion === 'pending_balance_overview'
@@ -1841,11 +1848,20 @@ async function answer(
         help.withdrawal ? 'pending_withdrawal_details' : 'pending_payment_details';
       if (system) memory.system = system;
       if (help.withdrawal) {
+        const destinationConcern = payoutDestinationReported || recoveredDestinationConcern || withdrawalDestinationConcern(newest);
+        if (destinationConcern) memory.withdrawalDestinationConcern = true;
         const evidenceMediaId = screenshotMediaId(photo) ?? withdrawalEvidenceMediaId;
         if (evidenceMediaId) memory.withdrawalEvidenceMediaId = evidenceMediaId;
         memory.withdrawalReportedStatus = withdrawalStatus === 'completed_missing' ? 'CompletedNotReceived'
           : withdrawalStatus === 'completed_status' ? 'Completed'
-          : withdrawalStatus === 'pending_status' || priorWithdrawalPending ? 'Pending' : withdrawalReportedStatus;
+          : withdrawalStatus === 'pending_status' || priorWithdrawalPending || withdrawalStatus === 'report' && reportsPendingWithdrawal(newest)
+            ? 'Pending' : withdrawalReportedStatus;
+        if (withdrawalStatus === 'debit_confirmed' || withdrawalStatus === 'no_receipt' || destinationConcern && withdrawalStatus === 'report') {
+          return { body: say(
+            'Tumia historia ya kutoa pesa kwenye dashboard kupata tarehe na kiasi cha ombi hilo. Unaweza kutuma pia picha ya ombi ukiwa umeficha namba kamili ya simu, PIN na OTP. Subiri timu ikague ombi hili kabla ya kutuma jingine.',
+            'Use the withdrawal history in your dashboard to find the date and amount. You can also share a screenshot of the request with the full phone number, PIN and one-time codes hidden. Wait for support to review this request before submitting another one.'),
+            memory: { ...memory, language } };
+        }
         if (withdrawalStatus === 'screenshot') return withdrawalScreenshotReply({ ...memory, language }, evidenceMediaId, say);
         if (withdrawalStatus === 'timing' || withdrawalStatus === 'delay_question' || withdrawalStatus === 'urgent' ||
             withdrawalStatus === 'completed_missing' || withdrawalStatus === 'completed_status') {
@@ -2120,6 +2136,7 @@ async function answer(
         memory.dashboardQuestion = pendingDashboard;
         if (withdrawalEvidenceMediaId) memory.withdrawalEvidenceMediaId = withdrawalEvidenceMediaId;
         if (withdrawalReportedStatus) memory.withdrawalReportedStatus = withdrawalReportedStatus;
+        if (payoutDestinationReported) memory.withdrawalDestinationConcern = true;
       }
       if (paymentAnswer.review) {
         memory.dashboardQuestion = paymentAnswer.review;
