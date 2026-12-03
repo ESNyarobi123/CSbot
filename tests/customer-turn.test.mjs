@@ -697,6 +697,44 @@ test('a guest connection screenshot keeps the reported action and asks for the m
   assert.equal(english.memory.support.evidenceMediaId, '45');
 });
 
+test('unexpected guest access distinguishes joining Wi-Fi from actually browsing without a voucher', async () => {
+  const { symptomOf } = await import('../dist/customer-text.js');
+  const caption = 'Mfumo wangu wateja Wana connect bila hata kulipia';
+  assert.equal(symptomOf(caption), 'unexpected_guest_access');
+  assert.equal(symptomOf('Customers can connect without paying'), 'unexpected_guest_access');
+  assert.notEqual(symptomOf('Nimelipa lakini Wi-Fi haipatikani'), 'unexpected_guest_access');
+  assert.notEqual(symptomOf('Nawezaje kupata Wi-Fi bila kulipia?'), 'unexpected_guest_access');
+  const intro = await say('Hi SSDomada support, I need help with:');
+  const initial = await say(caption, intro.memory);
+  assert.match(initial.body, /voucher page.*browse normal websites.*mobile data|ukurasa wa vocha.*tovuti za kawaida.*data ya simu/s);
+  assert.equal(initial.memory.support.problem, caption);
+  assert.equal(initial.memory.support.system, 'wotefy');
+  assert.equal(initial.handoff, undefined);
+
+  const joined = await say('Imeconnect tu', initial.memory);
+  assert.match(joined.body, /voucher page before payment|ukurasa wa vocha kabla ya kulipia/);
+  assert.equal(joined.memory.support.problem, caption);
+  assert.equal(joined.handoff, undefined);
+  const restricted = await say('Tovuti hazifunguki', joined.memory);
+  assert.match(restricted.body, /simu nyingine|another phone/);
+  assert.equal(restricted.handoff, undefined);
+  const confirmed = await say('Wanafungua tovuti za kawaida', initial.memory);
+  assert.equal(confirmed.handoff, true);
+  assert.equal(confirmed.supportAlert, 'handoff');
+  assert.equal(confirmed.memory.lastSupport.problem, caption);
+  assert.equal(confirmed.memory.lastSupport.checkResult, 'Wanafungua tovuti za kawaida');
+  assert.equal(confirmed.memory.lastSupport.system, 'wotefy');
+  const reopened = await say('Wanafungua tovuti za kawaida', {
+    handoffPending: true, lastSupport: { problem: caption, system: 'wotefy', evidenceMediaId: '44' },
+  });
+  assert.equal(reopened.handoff, true);
+  assert.equal(reopened.memory.lastSupport.evidenceMediaId, '44');
+
+  const english = await say('Customers can connect on LubFy without paying', { preferredLanguage:'en' });
+  assert.match(english.body, /voucher page.*browse normal websites/);
+  assert.equal(english.memory.support.system, 'lubfy');
+});
+
 test('asking what to do next in an active check preserves the symptom instead of reporting a result', async () => {
   const support = { system: 'wotefy', problem: 'Account login failed', waitingFor: 'check',
     evidenceMediaId: '44', checkInstruction: 'Check that you’re using the intended account, then try again.' };

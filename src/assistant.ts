@@ -19,7 +19,7 @@ import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, lo
 import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, recentCustomerRequest, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage,
 } from './customer-text.js';
 import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestPortalNavigation, guestPortalObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
@@ -184,7 +184,7 @@ function fallback(text: string, memory: Conversation['memory']): Decision {
     answer.intent = 'assistant_identity';
   } else if (/\b(on(gea|gelesha)|zungumza|unganisha|talk|speak|connect|human|agent|mhudumu)\b.{0,28}\b(admin|human|agent|mhudumu|mtu|meneja|support)\b|\b(?:nataka|nahitaji|naomba|need|want)\s+(?:a |an )?(?:mhudumu|human|agent)\b|^(admin|agent|mhudumu|human)[.!? ]*$/i.test(text.trim())) {
     answer.intent = 'human';
-  } else if (symptomOf(text) === 'access_payment') {
+  } else if (['access_payment', 'unexpected_guest_access'].includes(symptomOf(text) ?? '')) {
     answer.intent = 'support';
   } else if (/\b(nimelipa|nimeshalipa|nimeshatuma pesa|i(?:'ve| have) paid|i paid|payment sent)\b/i.test(text) &&
       !paymentDenied.test(text) && !paymentQuestion.test(text)) {
@@ -3175,8 +3175,11 @@ async function answer(
     return result(say('Nimeongeza email kwenye ombi lako la msaada. Timu tayari ina maelezo ya tatizo.',
       'I added the email to your support request. The team already has the issue details.'), { handoff: true, supportAlert: 'handoff' });
   }
+  const guestAccessCase = !newSite && !memory.support && memory.handoffPending && !memory.supportUpdate &&
+    symptomOf(memory.lastSupport?.problem ?? '') === 'unexpected_guest_access' && guestAccessObservation(newest)
+    ? memory.lastSupport : undefined;
   const supportActive = (!monthly || symptomOf(newest) === 'access_payment') && !shoppingNow && !['human', 'payment_reported', 'ready_to_pay'].includes(decision.intent) && (decision.intent !== 'plan' || Boolean(symptomOf(newest)) || (awaitingSupport && Boolean(systemFrom(newest))))
-    && (decision.intent === 'support' || supportQuestion(newest) || awaitingSupport || Boolean(recoveredReport));
+    && (decision.intent === 'support' || supportQuestion(newest) || awaitingSupport || Boolean(recoveredReport || guestAccessCase));
   if (monthly && symptomOf(newest) !== 'access_payment') delete memory.support;
   if (!onlyDetect && supportActive) {
     if (memory.supportUpdate?.status === 'resolved') delete memory.supportUpdate;
@@ -3185,7 +3188,10 @@ async function answer(
     // A new turn can arrive after the intake was already handed off. The system
     // and email are still known facts of this chat, so a follow-up about a device
     // must not start the questions over.
-    const carried = memory.support ?? (memory.lastSupport && memory.handoffPending && !newSite &&
+    const carried = memory.support ?? (guestAccessCase ? {
+      problem: guestAccessCase.problem, system: guestAccessCase.system, email: guestAccessCase.email,
+      evidenceMediaId: guestAccessCase.evidenceMediaId, waitingFor: 'check' as const,
+    } : memory.lastSupport && memory.handoffPending && !newSite &&
         memory.supportUpdate?.status !== 'resolved'
       ? { system: memory.lastSupport.system, email: memory.lastSupport.email,
         evidenceMediaId: sameScreenshot ? memory.lastSupport.evidenceMediaId : undefined } : undefined);
@@ -3204,6 +3210,29 @@ async function answer(
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
     if (sameCheck) {
       if (!photo && intakeState.checkInstruction && asksNextSupportStep(newest)) return result(intakeState.checkInstruction);
+      if (previousSymptom === 'unexpected_guest_access' && (!currentSymptom || currentSymptom === previousSymptom)) {
+        const observed = !photo && guestAccessObservation(newest);
+        if (observed === 'browsing') {
+          memory.lastSupport = {
+            problem: intakeState.problem, system: intakeState.system, email: intakeState.email,
+            evidenceMediaId: intakeState.evidenceMediaId, checkResult: newest.slice(0, 280),
+          };
+          delete memory.support;
+          return result(say(
+            'Nimepeleka kwa timu taarifa kuwa simu inafungua tovuti bila vocha au malipo. Timu itakagua mipangilio ya portal na kama simu ilikuwa na ruhusa au kipindi cha matumizi kilichokuwa bado hai. Ukiweza, tuma jina la site na muda ambao uliona hali hiyo.',
+            'I’ve sent the team your observation that the phone opens websites without a voucher or payment. They’ll check the portal settings and whether the phone had an existing authorization or active session. If you can, share the site name and when you observed it.'),
+          { handoff: true, supportAlert: 'handoff' });
+        }
+        if (observed === 'limited' || observed === 'portal_visible' || observed === 'joined_only') {
+          const body = observed === 'limited' ? say(
+            'Kwa simu hiyo, jaribio linaonyesha kujiunga na Wi-Fi bado hakujatoa intaneti. Je, kuna simu nyingine ambayo umeona inafungua tovuti za kawaida bila vocha au malipo?',
+            'That phone joined Wi-Fi but the check shows it still has no internet access. Have you seen another phone open regular websites without a voucher or payment?') : say(
+            'Simu inaweza kujiunga na Wi-Fi na kuona ukurasa wa vocha kabla ya kulipia. Kwa simu hiyo, tovuti ya kawaida inafunguka au inaendelea kukupeleka kwenye ukurasa wa vocha?',
+            'A phone can join Wi-Fi and see the voucher page before payment. On that phone, does a normal website load, or does it keep sending you to the voucher page?');
+          memory.support = { ...intakeState, checkInstruction: body };
+          return result(body);
+        }
+      }
       const askingForHelp = /^(?:m(?:a)?saada(?: (?:wa|kuhusu))?|help(?: with)?) (?:wi[ -]?fi|hotspot|mtandao|intaneti)(?:\s+(?:mkuu|please))?[.!? ]*$/i.test(newest.trim());
       if (!photo && askingForHelp && intakeState.checkInstruction) return result(intakeState.checkInstruction);
       const voucherStage = !photo && previousSymptom === 'voucher_stage_unknown' && voucherCheckStage(newest);

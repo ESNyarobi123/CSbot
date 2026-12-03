@@ -76,6 +76,17 @@ export function voucherCheckStage(text: string) {
   if (answer) return /^(?:kabla|before)$/i.test(answer) ? 'before' : 'after';
 }
 
+export function guestAccessObservation(text: string) {
+  if (/[?？]/.test(text) || /^(?:kama|ikiwa|je|what if|if)\b/i.test(text.trim())) return;
+  const portalOnly = /\b(?:anaona|wanaona|inafunguka|inaonyesha|it opens|shows?|sees?|loads?)\b.{0,35}\b(?:portal|ukurasa wa vocha|voucher page|sign-in page)\b|\b(?:portal|ukurasa wa vocha|voucher page|sign-in page)\b.{0,18}\b(?:inafunguka|unafunguka|loads?|opens?)\b/i.test(text);
+  const cannotBrowse = /\b(?:ha(?:wezi|fungui|ifungui|ifunguki|ipati|zifunguki)|hawa(?:wezi|fungui|pati)|bila intaneti|no internet|(?:can.t|cannot|doesn.t|does not) (?:browse|open|load|get online))\b/i.test(text);
+  const browsing = /\b(?:anafungua|wanafungua|inafungua|zinafunguka|inatumia|wanapata|anapata|(?:can )?(?:open|load|browse|use)(?:s|ing)?)\b.{0,40}\b(?:tovuti|google|youtube|intaneti|internet|websites?)\b|\b(?:tovuti|google|youtube|websites?)\b.{0,18}\b(?:inafunguka|zinafunguka|loads?|opens?)\b/i.test(text);
+  if (browsing && !cannotBrowse) return 'browsing';
+  if (cannotBrowse) return 'limited';
+  if (portalOnly) return 'portal_visible';
+  if (/^(?:(?:ina|ime|ana|ame|wana|wame)(?:connect|jiunga|unganishwa)|(?:it|they|the phone) (?:joins?|connects?))(?:\s+(?:kwenye wi-?fi|to wi-?fi))?\s+(?:tu|only)[.! ]*$/i.test(text.trim())) return 'joined_only';
+}
+
 export function referencesSupportScreenshot(text: string) {
   return /\b(?:(?:hiyo|iyo|ile) picha|picha (?:niliyotuma|niliyokutumia)|nilivyokutumia|(?:the|that) screenshot|screen(?:shot)? i sent)\b/i.test(text);
 }
@@ -103,6 +114,10 @@ export function symptomOf(text: string) {
   if (voucherCreationRequested(line) && voucherCreationBlocked.test(line)) return 'voucher_creation';
   if (/\b(?:omada|eap)\b/i.test(line) &&
       /\b(?:(?:google|intaneti|internet|tovuti)\b.{0,45}\b(?:bila|without) (?:the )?(?:guest )?portal|(?:skip\w*|bypass\w*) (?:the )?(?:guest )?portal|portal haiwaki)\b/i.test(line)) return 'omada_portal_bypass';
+  if (/\b(?:wateja|mteja|wageni|mgeni|guests?|customers?|users?)\b/i.test(line) &&
+      /\b(?:(?:wa|a)na\s*(?:connect|jiunga|ung[a-z]*|tumia|pata|fungua)|(?:can\s+)?(?:connect(?:ing)?|join(?:ing)?|browse(?:s|d|ing)?|get online|use the internet))\b/i.test(line) &&
+      /\b(?:bila(?: hata)?\s+(?:ku\s*lip(?:ia|a)|malipo|(?:kuingiza\s+)?vocha)|without(?: even)?\s+(?:paying|(?:entering\s+)?(?:a\s+)?voucher)|(?:skip\w*|bypass\w*) (?:the )?(?:guest )?portal)\b/i.test(line) &&
+      !/\b(?:naweza kupata|nawezaje|how (?:do|can) i|get free wi-fi)\b/i.test(line)) return 'unexpected_guest_access';
   if (/\b(?:vifurushi|kifurushi|packages?)\b/i.test(line) &&
       /\b(?:haihifadhi|havihifadhi|haijasave|nashindwa ku(?:hifadhi|hariri)|siwezi ku(?:hifadhi|hariri)|(?:won.t|doesn.t|can.t|cannot|unable to) (?:save|edit|update)|(?:save|update|edit) (?:fails?|shows an error))\b/i.test(line)) return 'package_edit';
   if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:(?:my|a|the|another|new|omada)\s+){0,3}(?:device|router|access?\s*point|AP|EAP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';

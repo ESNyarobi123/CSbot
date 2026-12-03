@@ -349,6 +349,7 @@ export function pendingDeviceReply(text: string, support: Intake | undefined, sa
 
 export function supportCheckHelp(support: Intake, say: Say): string {
   switch (symptomOf(support.problem ?? '')) {
+    case 'unexpected_guest_access': return guestAccessCheck(say);
     case 'device_pending': return firstSupportStep(support, say) ?? say(
       'Fungua orodha ya vifaa kwenye site husika. Ni mfumo gani unaotumia kuona hali ya kifaa?',
       'Open the device list for the affected site. Which platform are you viewing the device status in?');
@@ -391,6 +392,12 @@ export function supportCheckHelp(support: Intake, say: Say): string {
       'Ni sehemu gani ya hatua niliyopendekeza huioni? Eleza ukurasa uliofungua au tuma picha yenye taarifa nyeti zimefichwa.',
       'Which part of the check is hard to find? Tell me what page you’re on or send a screenshot with private information hidden.');
   }
+}
+
+function guestAccessCheck(say: Say) {
+  return say(
+    'Nimeelewa. Kwenye simu iliyoathirika, je baada ya kujiunga na Wi-Fi mteja anaona ukurasa wa vocha au anaweza kutumia tovuti za kawaida bila vocha au malipo? Hakikisha unapoangalia simu inatumia Wi-Fi hiyo, data ya simu ikiwa imezimwa.',
+    'I understand. On the affected phone, does joining Wi-Fi show the voucher page, or can the customer browse normal websites without a voucher or payment? When checking, make sure the phone is using that Wi-Fi with mobile data turned off.');
 }
 
 export function supportAdminMessage(
@@ -437,6 +444,7 @@ export function firstSupportStep(
   say: (sw: string, en: string) => string,
 ): string | undefined {
   const symptom = symptomOf(support.problem ?? '');
+  if (symptom === 'unexpected_guest_access' && support.system) return guestAccessCheck(say);
   if (symptom === 'voucher_creation') return say(
     'Fungua fomu ya kutengeneza vocha na kagua kama umechagua kifurushi. Ukibonyeza kutengeneza vocha, unaona ujumbe gani au ni sehemu gani imewekewa alama ya kosa?',
     'Open the voucher form and check whether a package is selected. When you try to create the voucher, what error appears or which field is highlighted?');
