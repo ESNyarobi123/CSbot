@@ -16,7 +16,7 @@ import { albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentG
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
-import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, understandImage, withoutSiteFacts } from './brain.js';
+import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, loadCustomerMemory, recall, saveCustomerMemory, siteDistance, siteEnvironment, understandImage, withoutSiteFacts } from './brain.js';
 import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, recentCustomerRequest, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
@@ -1338,6 +1338,8 @@ async function answer(
     delete memory.requirements;
     delete memory.survey;
     delete memory.planning;
+    delete memory.meshSpacingMeters;
+    delete memory.meshSpacingPending;
     delete memory.coverageExtension;
     delete memory.system;
     delete memory.systemInUse;
@@ -2283,11 +2285,43 @@ async function answer(
         memory: { ...memory, language } };
       }
     }
-    const environment = /^(?:ni |is |for )?(?:la )?(outdoors?|indoors?|nje|ndani)(?:\s+(?:please|tafadhali|mkuu))?[.!? ]*$/i.exec(newest.trim())?.[1];
+    const environmentAnswer = /^(?:(?:ni|ni kwa|for|is|it.s|mostly) )?(?:la )?(out[\s-]*doors?|in[\s-]*doors?|outside|inside|nje|ndani)(?:\s+(?:please|tafadhali|mkuu))?[.!? ]*$/i.exec(newest.trim())?.[1];
+    const shortEnvironment = environmentAnswer && siteEnvironment(environmentAnswer);
+    const meshLocationPrompt = /(?:will the APs be indoors or outdoors|AP zitawekwa ndani ya majengo au nje)\?/i.test(previousReply);
+    const meshSpacingPrompt = /(?:how far apart are the planned AP locations|kuna umbali gani kati ya sehemu za kuweka AP)\?/i.test(previousReply);
+    const meshActive = !newSite && (memory.planning === 'mesh' || meshLocationPrompt || meshSpacingPrompt);
+    if (!photo && meshActive) {
+      const spacingExpected = meshSpacingPrompt || !previousReply && memory.meshSpacingPending;
+      const compactDistance = /^(?:(?:about|around|kama|takribani)\s+)?(\d{1,5})(?:\s*m(?:\s+(?:between (?:the )?APs|kati ya (?:AP|vifaa)))?)?[.! ]*$/i.exec(newest.trim());
+      const spacing = (spacingExpected || /\b(?:between (?:the )?APs|kati ya (?:AP|vifaa))\b/i.test(newest)) &&
+        !supportQuestion(newest) && !priceWords.test(newest) && !quotationWords.test(newest) &&
+        (siteDistance(newest, true) || (compactDistance && Number(compactDistance[1])));
+      if (spacing) {
+        memory.planning = 'mesh';
+        memory.meshSpacingMeters = spacing;
+        delete memory.meshSpacingPending;
+        if (previousFacts.coverage_m) memory.facts.coverage_m = previousFacts.coverage_m;
+        else delete memory.facts.coverage_m;
+        return { body: say(
+          `Nimepata mita ${spacing} kati ya AP. Ni modeli gani ya AP uliyonayo tayari? Hiyo ndiyo ya kuanzia ili tuangalie vifaa vinavyoweza kufanya mesh pamoja.`,
+          `Got it, ${spacing} metres between the APs. What model is your current access point? That will help check which units can mesh with it.`),
+        memory: { ...memory, language } };
+      }
+      if (shortEnvironment && (meshLocationPrompt || !previousReply)) {
+        memory.planning = 'mesh';
+        memory.facts.place = shortEnvironment;
+        memory.requirements = { ...memory.requirements, environment: shortEnvironment };
+        memory.meshSpacingPending = true;
+        return { body: shortEnvironment === 'outdoor'
+          ? say('Sawa, AP zitawekwa nje. Kuna umbali gani kati ya sehemu za kuweka AP?', 'Got it, outdoors. How far apart are the planned AP locations?')
+          : say('Sawa, AP zitawekwa ndani. Kuna umbali gani kati ya sehemu za kuweka AP?', 'Got it, indoors. How far apart are the planned AP locations?'),
+        memory: { ...memory, language } };
+      }
+    }
     const lastReplyWasList = (previousReply.match(/^\d+\.\s+\S+/gm)?.length ?? 0) > 1;
     const choosingAp = lastReplyWasList && memory.optionQuery === 'access point' && !memory.support;
-    if (!photo && environment && (choosingAp || /\b(?:indoors or outdoors|ndani (?:ya jengo )?au (?:la )?nje)\b/i.test(previousReply))) {
-      const outdoor = /^(?:outdoors?|nje)$/i.test(environment);
+    if (!photo && shortEnvironment && (choosingAp || /\b(?:indoors or outdoors|ndani (?:ya jengo )?au (?:la )?nje)\b/i.test(previousReply))) {
+      const outdoor = shortEnvironment === 'outdoor';
       memory.requirements = { ...memory.requirements, environment: outdoor ? 'outdoor' : 'indoor' };
       return { body: outdoor
         ? say('Sawa, kwa eneo la nje. Unataka Wi-Fi ifike mita ngapi kutoka sehemu utakayoweka access point?',
@@ -3718,11 +3752,15 @@ async function answer(
     return result(say(`Kwa umbali wa mita ${distance}, AP moja ya kawaida haitoshi kuahidi Wi-Fi kwa simu eneo lote. Kuunganisha majengo mawili kunaweza kuhitaji vifaa vya kiungo cha point-to-point; kusambaza Wi-Fi kwa wateja kunahitaji AP karibu na maeneo wanayotumia.`,
       `For ${distance} m, a single ordinary AP cannot guarantee phone coverage across the site. Two buildings may need a point-to-point link. Customer Wi-Fi needs APs near the people using it.`) + '\n\n' + next);
   }
-  const meshFollowup = memory.planning === 'mesh' && /\b(?:ndani|nje|indoor|outdoor|mita|metres?|meters?|watumiaji|wateja|wazi|kuta|miti)\b/i.test(newest)
+  const asksMeshOptions = /\b(?:orodha|chaguo|options?|models?|modeli)\b/i.test(newest);
+  const meshFollowup = memory.planning === 'mesh' && (Boolean(siteEnvironment(newest)) || /\b(?:mita|metres?|meters?|watumiaji|wateja|wazi|kuta|miti)\b/i.test(newest))
     && !deviceQuery(newest) && !namesNewDevice(newest);
   if (planning && (/\bmesh(?:ing)?\b/i.test(newest) || meshFollowup) && !namesNewDevice(newest) && !/ina mesh/i.test(newest)) {
     memory.planning = 'mesh';
-    if (memory.facts.place && distance && meshFollowup) {
+    const environment = siteEnvironment(newest);
+    if (environment) memory.requirements = { ...memory.requirements, environment };
+    const spacing = memory.meshSpacingMeters;
+    if (memory.facts.place && spacing && asksMeshOptions) {
       const devices = (await catalog('access point', 60).catch(() => ({ items: [] }))).items;
       const sheets = await specsForMany(devices, client);
       const options = devices.filter(item => {
@@ -3733,16 +3771,19 @@ async function answer(
         memory.productOptions = options;
         memory.lastOptionIds = options.map(item => item.id);
         memory.optionQuery = 'access point';
-        return result(say(`Kwa eneo lako na umbali wa mita ${distance}, modeli hizi kwenye katalogi zina mesh iliyothibitishwa:`, `For your site and ${distance} m spacing, these catalog models have documented mesh support:`)
+        return result(say(`Kwa eneo lako na umbali wa mita ${spacing}, modeli hizi kwenye katalogi zina mesh iliyothibitishwa:`, `For your site and ${spacing} m spacing, these catalog models have documented mesh support:`)
           + '\n' + optionLines(options)
           + say('\n\nNi modeli gani ya router au AP uliyonayo tayari? Nitakagua ulinganifu kabla ya kuunganisha vifaa.', '\n\nWhich router or AP do you already have? I’ll check compatibility before pairing units.'));
       }
-      return result(say(`Nimeandika umbali wa mita ${distance}. Sijapata modeli yenye mesh iliyothibitishwa kwa mazingira hayo kwenye katalogi. Unayo AP ya modeli gani tayari?`,
-        `I’ve noted the ${distance} m spacing. I couldn’t verify a mesh model for this setting in the catalog. Which AP do you already have?`));
+      return result(say(`Nimeandika umbali wa mita ${spacing}. Sijapata modeli yenye mesh iliyothibitishwa kwa mazingira hayo kwenye katalogi. Unayo AP ya modeli gani tayari?`,
+        `I’ve noted the ${spacing} m spacing. I couldn’t verify a mesh model for this setting in the catalog. Which AP do you already have?`));
     }
-    const next = memory.facts.place
+    const next = spacing
+      ? say('Ni modeli gani ya AP uliyonayo tayari?', 'What model is your current access point?')
+      : memory.facts.place
       ? say('Kuna umbali gani kati ya sehemu za kuweka AP?', 'How far apart are the planned AP locations?')
       : say('AP zitawekwa ndani ya majengo au nje?', 'Will the APs be indoors or outdoors?');
+    if (memory.facts.place && !spacing) memory.meshSpacingPending = true;
     if (meshFollowup) return result(next);
     return result(say('Kwa mesh utahitaji chanzo cha intaneti na router, AP zinazokubali mesh ya mfumo mmoja, pamoja na umeme kwa kila AP. Unganisha AP ya kwanza kwenye router kwa waya. Kwa AP nyingine, waya au kiungo cha wireless kinategemea umbali na vizuizi.',
       'For mesh, you need an internet connection and router, APs that support the same mesh system, and power for each AP. Wire the first AP to the router. Distance and obstacles determine whether the remaining APs should use wired or wireless links.') + '\n\n' + next);

@@ -2456,6 +2456,40 @@ test('extending a network continues through a short yes, distance, and building 
   assert.match(obstruction.body, /path is blocked.*mounting points/);
 });
 
+test('mesh follow-ups remember placement and keep AP spacing separate from coverage', async () => {
+  const question = 'I need to extend my Access Point ( Meshing)';
+  const initial = await say(question, { preferredLanguage: 'en', facts: { coverage_m: '250' } });
+  assert.match(initial.body, /Will the APs be indoors or outdoors\?/);
+  const history = [
+    { direction: 'inbound', body: question },
+    { direction: 'outbound', body: initial.body },
+  ];
+  for (const placement of ['Out doors', 'out-doors', 'Outdoors', 'Outside']) {
+    const follow = await say(placement, initial.memory, history);
+    assert.match(follow.body, /outdoors.*How far apart are the planned AP locations\?/);
+    assert.equal(follow.memory.facts.place, 'outdoor');
+    assert.equal(follow.memory.requirements.environment, 'outdoor');
+    assert.equal(follow.memory.meshSpacingPending, true);
+    const continuedHistory = [...history, { direction: 'inbound', body: placement }, { direction: 'outbound', body: follow.body }];
+    for (const reply of ['65 metres', '65m', '65', '65m between APs']) {
+      const spaced = await say(reply, follow.memory, continuedHistory);
+      assert.match(spaced.body, /65 metres between the APs.*model is your current access point/);
+      assert.equal(spaced.memory.meshSpacingMeters, 65);
+      assert.equal(spaced.memory.facts.coverage_m, '250');
+      assert.equal(spaced.memory.requirements.coverageMeters, undefined);
+      assert.equal(spaced.memory.meshSpacingPending, undefined);
+    }
+    const cable = await say('How much is 65 metres of cable?', follow.memory, continuedHistory);
+    assert.equal(cable.memory.meshSpacingMeters, undefined);
+  }
+  const recovered = await say('In doors', { preferredLanguage: 'en' }, history);
+  assert.match(recovered.body, /indoors.*How far apart/);
+  assert.equal(recovered.memory.requirements.environment, 'indoor');
+  const local = await say('nje mkuu', { planning: 'mesh', preferredLanguage: 'sw' });
+  assert.match(local.body, /nje.*umbali gani kati ya sehemu za kuweka AP/);
+  assert.equal((await say('80', { preferredLanguage: 'en' })).memory.meshSpacingMeters, undefined);
+});
+
 test('rental Wi-Fi advice covers the layout before billing and continues with a building answer', async () => {
   const answer = await say('Hivi ruijie AP inafaa kwneye nyumba za wapangaji nikiweka');
   assert.match(answer.body,/wapangaji.*vyumba.*kuta/);

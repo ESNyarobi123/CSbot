@@ -51,6 +51,12 @@ export function siteDistance(text: string, metresInContext = false) {
   const value = Number((match[1] ?? match[2]).replace(',', '.')) * (km ? 1000 : 1);
   return value > 0 && value <= 100000 ? Math.round(value) : undefined;
 }
+
+export function siteEnvironment(text: string) {
+  const indoors = /\b(?:ndani|in[\s-]*doors?|inside (?:a|the) building)\b/i.test(text) || /^inside[.!? ]*$/i.test(text.trim());
+  const outdoors = /\b(?:nje|out[\s-]*doors?|outside (?:a|the) building|uwani|shamba)\b/i.test(text) || /^outside[.!? ]*$/i.test(text.trim());
+  if (indoors !== outdoors) return outdoors ? 'outdoor' as const : 'indoor' as const;
+}
 const users = /\b(\d{1,5})\s*(?:\+)?\s*(?:wateja|watumiaji|clients?|users?|devices?|simu)\b|\b(?:wateja|watumiaji|clients?|users?)\s*(?:hadi\s*|karibu\s*)?(\d{1,5})\b/i;
 const openArea = /\b(wazi|open area|bila kizuizi|no obstacles|open space)\b/i;
 const obstructed = /\b(kizuizi|vizui?zi|ukuta|kuta|miti|mti|walls?|trees?|obstructed|maghorofa|floors?)\b/i;
@@ -83,8 +89,7 @@ export function recall(text: string, previous?: Facts): Facts {
   if (distance) put('coverage_m', String(distance));
   const people = users.exec(text);
   if (people) put('clients', people[1] ?? people[2]);
-  if (/\b(ndani|indoor)\b/i.test(text)) put('place', 'indoor');
-  if (/\b(nje|outdoor|uwani|shamba)\b/i.test(text)) put('place', 'outdoor');
+  put('place', siteEnvironment(text));
   if (/bila (?:kizuizi|vizuizi)|no obstacles/i.test(text)) put('site', 'open');
   else if (obstructed.test(text)) put('site', 'obstructed');
   else if (openArea.test(text)) put('site', 'open');
