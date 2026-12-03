@@ -1,3 +1,4 @@
+import { appSupportTurn, asksWhichDevicesOnline } from './app-support.js';
 import { extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
@@ -948,7 +949,7 @@ async function planAside(text: string, memory: Conversation['memory'], say: (sw:
 // matched the word "Shida:" inside the Cambium article and the bot answered
 // every LubFy support report with Cambium setup.
 const noiseWords = new Set([
-  'shida', 'tatizo', 'matatizo', 'problem', 'issue', 'issues', 'error', 'errors',
+  'shida', 'tatizo', 'matatizo', 'kwenye', 'katika', 'yangu', 'yetu', 'wangu', 'wetu', 'wotefy', 'ssdomada', 'lubfy', 'problem', 'issue', 'issues', 'error', 'errors',
   'mteja', 'wateja', 'client', 'customer', 'kaka', 'mkuu', 'boss', 'duuh',
   'naona', 'ninaona', 'anapata', 'inapata', 'wanapata', 'haina', 'haipo', 'haifanyi',
   'hii', 'hiyo', 'hivi', 'hivyo', 'nini', 'gani', 'kitu', 'vitu', 'sasa', 'bado',
@@ -1504,6 +1505,15 @@ async function answer(
         : say('Niko hapa kukusaidia. Niambie kinachotokea au ujumbe unaouona kwenye skrini.',
           'I’m here to help. Tell me what’s happening or share the message you see on screen.');
       return { body, memory: { ...memory, language, recentTopic: conversation.memory.recentTopic } };
+    }
+    const appReply = await appSupportTurn(newest, { ...memory, language }, photo, say, lastReply?.direction === 'outbound' ? lastReply.body : undefined);
+    if (appReply) return appReply;
+    if (!photo && asksWhichDevicesOnline(newest)) {
+      const system = systemFrom(newest) || memory.support?.system || memory.systemInUse || memory.system
+        || (!newSite && memory.lastSupport?.system);
+      if (system === 'wotefy') return { body: say(
+        'Kwenye app ya WoteFy, fungua *Devices*, chagua site husika, kisha gusa kichujio cha *Online*. Orodha itaonyesha vifaa vinavyoonekana kuwa online kwenye site hiyo.',
+        'In the WoteFy app, open *Devices*, select the relevant site, then choose the *Online* filter. The list shows the devices reported online for that site.'), memory: { ...memory, language } };
     }
     if (!pointsToWithdrawalEvidence && referencesImageContext(newest) && !symptomOf(newest) &&
         !/\b(?:bei|stock|price|buy|nunua|malipo|receipt|risiti|payment)\b/i.test(newest)) {

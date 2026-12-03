@@ -704,6 +704,45 @@ test('OCR recognizes a traffic alert when the caption only asks about the screen
     assert.equal(supportScreenFromText('Data usage: heavy data use in this month'),undefined);
   });
 
+test('a vague app complaint and an app correction do not restart a device check', async () => {
+  const old = {system:'wotefy',problem:'Kifaa kinaonyesha Pending',waitingFor:'check'};
+  const initial = await say('Ninatatizo kwenye app yangu ya wotefy',{language:'sw',support:old});
+  assert.match(initial.body,/sehemu gani ya app ya WoteFy/);
+  assert.doesNotMatch(initial.body,/Omada|Pending/);
+  assert.equal(initial.memory.support.appScope,'app');
+  const correction = await say('Kwenye app sio kifaa',{language:'sw',support:old});
+  assert.match(correction.body,/unazungumzia app.*ukurasa gani/);
+  assert.equal(correction.handoff,undefined);
+  assert.equal(correction.memory.support.system,'wotefy');
+  const online = await say('Pia nataka kufaham jinsi ya kujua vifaa vilivyopo online',initial.memory);
+  assert.match(online.body,/Devices.*chagua site.*Online/);
+  assert.doesNotMatch(online.body,/Total sites/);
+  assert.deepEqual(online.memory.support,initial.memory.support);
+  const pending = await say('Kifaa kiko Pending kwenye app ya WoteFy',{language:'sw'});
+  assert.match(pending.body,/Devices.*Omada Controller/);
+  assert.equal(pending.memory.support?.appScope,undefined);
+});
+
+test('the WoteFy Add access point prompt is explained as onboarding when the screenshot is readable',
+  {skip: spawnSync('tesseract', ['--version']).status !== 0}, async () => {
+    const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="300">
+      <rect width="1000" height="300" fill="white"/><g font-family="sans-serif" font-size="46">
+      <text x="30" y="60">Step 2 of 7</text><text x="30" y="125">Add access point</text>
+      <text x="30" y="190">Add device</text><text x="30" y="255">Remind me later</text></g></svg>`)).png().toBuffer();
+    const photo = {mediaId:'44',base64:bytes.toString('base64'),mimetype:'image/png'};
+    const app = await say('Ninatatizo kwenye app yangu ya wotefy',{language:'sw'});
+    const seen = await customerTurn(client,chat(app.memory),'Nikiingia kwenye app unakuja ujumbe huu mala kwa mala',[],false,photo);
+    assert.match(seen.body,/Remind me later.*Add access point/s);
+    assert.equal(seen.memory.support.evidenceMediaId,'44');
+    assert.equal(seen.memory.support.appScope,'device_setup_reminder');
+    assert.equal(seen.handoff,undefined);
+    const again = await say('Yani kila ninapoingia sehem yeyote kwenye app inaleta ujumbe huo',seen.memory);
+    assert.match(again.body,/Kinaweza kurudi ukifungua sehemu nyingine/);
+    assert.doesNotMatch(again.body,/Omada Controller|Pending/);
+    const existing = await say('Ndiyo',again.memory,[{direction:'outbound',body:again.body}]);
+    assert.match(existing.body,/Devices.*AP inaonekana kwenye orodha/);
+  });
+
 test('a readable fleet screenshot answers the device status and keeps the controller check in context',
   { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
     const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="280">
