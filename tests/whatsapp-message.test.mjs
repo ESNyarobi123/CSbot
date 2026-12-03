@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { whatsappMessageText, emptyWhatsAppRichMessage } from '../dist/whatsapp-message.js';
+import { whatsappMessageText, emptyWhatsAppRichMessage, supportMessageContext, taggedSupportConversation } from '../dist/whatsapp-message.js';
 
 test('WhatsApp templates and interactive responses retain visible customer text', () => {
   assert.equal(whatsappMessageText({ templateMessage: { hydratedTemplate: { hydratedContentText: ' Naomba bei ya EAP 650 ' } } }),
@@ -23,4 +23,25 @@ test('empty rich messages never interpret internal metadata as the customer requ
   assert.equal(emptyWhatsAppRichMessage('[WhatsApp interactiveResponse]'), true);
   assert.equal(emptyWhatsAppRichMessage('[WhatsApp template]\nBei gani?'), false);
   assert.equal(emptyWhatsAppRichMessage('[WhatsApp image]'), false);
+});
+
+test('a reply to an alert photo and a new quoted photo use the correct quote and attachment', () => {
+  const oldPhoto = { mimetype: 'image/png' };
+  const contextInfo = { stanzaId:'case-alert', quotedMessage:{ imageMessage:oldPhoto } };
+  const text = supportMessageContext({ extendedTextMessage:{ text:'Solved',contextInfo } });
+  assert.equal(text.context.stanzaId,'case-alert');
+  assert.equal(text.image,undefined);
+  const newPhoto = { mimetype:'image/jpeg',caption:'Mjibu hivi: Hii ni hali ya kifaa.',contextInfo };
+  const image = supportMessageContext({ imageMessage:newPhoto });
+  assert.equal(image.image,newPhoto);
+  assert.equal(image.body,newPhoto.caption);
+  assert.equal(supportMessageContext({ imageMessage:{ caption:'Tume solve' } }),undefined);
+});
+
+test('an unquoted group update requires a real bot mention and exactly one case reference', () => {
+  assert.deepEqual(taggedSupportConversation('@255700100002 chat #12 Solved',true),
+    {conversationId:'12',body:'@255700100002  Solved'});
+  assert.equal(taggedSupportConversation('@255700100002 chat #12 Solved',false),undefined);
+  assert.equal(taggedSupportConversation('@255700100002 Solved',true),undefined);
+  assert.equal(taggedSupportConversation('@255700100002 chat #12 chat #34 Solved',true),undefined);
 });

@@ -13,7 +13,7 @@ import { seal } from './secrets.js';
 import { protectSignalLogs } from './signal-log.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
-import { emptyWhatsAppRichMessage, whatsappMessageText } from './whatsapp-message.js';
+import { emptyWhatsAppRichMessage, supportMessageContext, taggedSupportConversation, whatsappMessageText } from './whatsapp-message.js';
 import { classifyWhatsAppUpsert, reconnectWindow } from './whatsapp-upsert.js';
 
 interface Account {
@@ -210,20 +210,28 @@ class Session {
 
   private async consumeAlertGroupReply(socket: Socket, message: WAMessage, groupJid: string, providerId: string) {
     const participant = message.key.participant;
-    const text = normalizeMessageContent(message.message)?.extendedTextMessage;
-    const quote = text?.contextInfo;
+    const reply = supportMessageContext(normalizeMessageContent(message.message));
+    const image = reply?.image;
     const elapsed = Date.now() - Number(message.messageTimestamp) * 1000;
     if (!participant || (!isPnUser(participant) && !isLidUser(participant)) ||
-        !text?.text?.trim() || !quote?.stanzaId || (quote.remoteJid && quote.remoteJid !== groupJid) ||
+        !reply || (!reply.body && !image) || (reply.context.remoteJid && reply.context.remoteJid !== groupJid) ||
         !Number.isFinite(elapsed) || elapsed < -30_000 || elapsed > 10 * 60_000) return;
+    const self = [socket.user?.id, socket.user?.lid, socket.user?.phoneNumber,
+      this.account.phone ? this.account.phone + '@s.whatsapp.net' : undefined]
+      .filter((jid): jid is string => Boolean(jid)).map(jid => jidNormalizedUser(jid));
+    const tagged = reply.context.stanzaId ? undefined : taggedSupportConversation(reply.body,
+      reply.context.mentionedJid?.some(jid => self.includes(jidNormalizedUser(jid))) ?? false);
+    if (!reply.context.stanzaId && !tagged) return;
     const jid = jidNormalizedUser(participant);
     const alternate = isLidUser(jid) && (message.key.participantAlt ||
       await socket.signalRepository.lidMapping.getPNForLID(jid));
     await ingest({
       accountId: this.account.id, sessionVersion: this.account.session_version,
       groupJid, providerId, jid, alternateJid: alternate && isPnUser(alternate) ? jidNormalizedUser(alternate) : undefined,
-      body: text.text.trim().slice(0, 3500), kind: 'text',
-      occurredAt: new Date(Number(message.messageTimestamp) * 1000), quotedProviderId: quote.stanzaId,
+      body: (tagged?.body ?? reply.body).slice(0, 3500), kind: image ? 'image' : 'text',
+      occurredAt: new Date(Number(message.messageTimestamp) * 1000), quotedProviderId: reply.context.stanzaId ?? undefined,
+      taggedConversationId: tagged?.conversationId,
+      fetchSupportImage: image ? () => this.readImage(image) : undefined,
     });
   }
 

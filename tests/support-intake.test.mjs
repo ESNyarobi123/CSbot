@@ -10,6 +10,19 @@ const { supportIntake, supportQuestion, supportSummary, emailOf } = await import
 const { relevantKnowledge } = await import('../dist/assistant.js');
 const { supportProgress, handoffPrompt, handoffPromptResponse } = await import('../dist/support.js');
 const { handleHandoffFeedback } = await import('../dist/store.js');
+const { adminSupportAction } = await import('../dist/admin-support.js');
+
+test('group assignments stay internal while a tagged resolution still reaches support routing', () => {
+  for (const body of ['@255700100009 shughulikia hili', 'Naomba Asha ashughulikie case hii', 'John please fix this',
+    '@255700100009', 'Solved? @255700100009', 'Sawa', '👍']) {
+    assert.deepEqual(adminSupportAction(body,true),{kind:'internal'}, body);
+  }
+  assert.deepEqual(adminSupportAction('@255700100009 Solved',true),{kind:'resolved',text:''});
+  assert.deepEqual(adminSupportAction('Tume solve, portal inafunguka sasa @255700100009',true),
+    {kind:'resolved',text:'portal inafunguka sasa'});
+  assert.deepEqual(adminSupportAction('@255700100009 Mjibu hivi: Unaweza kujaribu tena?',true),
+    {kind:'reply',text:'Unaweza kujaribu tena?'});
+});
 
 const sw = (text) => text;
 const say = (swText, _en) => swText;

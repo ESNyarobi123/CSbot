@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { log, row, transaction } from './db.js';
-import { understandAdminSupportReply } from './admin-support.js';
+import { adminSupportAction, understandAdminSupportReply } from './admin-support.js';
 import { isAlertGroupJid } from './jid.js';
 import { handoffPrompt, handoffPromptResponse, supportAdminMessage, type SupportAlertStatus } from './support.js';
 import type { SharedNetworkContext } from './installation-guide.js';
@@ -135,6 +135,8 @@ export interface Incoming {
   sessionVersion?: number;
   quotedProviderId?: string;
   groupJid?: string;
+  taggedConversationId?: string;
+  fetchSupportImage?: () => Promise<Incoming['image']>;
 }
 
 export function phoneOf(jid: string) {
@@ -156,12 +158,14 @@ export async function ingest(message: Incoming) {
       'SELECT 1 FROM outbound WHERE account_id=$1 AND provider_id=$2', [accountId, message.providerId])) return;
     const aliases = [...new Set([jid, message.alternateJid].filter((value): value is string => Boolean(value)))];
     const phone = aliases.map(phoneOf).find(Boolean) ?? null;
+    const supportReplyKind = message.kind === 'text' || Boolean(message.groupJid && message.kind === 'image');
+    const supportAnchor = message.quotedProviderId || message.groupJid && message.taggedConversationId;
     if (message.groupJid && (!isAlertGroupJid(message.groupJid) ||
         !account.group_allowed || fromMe || historical || message.recovered ||
-        !phone || message.kind !== 'text' || !message.quotedProviderId)) return;
+        !phone || !supportReplyKind || !supportAnchor)) return;
     if (!fromMe && phone && await row(client, 'SELECT 1 FROM admin_numbers WHERE account_id=$1 AND phone=$2',
       [accountId, phone])) {
-      if (!historical && message.kind === 'text' && message.quotedProviderId) {
+      if (!historical && supportReplyKind && supportAnchor) {
         await applyAdminSupportReply(client, message, phone);
       }
       if (!historical) log.info({ account: accountId }, 'WhatsApp inbound routed to admin handling');
@@ -285,10 +289,14 @@ async function applyAdminSupportReply(client: PoolClient, message: Incoming, pho
   const alertJid = message.groupJid ?? phone + '@s.whatsapp.net';
   const alert = await row<{ conversation_id: string; alert_at: string }>(client, `SELECT conversation_id,
     created_at::text AS alert_at FROM outbound
-    WHERE account_id=$1 AND jid=$2 AND provider_id=$3 AND origin='alert'
-      AND support_reply AND state='sent'`,
-  [message.accountId, alertJid, message.quotedProviderId]);
+    WHERE account_id=$1 AND jid=$2 AND origin='alert' AND support_reply AND state='sent'
+      AND (provider_id=$3 OR ($3::text IS NULL AND conversation_id=$4::bigint))
+    ORDER BY created_at DESC,id DESC LIMIT 1`,
+  [message.accountId, alertJid, message.quotedProviderId ?? null, message.groupJid ? message.taggedConversationId ?? null : null]);
   if (!alert) return;
+  const group = Boolean(message.groupJid);
+  const exact = adminSupportAction(message.body, group);
+  if (exact?.kind === 'internal') return;
 
   const conversation = await row<Conversation>(client, `SELECT * FROM conversations
     WHERE id=$1 AND account_id=$2 FOR NO KEY UPDATE`, [alert.conversation_id, message.accountId]);
@@ -315,7 +323,8 @@ async function applyAdminSupportReply(client: PoolClient, message: Incoming, pho
     await confirm('Mteja amesitisha ujumbe wa bot. Taarifa haijatumwa.');
     return;
   }
-  const action = await understandAdminSupportReply(message.body);
+  const action = exact ?? await understandAdminSupportReply(message.body, group);
+  if (action?.kind === 'internal') return;
   if (!action) {
     await confirm('Niambie kama suala limetatuliwa, taarifa gani zinahitajika, au ujumbe gani nimfikishie mteja.');
     return;
@@ -331,9 +340,15 @@ async function applyAdminSupportReply(client: PoolClient, message: Incoming, pho
         english ? 'Could you try it again and tell us whether it’s working now?'
           : 'Unaweza kujaribu tena kisha utuambie kama sasa inafanya kazi?',
       ].filter(Boolean).join('\n\n');
+  const image = group && message.kind === 'image' ? message.image ?? await message.fetchSupportImage?.() : undefined;
+  const attachment = image && await row<{ id: string }>(client, `INSERT INTO media
+    (account_id,conversation_id,provider_id,kind,mimetype,bytes,size)
+    VALUES ($1,$2,$3,'image',$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
+  [message.accountId, conversation.id, message.providerId, image.mimetype, image.bytes, image.bytes.length]);
   const queued = await enqueue(client, {
     accountId: message.accountId, conversationId: conversation.id, jid: to,
-    origin: 'admin', body: body.slice(0, 3500), requestKey,
+    origin: 'admin', body: body.slice(0, attachment ? 1000 : 3500), requestKey,
+    imageUrl: attachment ? 'csbot-media:' + attachment.id : undefined,
   });
   if (!queued) return;
   if (action.kind === 'resolved') {
@@ -344,7 +359,8 @@ async function applyAdminSupportReply(client: PoolClient, message: Incoming, pho
     await client.query(`UPDATE conversations SET memory=memory || $2::jsonb,updated_at=now() WHERE id=$1`,
       [conversation.id, { supportUpdate: { status: 'details', alertAt: alert.alert_at, owner: phone } }]);
   }
-  await confirm(`Taarifa imewekwa kwenye foleni ya WhatsApp kwa mteja wa chat #${conversation.id}.`);
+  await confirm(`Taarifa imewekwa kwenye foleni ya WhatsApp kwa mteja wa chat #${conversation.id}.` +
+    (message.kind === 'image' && !attachment ? ' Picha haikuweza kuambatanishwa.' : ''));
 }
 
 export async function copyInvoiceToAdmins(
@@ -441,7 +457,8 @@ export async function alertAdmins(
   for (const group of groups) await enqueue(client, {
     accountId, conversationId: id, jid: group.jid, origin: 'alert', imageUrl, supportReply,
     body: supportReply
-      ? body + '\n\nAdmin aliyeidhinishwa anaweza kutumia Reply kwenye arifa hii kutoa taarifa kwa mteja.'
+      ? body + '\n\nAdmin aliyeidhinishwa anaweza kutumia Reply au kutag CSbot pamoja na chat #' + id +
+        '. Ukiambatanisha picha, ongeza maelezo kama “Tume solve” au “Mjibu hivi …”.'
       : body,
   });
   return true;
