@@ -5,6 +5,8 @@ import type { Conversation } from './store.js';
 
 type Say = (sw: string, en: string) => string;
 
+export type BalanceComparison = { previous: number; current: number; currency?: string };
+
 const withdrawal = /\b(?:withdraw(?:als?|ing)?|cash[ -]?out|payout|kutoa|kuto|nikitoa|ukitoa|wakitoa|nitoaje)\b|\byakutoa\b/i;
 const fees = /\b(?:makato|ada|fee[s]?|charges?|gharama)\b/i;
 const payment = /\b(?:payment[s]?|gateway|malipo|[au]nalipia|[au]nalipa)\b/i;
@@ -142,6 +144,42 @@ export function paymentDetailsForReview(text: string, question?: string) {
   if (shortReply) return `Tarehe ${shortReply[1]} · Kiasi ${shortReply[2].replace(/[.!]+$/, '')}`;
 }
 
+export function reportedBalanceComparison(text: string): BalanceComparison | undefined {
+  if (!/\b(?:salio|wallet|pochi|akaunti?|account|balance)\b/i.test(text) ||
+      /\b(?:bei|price|invoice|quotation|bajeti|budget|m[ -]?pesa|airtel money|tigo pesa|mixx by yas|bank|benki)\b/i.test(text)) return;
+  const before = /\b(?:jana|awali|mwanzo|yesterday|previously|previous balance|before)\b/i.exec(text);
+  if (!before || before.index > 150) return;
+  const after = /\b(?:leo|sasa|today|now|current balance)\b/i.exec(text.slice(before.index + before[0].length));
+  if (!after || after.index > 220) return;
+  const start = before.index + before[0].length;
+  const readAmount = (part: string) => {
+    const clean = part.split(/\b(?:otp|pin|nenosiri|password|verification code)\b/i, 1)[0];
+    const matches = [...clean.matchAll(/\b(?:(TZS|TSH|KES|UGX|USD|shilingi)\s*)?(\d{1,3}(?:(?:,\d{3})+|(?:[ \u00a0]\d{3})+)(?:\.\d{1,2})?|\d{1,10}(?:\.\d{1,2})?)(?:\s*(TZS|TSH|KES|UGX|USD|shilingi))?\b/gi)];
+    if (matches.length !== 1 || /[-−]\s*\d/.test(clean)) return;
+    const [, prefix, digits, suffix] = matches[0];
+    const value = Number(digits.replace(/[,\s]/g, ''));
+    const currency = (prefix ?? suffix)?.toUpperCase().replace(/^(?:TSH|SHILINGI)$/, 'TZS');
+    if (Number.isSafeInteger(Math.round(value * 100))) return { value, currency };
+  };
+  const earlier = readAmount(text.slice(start, start + after.index));
+  const later = readAmount(text.slice(start + after.index + after[0].length));
+  if (!earlier || !later || earlier.value === later.value ||
+      earlier.currency && later.currency && earlier.currency !== later.currency) return;
+  return { previous: earlier.value, current: later.value, currency: earlier.currency ?? later.currency };
+}
+
+export function balanceComparisonFollowUp(text: string) {
+  return /\b(?:imeenda wapi|zimeenda wapi|imepotelea wapi|where (?:did|has) .{0,40}(?:go|gone)|what (?:caused|explains) (?:this|the) difference|(?:kwanini|mbona) .{0,30}(?:imepungua|limepungua))\b/i.test(text) &&
+    /\b(?:salio|pesa|hela|fedha|tofauti|buku|elfu|amount|balance|money|funds|difference|thousand)\b/i.test(text);
+}
+
+export function balanceComparisonLabels(comparison: BalanceComparison) {
+  const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+  const label = (value: number) => (comparison.currency ? comparison.currency + ' ' : '') + number.format(value);
+  const difference = Math.abs(Math.round(comparison.previous * 100) - Math.round(comparison.current * 100)) / 100;
+  return { previous: label(comparison.previous), current: label(comparison.current), difference: label(difference) };
+}
+
 export function voucherCheckoutContext(text: string, support: Conversation['memory']['support']) {
   if (support?.waitingFor !== 'check') return false;
   const system = systemFrom(text);
@@ -185,7 +223,12 @@ export function withdrawalScreenshotReply(memory: Conversation['memory'], eviden
   };
 }
 
-export type PaymentHelpContext = { kind: 'destination' | 'withdrawal' | 'withdrawal_navigation' | 'balance'; system: ReturnType<typeof systemFrom> };
+export type PaymentHelpContext = {
+  kind: 'destination' | 'withdrawal' | 'withdrawal_navigation' | 'balance';
+  system: ReturnType<typeof systemFrom>;
+  comparison?: BalanceComparison;
+  comparisonSubmitted?: true;
+};
 
 /** Explain collection and payout from the customer's point in the payment flow. */
 export function paymentHelp(

@@ -1,5 +1,5 @@
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -24,7 +24,7 @@ import { passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
 import { referencedPhotoIds, referencesImageContext, type IncomingPhoto } from './product-photo.js';
-import { asksAboutPendingFunds, openWithdrawalCase, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
+import { asksAboutPendingFunds, balanceComparisonFollowUp, openWithdrawalCase, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
 
 interface Presence { accountId: string; jid: string }
 
@@ -310,6 +310,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const paymentContext = conversation.memory.dashboardQuestion ?? (!hasPhoto &&
         (openWithdrawalCase(conversation.memory) || priorRequest && pendingWithdrawalTurn(priorRequest)) ? 'pending_withdrawal_details' : undefined);
       const paymentQuestion = reportsUnauthorizedPayment(newest) ||
+        reportedBalanceComparison(newest) ||
+        conversation.memory.paymentHelp?.comparison && (balanceComparisonFollowUp(newest) || supportSystemAnswer(newest)) ||
         symptomOf(newest) === 'paid_access_rejoin' ||
         !hasPhoto && symptomOf(conversation.memory.support?.problem ?? '') === 'paid_access_rejoin' && paidRejoinObservation(newest) ||
         (!hasPhoto && voucherCheckoutObservation(newest, conversation.memory)) ||

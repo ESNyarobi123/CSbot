@@ -24,7 +24,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, asksNextSupportStep, confirmsActivePlanDuringDeviceCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1491,7 +1491,58 @@ async function answer(
         'Let’s start with the busiest areas. How many people do you expect online at the same time?'),
       memory: { ...memory, language } };
     }
-    if (reportsUnauthorizedPayment(newest)) {
+    const unexpectedPayment = reportsUnauthorizedPayment(newest);
+    if (!newSite && !unexpectedPayment && !quotationWords.test(newest)) {
+      const prior = pendingPaymentHelp?.kind === 'balance' ? pendingPaymentHelp : undefined;
+      const observed = reportedBalanceComparison(newest);
+      const platformAnswer = supportSystemAnswer(newest);
+      const balanceFollowUp = balanceComparisonFollowUp(newest);
+      let historicalComparison;
+      if (!prior?.comparison && balanceFollowUp) {
+        for (const line of history.filter(line => line.direction === 'inbound').slice(-3).reverse()) {
+          if (balanceComparisonFollowUp(line.body)) continue;
+          historicalComparison = reportedBalanceComparison(line.body);
+          break;
+        }
+      }
+      const comparison = observed ?? (platformAnswer || balanceFollowUp ? prior?.comparison ?? historicalComparison : undefined);
+      if (comparison) {
+        const system = systemFrom(newest) || prior?.system || memory.systemInUse || confirmedSystemInHistory(history) || '';
+        const identical = prior?.comparison?.previous === comparison.previous && prior.comparison.current === comparison.current &&
+          (prior.comparison.currency === comparison.currency || !comparison.currency);
+        const retained = identical && prior.comparison ? prior.comparison : comparison;
+        const amounts = balanceComparisonLabels(retained);
+        memory.paymentHelp = { kind: 'balance', comparison: retained, system };
+        const summary = say(
+          'Salio limebadilika kutoka ' + amounts.previous + ' hadi ' + amounts.current + '. Tofauti ni ' + amounts.difference + '.',
+          'The balance changed from ' + amounts.previous + ' to ' + amounts.current + ', a difference of ' + amounts.difference + '.');
+        if (!system) return { body: summary + ' ' + say(
+          'Salio hilo lipo kwenye WoteFy au LubFy?',
+          'Is that balance in WoteFy or LubFy?'), memory: { ...memory, language } };
+        memory.paymentHelp.comparisonSubmitted = true;
+        if (identical && prior.comparisonSubmitted && prior.system === system) {
+          const closed = memory.supportUpdate?.status === 'resolved';
+          return { body: summary + ' ' + (closed ? say(
+            'Timu tayari ilishughulikia taarifa hii. Kama bado unaona tofauti kwenye akaunti, niambie hapa.',
+            'The team has already handled this report. If you still see a difference in your account, tell me here.') : say(
+            'Timu tayari ina kiasi hicho kwa ajili ya ukaguzi wa miamala.',
+            'The team already has those amounts for its transaction review.')), memory: { ...memory, language } };
+        }
+        memory.lastSupport = {
+          problem: 'Mteja ameripoti tofauti ya salio la akaunti.',
+          system, checkResult: 'Salio la awali ' + amounts.previous + ' · Salio la sasa ' + amounts.current + ' · Tofauti ' + amounts.difference,
+        };
+        delete memory.support;
+        delete memory.supportUpdate;
+        delete memory.diagnosticRequest;
+        delete memory.dashboardQuestion;
+        return { body: summary + ' ' + say(
+          'Nimepeleka kiasi hicho kwa timu ili ikague historia ya miamala.',
+          'I’ve shared those amounts with the team so they can check the transaction history.'),
+        memory: { ...memory, language }, handoff: true, supportAlert: 'payment_review' };
+      }
+    }
+    if (unexpectedPayment) {
       const problem = say('Mteja ameripoti muamala ambao hakuidhinisha.', 'Customer reports a transaction they did not authorize.');
       const details = paymentDisputeDetails(newest);
       const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system ||

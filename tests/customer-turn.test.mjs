@@ -989,6 +989,43 @@ test('wallet discrepancy guidance diagnoses the balance before gathering payment
   assert.equal(unauthorized.supportAlert, 'payment_dispute');
 });
 
+test('a balance comparison keeps the reported amounts and waits only for a missing platform', async () => {
+  const { reportedBalanceComparison } = await import('../dist/payment-help.js');
+  const report = 'Jana kwenye akaunt yangu kulikuwa na 20500,ila Leo nimekuta 19500';
+  const followUp = 'buku yangu imeenda wapi';
+  assert.deepEqual(reportedBalanceComparison(report),{previous:20500,current:19500,currency:undefined});
+  assert.deepEqual(reportedBalanceComparison('Yesterday my wallet showed USD 20.50. Today it shows USD 19.75. OTP 123456'),
+    {previous:20.5,current:19.75,currency:'USD'});
+  assert.equal(reportedBalanceComparison('Jana salio TZS 20,500, leo USD 19'),undefined);
+  assert.equal(reportedBalanceComparison('Jana niliuliza bei ya router 20500, leo salio ni 19500'),undefined);
+  assert.equal(reportedBalanceComparison('Jana M-Pesa ilikuwa na 20500, leo akaunti ina 19500'),undefined);
+  const first = await say(report);
+  assert.match(first.body,/20,500.*19,500.*1,000.*WoteFy au LubFy/);
+  assert.doesNotMatch(first.body,/TZS|Nimepeleka/);
+  assert.equal(first.handoff,undefined);
+  const repeat = await say(followUp,first.memory);
+  assert.equal(repeat.body,first.body);
+  const recovered = await say(followUp,{},[
+    {direction:'inbound',body:report},
+    {direction:'outbound',body:'Unaweza kufafanua?'},
+    {direction:'inbound',body:followUp},
+    {direction:'outbound',body:'Niambie unauliza nini?'},
+  ]);
+  assert.equal(recovered.body,first.body);
+  const submitted = await say('LubFy',repeat.memory);
+  assert.equal(submitted.handoff,true);
+  assert.equal(submitted.supportAlert,'payment_review');
+  assert.equal(submitted.memory.lastSupport.system,'lubfy');
+  assert.match(submitted.memory.lastSupport.checkResult,/20,500.*19,500.*1,000/);
+  const after = await say(followUp,submitted.memory);
+  assert.match(after.body,/Timu tayari ina kiasi/);
+  assert.equal(after.handoff,undefined);
+  const english = await say('Yesterday my wallet showed USD 20.50. Today it shows USD 19.75. OTP 123456',
+    {preferredLanguage:'en',systemInUse:'wotefy'});
+  assert.match(english.body,/difference of USD 0\.75/);
+  assert.doesNotMatch(english.memory.lastSupport.checkResult,/123456/);
+});
+
 test('a short Pending reply during a portal check clarifies the screen and follows either answer', async () => {
   const support = { problem: 'Inachelewa kufunguka portal kwa mteja tatizo nini', system: 'wotefy', waitingFor: 'check', evidenceMediaId: '44' };
   const first = await say('Pending naona', { language: 'sw', support });
