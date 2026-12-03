@@ -10,10 +10,10 @@ const sameAccountEmail = /^(?:email|imeli|barua pepe)(?:\s+(?:yangu|yang))?\s+(?
 const noSystemName = /\b(?:sijui (?:ni )?(?:mfumo|upi|gani)|sikumbuki (?:mfumo|jina)|not sure which|don.t know (?:which|the system))\b/i;
 
 export function supportIntroductionOnly(text: string) {
-  const intro = /^(?:(?:hi|hello|hey|habari|mambo)[,.! ]+)?(?:(?:(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\s+)?support[,.! ]+)?(?:i\s+(?:need|would like)\s+(?:help|assistance)(?:\s+with)?|(?:nahitaji|naomba)\s+msaada(?:\s+kuhusu\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy))?)\b/i.exec(text.trim());
+  const intro = /^(?:(?:hi|hello|hey|habari|mambo)(?:\s+[\p{L}\p{N}_-]{2,24}(?=[,.!]))?[,.! ]+)?(?:(?:(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\s+)?support[,.! ]+)?(?:i\s+(?:need|would like)\s+(?:help|assistance)(?:\s+with)?|(?:nahitaji|naomba)\s+msaada(?:\s+kuhusu\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy))?)\b/iu.exec(text.trim());
   if (!intro) return false;
   const rest = text.trim().slice(intro[0].length).replace(/^[\s:,.!?–—-]+/, '');
-  return !rest || smallTalkOnly(rest);
+  return !rest || smallTalkOnly(rest) || supportSystemAnswer(rest);
 }
 
 export function supportSystemAnswer(text: string) {
@@ -212,7 +212,7 @@ export function asksHowToCheck(text: string) {
 }
 
 export function asksNextSupportStep(text: string) {
-  return /^(?:(?:sawa|ok(?:ay)?|sasa|mkuu|kaka|so)[,. ]+)*(?:ni\s*fanye(?:je|\s+(?:nini|nn|vipi))|what (?:should|can|do) i do(?: next| now)?)(?:\s+(?:mkuu|kaka|boss|please|sasa))?[.!? ]*$/i.test(text.trim());
+  return /^(?:(?:sawa|ok(?:ay)?|sasa|mkuu|kaka|so|please)[,. ]+)*(?:ni\s*fanye(?:je|\s+(?:nini|nn|vipi))|what (?:should|can|do) i do(?: next| now)?|(?:give me|show me|tell me) (?:the )?(?:process|steps|instructions)|(?:naomba|nipe|nionyeshe|nioneshe) (?:process|hatua(?: zake)?|maelekezo))(?:(?:[,. ]+)(?:mkuu|kaka|boss|please|sasa|tafadhali))?[.!? ]*$/i.test(text.trim());
 }
 
 export function supportCheckPending(text: string) {
@@ -253,7 +253,7 @@ export function guestDevicePortalStep(text: string, pending = false) {
   const namedDevice = streamingDevice.test(text);
   const namedButton = guestDeviceButton.test(text);
   if (!namedButton && /\b(?:bei|price|stock|mnauza|ninunue|buy|invoice|quotation)\b/i.test(text)) return;
-  const asksSetup = namedDevice && /\b(?:portal|vocha|voucher|wi[ -]?fi|jinsi|jinzi|jinsy|kuung\w*|unganish\w*|connect\w*|setup|set up)\b/i.test(text);
+  const asksSetup = namedDevice && /\b(?:portal|vocha|voucher|wi[ -]?fi|jinsi|jinzi|jinsy|kuung\w*|unganish\w*|(?:ku)?connect\w*|setup|set up)\b/i.test(text);
   if (!namedButton && !asksSetup && !pending) return;
   if (!namedButton && pending && /\b(?:simu|phone)\b/i.test(text) && /\b(?:portal|ukurasa wa vocha|voucher page)\b/i.test(text) &&
       /\b(?:haifunguki|haufunguki|haitokei|haionekani|doesn.t (?:open|appear)|won.t (?:open|appear))\b/i.test(text)) return 'phone_portal';
@@ -262,7 +262,7 @@ export function guestDevicePortalStep(text: string, pending = false) {
   if (/\b(?:haionekani|haipo kwenye orodha|sioni (?:kifaa|tv|kwenye orodha)|siioni|doesn.t (?:show up|appear)|not (?:listed|showing)|can.t find)\b/i.test(text)) return 'missing';
   if (/\b(?:nimelipa|imeshalipiwa|vocha imekubali|paid|voucher (?:was )?accepted)\b/i.test(text) &&
       /\b(?:bado|still|offline|haijaunganishwa|not connected)\b/i.test(text)) return 'after_payment';
-  if (namedButton || asksSetup || pending && supportSystemAnswer(text)) return 'overview';
+  if (namedButton || asksSetup || pending && (supportSystemAnswer(text) || asksNextSupportStep(text))) return 'overview';
 }
 
 export function guestDevicePortalHelp(step: NonNullable<ReturnType<typeof guestDevicePortalStep>>, say: Say) {

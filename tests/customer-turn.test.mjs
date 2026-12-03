@@ -64,6 +64,32 @@ test('the portal TV setup request is answered from the shared device flow even w
   assert.equal(unrelated.memory.guestDeviceSetup,undefined);
 });
 
+test('a short request for the process resumes the TV setup across mixed-language turns', async () => {
+  const oldSupport = {system:'lubfy',waitingFor:'check',problem:'tell me how much bandwidth is beeing used on my site 1'};
+  const opening = await say('Hi Boke, I need help with LubFy.',{language:'en',support:oldSupport});
+  assert.equal(opening.handoff,undefined);
+  assert.deepEqual(opening.memory.support,oldSupport);
+  const ask = 'Hey naomba process ya kuconnect TV';
+  const initial = await say(ask,opening.memory);
+  assert.match(initial.body,/Weka TV au kifaa cha kutiririsha|Set up a TV or streaming device/);
+  assert.equal(initial.handoff,undefined);
+  const continuation = await say('Give me the Process',initial.memory);
+  assert.match(continuation.body,/Set up a TV or streaming device.*voucher/s);
+  assert.equal(continuation.handoff,undefined);
+  assert.deepEqual(continuation.memory.support,oldSupport);
+  const recovered = await say('Give me the Process',{language:'en',support:oldSupport},[
+    {direction:'inbound',body:ask},{direction:'outbound',body:'What happens when you try to use LubFy?'},
+  ]);
+  assert.match(recovered.body,/Set up a TV or streaming device/);
+  assert.equal(recovered.handoff,undefined);
+  const unrelated = await say('Give me the Process for creating vouchers',initial.memory);
+  assert.doesNotMatch(unrelated.body,/Set up a TV or streaming device|Weka TV au kifaa cha kutiririsha/);
+  const otherCheck = { ...oldSupport, checkInstruction:'Open the site analytics and choose the usage period.' };
+  const next = await say('Give me the Process',{language:'en',support:otherCheck});
+  assert.equal(next.body,otherCheck.checkInstruction);
+  assert.equal(next.handoff,undefined);
+});
+
 test('an owner locating the model on the device goes straight to the label', async () => {
   const position = await say('Model inapatikana sehemu ipi kwenye kifaa changu? Nielekeze ili nikutumie kiongozi wangu');
   assert.match(position.body, /stika iliyo chini au nyuma.*Model No/);
