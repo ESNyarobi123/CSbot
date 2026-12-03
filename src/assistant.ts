@@ -2008,10 +2008,14 @@ async function answer(
     const previousDashboardText = recentCustomerRequest(history) ?? previousCustomerText;
     const previousTopic = previousDashboardText && dashboardTopic(previousDashboardText);
     const followsPackageEdit = previousTopic === 'package_change' || previousTopic === 'portal_packages';
+    const renewalReply = lastReply?.direction === 'outbound' &&
+      /^(?:Ingia kwenye (?:akaunti yako ya WoteFy|LubFy)|Sign in to (?:WoteFy|LubFy)|Kwa WoteFy, ukilipia mpango mapema|On WoteFy, an early renewal|Uki-renew mwenyewe kupitia \*Billing\* ya LubFy|When you renew directly in LubFy)/i.test(lastReply.body)
+      ? lastReply.body : undefined;
+    const followsRenewal = previousTopic === 'subscription_renewal' || previousTopic === 'subscription_renewal_timing' || Boolean(renewalReply);
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);
     const dashboardContext = pendingDashboard ||
       (previousQuestion === 'site_discovery' || previousQuestion === 'network_address' ? previousQuestion : undefined);
-    const requestedTopic = !photo ? dashboardTopic(newest, dashboardContext, followsPackageEdit) : undefined;
+    const requestedTopic = !photo ? dashboardTopic(newest, dashboardContext, followsPackageEdit, followsRenewal) : undefined;
     const revisitingPackage = requestedTopic === 'package_change' && previousTopic === 'portal_packages';
     const topic = revisitingPackage ? previousTopic : requestedTopic;
     if (topic) {
@@ -2021,7 +2025,8 @@ async function answer(
       const previousPackageSystem = topic === 'portal_packages' && followsPackageEdit && previousDashboardText ? systemFrom(previousDashboardText) : '';
       const previousAddressSystem = topic === 'controller_address' && dashboardContext === 'network_address' && previousDashboardText
         ? systemFrom(previousDashboardText) : '';
-      const renewalSystem = topic === 'subscription_renewal' && !newSite
+      const renewal = topic === 'subscription_renewal' || topic === 'subscription_renewal_timing';
+      const renewalSystem = renewal && !newSite
         ? memory.support?.system || (memory.handoffPending && memory.lastSupport?.system) ||
           (previousCustomerText && systemFrom(previousCustomerText)) : '';
       const referralSystem = topic === 'agent_referral' && !newSite
@@ -2029,10 +2034,10 @@ async function answer(
           .map(line => line.direction === 'inbound' ? systemFrom(line.body) : '').find(Boolean) : undefined;
       const statedSystem = systemFrom(newest);
       const system = topic === 'account_password' ? passwordSystemFor(newest) :
-        statedSystem || referralSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
+        statedSystem || (renewal && renewalReply && systemFrom(renewalReply)) || referralSystem || previousAddressSystem || ((editingPackage || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || memory.system ||
           (revisitingPackage && confirmedSystemInHistory(history)) ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
-      if (topic === 'subscription_renewal' && system) memory.system = system;
+      if (renewal && system) memory.system = system;
       if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
       if ((topic === 'package_change' || topic === 'speed_change' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;

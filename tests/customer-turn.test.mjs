@@ -1422,6 +1422,28 @@ test('an expired platform subscription gets renewal steps, distinct from voucher
   }
 });
 
+test('early renewal questions keep the date intent through platform selection and payment follow-ups', async () => {
+  const question = 'Kama Nita renew billing yangu kabla ya muda kuisha siku zangu zitasogezwa mbele?';
+  const clarification = await say(question);
+  assert.match(clarification.body,/WoteFy au LubFy.*siku zilizobaki/);
+  assert.equal(clarification.memory.dashboardQuestion,'renewal_timing_platform');
+  const selected = await say('Wotefy',clarification.memory);
+  assert.match(selected.body,/kipindi kipya kinaanza malipo yakithibitishwa.*Siku zilizobaki.*haziingii/);
+  assert.doesNotMatch(selected.body,/Renew & pay|checkout/);
+  const follow = 'Nikilipa kabla ya muda nitasogezezwa siku zangu mbele?\nMfano Bado siku 5 na nikaamua kulipa Leo tarehe 3 zitahesabika siku 35 kuisha?';
+  const oldHistory = [{direction:'inbound',body:question},{direction:'outbound',body:'Unatumia WoteFy au LubFy?'},
+    {direction:'inbound',body:'Wotefy'}, {direction:'outbound',body:'Ingia kwenye akaunti yako ya WoteFy na ufungue *Your WoteFy plan*.'}];
+  const recovered = await say(follow,{language:'sw',systemInUse:'lubfy'},oldHistory);
+  assert.match(recovered.body,/Kwa WoteFy.*Siku zilizobaki.*haziingii/);
+  assert.equal(recovered.memory.dashboardQuestion,undefined);
+  assert.equal(recovered.handoff,undefined);
+  const translated = await say('If I pay for my LubFy plan before it expires, will the remaining days roll over?', {language:'en'});
+  assert.match(translated.body,/LubFy.*when payment is confirmed.*not automatically added/);
+  const guest = await say('If a guest pays for a voucher before it expires, do the remaining days roll over?',selected.memory,
+    [{direction:'inbound',body:question},{direction:'outbound',body:selected.body}]);
+  assert.doesNotMatch(guest.body,/Your WoteFy plan|Siku zilizobaki kwenye mpango wa sasa/);
+});
+
 test('password help clarifies mailbox versus platform and never needs the customer’s password', async () => {
   const first = await say('Nataka kubadili password ya email',{language:'sw',systemInUse:'lubfy'});
   assert.match(first.body,/WoteFy au LubFy.*email yenyewe/);

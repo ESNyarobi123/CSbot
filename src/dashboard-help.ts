@@ -1,8 +1,8 @@
 import { supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'account_password', 'agent_referral', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'speed_change', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'renewal_timing_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -164,6 +164,15 @@ function subscriptionRenewal(text: string) {
   return (paymentSteps.test(text) && payingPlan.test(text)) || renewalTerms.test(text) &&
     (payingPlan.test(text) || /\b(?:renew|reactivat\w+|kuhuisha|kuongeza muda)\b/i.test(text));
 }
+
+function renewalTiming(text: string, followsRenewal: boolean) {
+  if (/\b(?:nimelipa|nimeshalipa|already paid|pending|vocha|vouchers?|kifurushi cha (?:mteja|wageni)|guest (?:pass|plan|package)|invoice|proforma)\b/i.test(text)) return false;
+  const platformPlan = accountPlan.test(text) || Boolean(systemFrom(text)) || /\b(?:billing(?: yangu| yetu| system| plan)|mpango wangu)\b/i.test(text);
+  const payment = /\b(?:renew\w*|kuhuisha|(?:ni(?:ki|ta|na)|ku)lip(?:a|ia)|pay(?:ing)?)\b/i.test(text);
+  const early = /\b(?:mapema|kabla (?:ya (?:muda|tarehe|kuisha)|muda|haijaisha|haujaisha)|early|before (?:it |the plan |my plan )?(?:expir\w*|end\w*|runs out))\b/i.test(text);
+  const period = /\b(?:siku (?:zangu|zetu|zilizobaki|zilizosalia)|bado siku\s*\d+|siku\s*\d+\s*(?:zimebaki|zilizobaki|kuisha)|muda (?:uliobaki|unaobaki|mpya)|tarehe (?:ya )?(?:mwisho|kuisha)|(?:kipindi|mwezi) mpya (?:unaanza|kinaanza|itaanza|utaanza)|itasogezwa|nitasogeze\w*|zitasogezwa|remaining (?:days|time)|days (?:left|remaining)|carry over|roll over|expiry date|when (?:will|does) (?:it|the new period) (?:start|end))\b/i.test(text);
+  return (platformPlan || followsRenewal) && (period && (payment || followsRenewal) || payment && early && !paymentSteps.test(text));
+}
 const duration = /\b(?:(saa|masaa|dakika|siku)\s*(\d{1,5})|(\d{1,5})\s*(hours?|hrs?|h|minutes?|mins?|days?))\b/gi;
 
 function requestedDuration(text: string) {
@@ -187,7 +196,7 @@ function discoveryLocation(text: string) {
     ? place : undefined;
 }
 
-export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false): DashboardTopic | undefined {
+export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false, followsRenewal = false): DashboardTopic | undefined {
   const trims = text.trim();
   if (pending === 'password_scope' && (platformAnswer.test(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
   if (pending === 'referral_platform' && platformAnswer.test(trims)) return 'agent_referral';
@@ -215,7 +224,9 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   const pricedVoucher = /\b(?:kifurushi|vifurushi|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
     /\b\d[\d,.]*\s*(?:tzs|shillings?|shilingi)?\s+(?:kifurushi|vocha|vouchers?|guest (?:pass|package))\b/i.test(text);
   if (asksAvailability && pricedVoucher && !accountPlan.test(text)) return 'voucher_availability';
-  if ((pending === 'renewal_platform' && platformAnswer.test(text.trim())) || subscriptionRenewal(text)) return 'subscription_renewal';
+  if ((pending === 'renewal_timing_platform' && platformAnswer.test(trims)) || renewalTiming(text, followsRenewal ||
+      pending === 'renewal_platform' || pending === 'renewal_timing_platform')) return 'subscription_renewal_timing';
+  if ((pending === 'renewal_platform' && platformAnswer.test(trims)) || subscriptionRenewal(text)) return 'subscription_renewal';
   const ip = ipAddress.test(text) || /\bserver (?:name|address|host)\b/i.test(text);
   const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|ipi|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
     /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:add?ress|ya (?:router|kifaa|controller|wan|wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)|for (?:wote[ -]?fy|lub[ -]?fy)))?[.!? ]*$/i.test(text);
@@ -301,6 +312,7 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'voucher_creation') return system ? 'voucher_creation_package' : 'voucher_creation_platform';
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'subscription_renewal' && !system) return 'renewal_platform';
+  if (topic === 'subscription_renewal_timing' && !system) return 'renewal_timing_platform';
   if (topic === 'agent_referral' && !system) return 'referral_platform';
   if (topic === 'account_password' && !system && !namedMailbox.test(text) && !mailboxAnswer.test(text.trim())) return 'password_scope';
   if (topic === 'site_discovery' || topic === 'arrival_sms' || topic === 'join_wifi_qr') return 'site_discovery';
@@ -430,6 +442,16 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
     return say(
       `Kwenye dashboard, fungua *Packages*, chagua kifurushi husika, kisha bonyeza ${edit}. Badilisha bei, muda au kiwango cha data unachotaka, kisha hifadhi. Hakiki mabadiliko kwenye portal ya site husika.`,
       `In your dashboard, open *Packages*, select the package, then click ${edit}. Edit the price, duration or data allowance and save. Check the change on that site’s portal.`);
+  }
+  if (topic === 'subscription_renewal_timing') {
+    if (system === 'wotefy') return say(
+      'Kwa WoteFy, ukilipia mpango mapema, kipindi kipya kinaanza malipo yakithibitishwa. Siku zilizobaki kwenye mpango wa sasa haziingii kwenye kipindi kipya. Tarehe ya mwisho itaonekana kwenye *Your WoteFy plan*.',
+      'On WoteFy, an early renewal starts a new period when payment is confirmed. Any days left on the current plan do not carry over. You can see the end date under *Your WoteFy plan*.');
+    if (system === 'lubfy') return say(
+      'Uki-renew mwenyewe kupitia *Billing* ya LubFy, kipindi kipya huanza malipo yakithibitishwa. Siku za mpango uliokuwa nao haziongezwi moja kwa moja. Angalia tarehe ya mwisho iliyo kwenye *Billing* ya akaunti yako.',
+      'When you renew directly in LubFy *Billing*, the new period starts when payment is confirmed. Days left on the previous plan are not automatically added. Check the end date under *Billing* in your account.');
+    return say('Unatumia WoteFy au LubFy? Nikijua mfumo, nitakueleza nini kinatokea kwa siku zilizobaki ukilipia mapema.',
+      'Are you using WoteFy or LubFy? I can then explain what happens to the days you have left if you renew early.');
   }
   if (topic === 'subscription_renewal') {
     if (system === 'wotefy') return say(
