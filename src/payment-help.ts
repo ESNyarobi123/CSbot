@@ -46,8 +46,9 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (reportedWithdrawal && (late.test(text) || pendingFunds.test(text))) return 'report';
   if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
-  if (/^(?:(?:ndi(?:y)?o|yes|sawa|yes indeed)[,. ]+)?(?:(?:pesa|hela|fedha|salio) (?:ili|ime|zime|li|lime)katwa|nimekatwa|(?:the )?(?:money|funds|balance) (?:was|were|has been) deducted)(?:\s+(?:tayari|kwenye wallet|already|from my wallet))?[.! ]*$/i.test(text.trim())) return 'debit_confirmed';
-  if (/^(?:hakuna sms(?: yeyote| yoyote)?|sijapata (?:sms|ujumbe)(?: wowote)?|no sms(?: at all)?|i (?:didn.t|haven.t) (?:get|receive) (?:an? )?sms)[.! ]*$/i.test(text.trim())) return 'no_receipt';
+  const followUp = text.trim().replace(/\s+/g, ' ');
+  if (/^(?:(?:ndi(?:y)?o|yes|sawa|yes indeed)[,. ]+)?(?:(?:pesa|hela|fedha|salio) (?:ili|ime|zime|li|lime)katwa|nimekatwa|(?:the )?(?:money|funds|balance) (?:was|were|has been) deducted)(?:\s+(?:tayari|kwenye wallet|already|from my wallet))?[.! ]*$/i.test(followUp)) return 'debit_confirmed';
+  if (/^(?:hakuna sms(?: yeyote| yoyote)?|sijapata (?:sms|ujumbe)(?: wowote)?|no sms(?: at all)?|i (?:didn.t|haven.t) (?:get|receive) (?:an? )?sms)[.! ]*$/i.test(followUp)) return 'no_receipt';
   if (/^(?:(?:na)?tak[ai]?\s+(?:itoke|ifike|zi(?:toke|fike))\s+(?:halk|haraka|sasa|mapema|leo)|(?:i need|i want) (?:it|the funds|the money) (?:now|today|urgently|as soon as possible))[.! ]*$/i.test(text.trim())) return 'urgent';
   const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|imeonyesha|inaandika|imeandika|ipo|iko|bado|it says|it shows|it is|i see|still)\s+)*(pending|completed|imekamilika)(?:\s+(?:(?:ni )?mu?da mrefu(?: sasa)?|(?:for )?a long time|naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
   if (status) return status === 'pending' ? 'pending_status' : 'completed_status';

@@ -1262,7 +1262,7 @@ test('voucher earnings guidance and payout evidence stay in their respective wit
   assert.equal(initial.memory.withdrawalDestinationConcern,true);
   assert.equal(initial.memory.withdrawalReportedStatus,'Pending');
   let turn = initial;
-  for (const follow of ['Ndiyo pesa imekatwa','Hakuna sms yeyote']) {
+  for (const follow of ['Ndiyo pesa imekatwa','Hakuna  sms yeyote']) {
     turn = await say(follow,turn.memory);
     assert.match(turn.body,/historia ya kutoa pesa.*tarehe na kiasi/);
     assert.equal(turn.memory.dashboardQuestion,'pending_withdrawal_details');
