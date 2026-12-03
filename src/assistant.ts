@@ -2496,11 +2496,19 @@ async function answer(
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
       if (read && read.confidence >= 0.75 && isPaymentSettingsImage(read))
         return understoodReply(read, { ...memory, language }, say, newest, mediaId);
+      if ('count' in photo && photo.count > 1 && usingPicturedItem(newest)) {
+        return { memory: { ...memory, language }, body: memory.support?.waitingFor === 'system'
+          ? say('Sawa, picha nimeiona. Je, unatumia WoteFy au LubFy?', 'Got it, I have the screenshot. Are you using WoteFy or LubFy?')
+          : say('Sawa. Unapoitumia, nini kinatokea au unaona ujumbe gani kwenye skrini?',
+            'Got it. What happens when you use it, or what message do you see on the screen?') };
+      }
+      const evidenceMediaId = memory.support?.waitingFor === 'system' && memory.support.evidenceMediaId
+        || mediaId || memory.support?.evidenceMediaId;
       return {
         body: say('Nimepokea picha. Niandikie jina la ukurasa au ujumbe unaoona kwenye sehemu unayotaka tuangalie.',
           'I received the image. Tell me the page title or the message shown in the part you want me to look at.'),
         memory: { ...memory, language, support: { waitingFor: 'problem', ...memory.support,
-          system: systemFrom(newest) || memory.support?.system, evidenceMediaId: mediaId ?? memory.support?.evidenceMediaId } },
+          system: systemFrom(newest) || memory.support?.system, evidenceMediaId } },
       };
     }
     if (!photo && /^(?:(?:acha|ngoja|je)\s+)?(?:nikutumie|nitakutumia|naweza (?:ku)?kutuma|naweza kutuma|can i send|i.ll send)\s+(?:(?:a|the)\s+)?(?:picha|screenshot|photo|picture)\b/i.test(newest.trim())) {

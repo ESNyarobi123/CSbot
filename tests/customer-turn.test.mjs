@@ -645,6 +645,12 @@ test('a captionless album uses one identifiable screenshot and links its evidenc
     assert.match(reply.body,/hitilafu.*WoteFy au LubFy/);
     assert.equal(reply.memory.support.problem,'Siwezi kuingia kwenye akaunti');
     assert.equal(reply.memory.support.evidenceMediaId,'22');
+    const newAlbum = {count:2,images:[{ ...blank, mediaId:'24' }, { ...blank, mediaId:'25' }]};
+    const next = await customerTurn(client,chat(reply.memory),'[WhatsApp album]',[],false,newAlbum);
+    const using = await customerTurn(client,chat(next.memory),'Natumia hiyo',[],false,newAlbum);
+    assert.match(using.body,/unatumia WoteFy au LubFy/);
+    assert.equal(using.memory.support.evidenceMediaId,'22');
+    assert.equal(using.handoff,undefined);
     const conflict = await customerTurn(client,chat(memory),'[WhatsApp album]',[],false,{count:2,images:[portal,login]});
     assert.match(conflict.body,/Ni sehemu gani ungependa niangalie/);
     assert.equal(conflict.memory.support,undefined);
