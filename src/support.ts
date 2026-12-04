@@ -267,6 +267,24 @@ export function connectivityScopeCheck(say: Say) {
     'The phone joined Wi-Fi but has no internet access. Try opening a website on another phone on the same site Wi-Fi. Is it affecting one phone or other phones too?');
 }
 
+function intermittentConnectionCheck(say: Say) {
+  return say(
+    'Pole kwa kukatika kwa mtandao. Ikijirudia, angalia alama ya Wi-Fi kwenye simu. Simu inajitoa kwenye Wi-Fi kabisa, au inabaki imeunganishwa lakini intaneti haifunguki?',
+    'Sorry about the connection drops. Next time it happens, check the Wi-Fi icon. Does the phone disconnect from Wi-Fi, or stay connected while internet access stops?');
+}
+
+export function intermittentConnectionFollowup(text: string, say: Say) {
+  const recovered = /\b(?:baada(?:e|ye)|halafu|kisha|later|then)\b.{0,36}\b(?:ika(?:kaa sawa|rudi|anza kufanya kazi)|imerudi|inarudi|inafanya kazi|came back|returned|started working|works? again|fine now)\b/i.test(text) ||
+    /\b(?:came back|returned|started working|works? again|back up) (?:later|by itself|on its own|now)\b/i.test(text);
+  const asksSource = /\b(?:(?:tatizo|shida) (?:lipo |ipo |ni )?(?:kwenu|kwangu|upande (?:wenu|wangu))|(?:kwenu|kwangu) au (?:kwangu|kwenu)|(?:your|my|our) (?:end|side)\b.{0,32}\b(?:your|my|our) (?:end|side)|(?:your|my|our) (?:end|side) or (?:mine|ours|yours))\b/i.test(text);
+  if (recovered || asksSource) return say(
+    (recovered ? 'Nimeelewa, muunganisho ulirudi. ' : '') + 'Chanzo bado hakijathibitishwa. Ikiathiri simu moja, tuanze na mawimbi hapo ilipo. Ikiathiri simu zote hata karibu na router, tuangalie muunganisho wa intaneti wa router. Uliona simu nyingine zikikatika pia?',
+    (recovered ? 'I understand the connection came back. ' : '') + 'The cause is still unclear. If only one phone drops, start by checking its Wi-Fi signal. If every phone drops even near the router, check the router’s internet connection. Did other phones drop too?');
+  if (/^(?:(?:net(?:work)?|wi-?fi)\s+)?(?:weak|wek)\s+(?:signa?l|signo)[.! ]*$|\b(?:signal|signo|mawimbi)\s+(?:ni |is |are )?(?:dhaifu|hafifu|kidogo|weak|low)\b/i.test(text.trim())) return say(
+    'Mawimbi dhaifu yanaweza kuchangia. Jaribu kulinganisha karibu na router au AP na pale unapopata tatizo. Je, karibu na kifaa muunganisho unakuwa thabiti?',
+    'A weak Wi-Fi signal can contribute to the drops. Compare the connection near the router or AP with the spot where it drops. Does it stay connected near the AP?');
+}
+
 export function connectivityScopeAnswer(text: string, say: Say) {
   const answer = text.trim();
   if (/[?？]/.test(answer)) return;
@@ -478,9 +496,7 @@ export function supportCheckHelp(support: Intake, say: Say): string {
     case 'offline': return say(
       'Kwanza angalia kama taa za kifaa zinawaka. Kama umefungua dashboard tayari, angalia hali inayoonekana kwenye orodha ya vifaa. Inaonyesha Offline au hali nyingine?',
       'First, check whether the device lights are on. If you have the dashboard open, check the status shown in the device list. Does it say Offline or something else?');
-    case 'intermittent_connection': return say(
-      'Tatizo likitokea tena, linganisha kifaa au simu moja na nyingine kwenye Wi-Fi hiyo, kisha angalia taa ya power ya router. Niambie kama vyote vinakatika pamoja na kama taa hiyo inabaki ikiwaka.',
-      'When it happens again, compare two devices on the same Wi-Fi and look at the power light on the router. Tell me whether both disconnect together and whether the light stays on.');
+    case 'intermittent_connection': return intermittentConnectionCheck(say);
     case 'access_payment': return paidAccessCheck(support, say);
     case 'wifi_no_internet': return connectivityScopeCheck(say);
     case 'voucher_purchase': return say(
@@ -601,6 +617,7 @@ export function firstSupportStep(
     'Does the issue appear before the customer enters their voucher, or after they submit it?');
   if (symptom === 'access_payment') return paidAccessCheck(support, say);
   if (symptom === 'wifi_no_internet') return connectivityScopeCheck(say);
+  if (symptom === 'intermittent_connection') return intermittentConnectionCheck(say);
   if (symptom === 'guest_checkout_failure') return say(
     'Kwenye simu iliyoathirika, angalia kinachotokea baada ya mteja kuchagua kifurushi na kuanza malipo. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Je, ombi la kuthibitisha malipo linafika kwenye simu?',
     'On the affected phone, check what happens after the customer selects a package and starts checkout. If they were charged, wait for the transaction to be checked before paying again. Does the payment prompt reach the phone?');
@@ -616,9 +633,6 @@ export function firstSupportStep(
   if (symptom === 'device_enrollment') return say(
     `Kwenye ${systemLabel(support.system)}, hakikisha umechagua site unayotaka kuongeza kifaa. Kifaa kinaonekana kwenye orodha ya site hiyo, au unapata ujumbe unapojaribu kukiongeza?`,
     `In ${systemLabel(support.system)}, check that you selected the site where you want to add the device. Is it already listed there, or do you get an error when you try to add it?`);
-  if (symptom === 'intermittent_connection') return say(
-    `Kwa ${systemLabel(support.system)}, tuanze kwa kutambua sehemu inayokatika. Ikijirudia, angalia kama simu bado imeunganishwa na Wi-Fi na kama taa za router au access point zimebaki zikionyesha umeme. Tatizo linatokea kwenye kifaa kimoja au vifaa vyote vinakatika kwa wakati mmoja?`,
-    `On ${systemLabel(support.system)}, let’s narrow down where the connection drops. When it happens again, check whether the phone is still connected to Wi-Fi and whether the router or access point power lights stay on. Does one device drop or do they all drop together?`);
   if (symptom === 'voucher_session') return say(
     `Kwa ${systemLabel(support.system)}, angalia muda uliowekwa kwenye kifurushi cha vocha, kisha linganisha na muda ambao mteja aliendelea kutumia Wi-Fi. Tatizo linatokea kwa vocha moja au kwa vocha nyingine za kifurushi hicho pia?`,
     `On ${systemLabel(support.system)}, compare the voucher package duration with how long the customer stayed connected. Does it happen with one voucher or also with others from that package?`);

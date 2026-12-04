@@ -2098,6 +2098,43 @@ test('short support reactions preserve an open case while a substantive message 
   assert.equal((await say('Mmh')).body, 'Nipo hapa ukitaka tuendelee.');
 });
 
+test('intermittent Wi-Fi support follows signal and recovery observations without guessing the cause', async () => {
+  const originalReport = 'Mbona jamani wifi yangu saa zingine inakata network';
+  const weakSignal = 'Net wek signo';
+  const attribution = 'Asubuhi ilisumbua lakini baadae ikakaa sawa tatizo ni kwenu au kwangu';
+  const first = await say(originalReport);
+  assert.match(first.body, /inajitoa kwenye Wi-Fi kabisa, au inabaki imeunganishwa/);
+  assert.doesNotMatch(first.body, /WoteFy|LubFy/);
+  assert.equal(first.memory.support.waitingFor, 'check');
+  assert.equal(first.memory.support.problem, originalReport);
+  const weak = await say(weakSignal, first.memory);
+  assert.match(weak.body, /Mawimbi dhaifu yanaweza kuchangia.*karibu na router au AP/);
+  const reply = await say(attribution, weak.memory);
+  assert.match(reply.body, /muunganisho ulirudi.*Chanzo bado hakijathibitishwa.*simu nyingine/);
+  assert.match(reply.memory.support.problem, /saa zingine.*Net wek signo.*Asubuhi/);
+  assert.equal(reply.handoff, undefined);
+  assert.equal(reply.confirmedSupportCheck, undefined);
+  assert.doesNotMatch(reply.body, /WoteFy|LubFy/);
+
+  const old = await say(attribution, { support: { problem: weakSignal, waitingFor: 'system' } }, [
+    { direction: 'inbound', body: originalReport }, { direction: 'outbound', body: 'Ni hatua ipi inakwama?' },
+    { direction: 'inbound', body: weakSignal }, { direction: 'outbound', body: 'Linatokea kwenye WoteFy au LubFy?' },
+  ]);
+  assert.match(old.body, /Chanzo bado hakijathibitishwa/);
+  assert.match(old.memory.support.problem, /saa zingine.*Net wek signo/);
+  const repeated = await say(attribution, old.memory);
+  assert.equal(repeated.memory.support.problem, old.memory.support.problem);
+  const english = await say('My Wi-Fi drops every now and then', { preferredLanguage: 'en' });
+  assert.match(english.body, /disconnect from Wi-Fi.*while internet access stops/);
+  const signal = await say('The signal is weak', english.memory);
+  assert.match(signal.body, /weak Wi-Fi signal.*near the router or AP/);
+  const restored = await say('It came back later. Was it on your end or mine?', signal.memory);
+  assert.match(restored.body, /cause is still unclear/);
+  assert.equal(restored.handoff, undefined);
+  const price = await say('Bei ya router ya Wi-Fi ni ngapi?', weak.memory);
+  assert.doesNotMatch(price.body, /Mawimbi dhaifu yanaweza kuchangia|Chanzo bado hakijathibitishwa/);
+});
+
 test('intermittent portal reports get a phone comparison and a manual success keeps the case open', async () => {
   const first = await say('Portal haifunguki kwenye WoteFy');
   assert.equal(first.memory.support.waitingFor, 'check');
@@ -2156,18 +2193,21 @@ test('a short English platform introduction carries its language into troublesho
   assert.match(report.body, /On LubFy.*voucher package duration/);
 });
 
-test('a connection that repeatedly cuts out gets a targeted check after platform selection', async () => {
+test('a connection that repeatedly cuts out gets a targeted check before platform selection', async () => {
   const first = await say('Vifaa vyangu vya lntanet wakati mwingne lnakata arafu lnaludi mtandaoni tatizo nini');
-  assert.equal(first.memory.support.waitingFor, 'system');
+  assert.equal(first.memory.support.waitingFor, 'check');
+  assert.match(first.body, /simu inajitoa kwenye Wi-Fi.*inabaki imeunganishwa/i);
   const check = await say('Wotefy', first.memory);
   assert.equal(check.memory.support.waitingFor, 'check');
-  assert.match(check.body, /Kwa WoteFy.*simu bado imeunganishwa.*vifaa vyote vinakatika/);
+  assert.equal(check.memory.support.system, 'wotefy');
+  assert.match(check.body, /simu inajitoa kwenye Wi-Fi.*inabaki imeunganishwa/i);
   assert.doesNotMatch(check.body, /PENDING|kuadopt|API/i);
   const report = await say('Vyote vinakatika pamoja, taa ya umeme inawaka', check.memory);
   assert.equal(report.handoff, true);
   assert.match(report.memory.lastSupport.checkResult, /Vyote vinakatika pamoja/);
   const english = await say('The Wi-Fi drops and comes back. I use LubFy.', { language: 'en' });
-  assert.match(english.body, /On LubFy.*one device drop or do they all drop together/);
+  assert.equal(english.memory.support.system, 'lubfy');
+  assert.match(english.body, /disconnect from Wi-Fi.*stay connected/);
 });
 
 test('speed increase distinguishes a guest limit from the site connection and keeps the platform', async () => {

@@ -149,7 +149,7 @@ export function symptomOf(text: string) {
       /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:dai|omba).{0,18}tena|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
   if (/\b(?:wi-?fi|[il]nt(?:ernet|aneti|anet)|mtandao|vifaa|routers?|access points?|devices?)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)kat(?:a|ika)|inakosekana|drops?|disconnect\w*|goes offline)\b/i.test(line) &&
-      /\b(?:(?:[il]na|vina|i)rudi|returns?|comes back|reconnect\w*|intermittent(?:ly)?|sometimes|mara kwa mara|wakati mwing\w*|keeps?)\b/i.test(line)) return 'intermittent_connection';
+      /\b(?:(?:[il]na|vina|i)rudi|returns?|comes back|reconnect\w*|intermittent(?:ly)?|sometimes|every now and then|mara kwa mara|saa (?:nyingine|zingine)|wakati (?:mwing\w*|mwingine)|keeps?)\b/i.test(line)) return 'intermittent_connection';
   const stuckOnJoin = joinAction.test(line) && signInPage.test(line) &&
     ((wifiNetwork.test(line) && signInDelay.test(line)) || (joinNetworkName.test(line) && issueOnRedirect.test(line)));
   const slowSignIn = /\b(?:portal|(?:voucher|sign[ -]?in|login) (?:page|screen))\b/i.test(line) &&

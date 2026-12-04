@@ -23,7 +23,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -3386,6 +3386,21 @@ async function answer(
       : { ...carried, system: carried?.system ?? memory.systemInUse };
     if (recoveredReport && !intakeState.problem) intakeState = { ...intakeState, problem: recoveredReport, waitingFor: 'check' };
     const previousSymptom = symptomOf(intakeState.problem ?? '');
+    const connectionReply = !photo && !newSite && (!currentSymptom || currentSymptom === 'intermittent_connection') &&
+      !priceWords.test(newest) && !quotationWords.test(newest) && intermittentConnectionFollowup(newest, say);
+    if (connectionReply) {
+      // Older open intakes may have kept only the customer's short signal observation.
+      const recentReport = !previousSymptom && intakeState.waitingFor &&
+        history.filter(line => line.direction === 'inbound').slice(-3).reverse().find(line => symptomOf(line.body));
+      const problem = previousSymptom === 'intermittent_connection' ? intakeState.problem
+        : recentReport && symptomOf(recentReport.body) === 'intermittent_connection' ? recentReport.body : undefined;
+      if (problem) {
+        const observations = [...new Set([problem, intakeState.problem, newest]
+          .flatMap(part => part?.split(' · ') ?? []))].join(' · ');
+        memory.support = { ...intakeState, problem: observations.slice(0, 500), waitingFor: 'check', checkInstruction: connectionReply };
+        return result(connectionReply);
+      }
+    }
     const rejoinResult = !photo && previousSymptom === 'paid_access_rejoin' &&
       (!currentSymptom || currentSymptom === previousSymptom || currentSymptom === 'voucher_session') ? paidRejoinObservation(newest) : undefined;
     const followsConnectivityCheck = currentSymptom === 'wifi_no_internet' && !newSite &&
