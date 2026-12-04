@@ -86,8 +86,8 @@ export async function appSupportTurn(text: string, memory: Memory, photo: Incomi
 }
 
 export function asksWhichDevicesOnline(text: string) {
-  return /\b(?:vifaa|access points?|devices?|routers?|aps?)\b/i.test(text) &&
+  return /\b(?:vifaa|access points?|devices|routers|aps)\b/i.test(text) &&
     /\b(?:online|mtandaoni)\b/i.test(text) &&
-    /\b(?:kujua|naziona|ninaonaje|naangalia|wapi|how (?:can|do) (?:i|we)|where|how to)\b/i.test(text) &&
-    !symptomOf(text);
+    /\b(?:kujua|kufaham\w*|naonaje|naziona|ninaonaje|naangalia|wapi|vifaa gani|which (?:devices|access points|routers|aps)|how (?:can|do) (?:i|we)|where|how to)\b/i.test(text) &&
+    !differentTopic.test(text) && !symptomOf(text);
 }

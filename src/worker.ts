@@ -292,7 +292,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const pendingHazard = conversation.memory.handoffPending && update?.status !== 'resolved' &&
         hardwareHazardOf(conversation.memory.lastSupport?.problem ?? '');
       const needsIndependentReply = Boolean(hardwareHazardOf(newest, Boolean(pendingHazard)) || reportsUnansweredSupportCall(newest) ||
-        appSupportRequest(newest) || asksWhichDevicesOnline(newest));
+        appSupportRequest(newest) || asksWhichDevicesOnline(newest) ||
+        conversation.memory.dashboardQuestion === 'online_devices_platform' && supportSystemAnswer(newest));
       const previousTurn = history.at(-1);
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
       const justReacted = !hasPhoto && Boolean(conversationalReaction(newest));

@@ -718,6 +718,13 @@ test('a vague app complaint and an app correction do not restart a device check'
   assert.match(online.body,/Devices.*chagua site.*Online/);
   assert.doesNotMatch(online.body,/Total sites/);
   assert.deepEqual(online.memory.support,initial.memory.support);
+  const onlineUnscoped = await say('Vifaa gani vipo online?');
+  assert.match(onlineUnscoped.body,/WoteFy au LubFy/);
+  assert.equal(onlineUnscoped.memory.dashboardQuestion,'online_devices_platform');
+  const onlineLubFy = await say('LubFy mkuu',onlineUnscoped.memory);
+  assert.match(onlineLubFy.body,/LubFy.*Routers.*Online/);
+  assert.equal(onlineLubFy.memory.dashboardQuestion,undefined);
+  assert.match((await say('Which APs are online in WoteFy?', {language:'en'})).body,/Devices & APs.*Online/);
   const pending = await say('Kifaa kiko Pending kwenye app ya WoteFy',{language:'sw'});
   assert.match(pending.body,/Devices.*Omada Controller/);
   assert.equal(pending.memory.support?.appScope,undefined);
@@ -767,6 +774,31 @@ test('a readable fleet screenshot answers the device status and keeps the contro
     const offline = await say('Omada pia iko Offline',cause.memory);
     assert.match(offline.body,/umeme.*PoE injector/);
     assert.equal(offline.confirmedSupportCheck,undefined);
+  });
+
+test('an empty WoteFy device list after onboarding prompts a site and filter check',
+  { skip: spawnSync('tesseract', ['--version']).status !== 0 }, async () => {
+    const bytes = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="290">
+      <rect width="1000" height="290" fill="white"/><g font-family="sans-serif" font-size="42">
+      <text x="30" y="50">Devices &amp; APs</text><text x="30" y="108">0% online - uptime</text>
+      <text x="30" y="165">No devices</text><text x="30" y="234">Add an AP by MAC and assign a site.</text>
+      </g></svg>`)).png().toBuffer();
+    const photo = { base64: bytes.toString('base64'), mimetype: 'image/png', mediaId: '111' };
+    const memory = { language: 'sw', support: {
+      system: 'wotefy', problem: 'Ukumbusho wa usanidi kwenye app', appScope: 'device_setup_reminder', evidenceMediaId: '110',
+    } };
+    const empty = await customerTurn(client,chat(memory),'Inaonyesha hivi kama unavoona kwenye picha',[],false,photo);
+    assert.match(empty.body,/orodha tupu.*Devices & APs.*site yako.*All.*No devices/s);
+    assert.doesNotMatch(empty.body,/Omada Controller|Offline|0% Online/);
+    assert.deepEqual(empty.memory.support.fleetSnapshot,{ emptyList: true });
+    assert.equal(empty.memory.support.evidenceMediaId,'111');
+    assert.equal(empty.memory.support.appScope,undefined);
+    const unclear = await say('Naona nimeshindwa kutoa',empty.memory);
+    assert.match(unclear.body,/kufunga ujumbe wa usanidi.*kutoa pesa/);
+    assert.equal(unclear.handoff,undefined);
+    const online = await say('Pia nataka kufaham jinsi ya kujua vifaa vilivyopo online',unclear.memory);
+    assert.match(online.body,/Devices & APs.*chagua site.*Online/);
+    assert.deepEqual(online.memory.support,unclear.memory.support);
   });
 
 test('a screenshot of the same issue supplements the open support case only once', async () => {

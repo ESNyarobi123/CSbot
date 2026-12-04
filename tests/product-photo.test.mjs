@@ -13,6 +13,8 @@ test('image follow-ups select the latest group without crossing another topic or
   assert.deepEqual(referencedPhotoIds([topic, image('1')]), []);
   assert.deepEqual(referencedPhotoIds([image('2', 'Risiti yangu'), image('1')]), []);
   assert.equal(referencesImageContext('Ninatumia iyo mkuu'), true);
+  assert.equal(referencesImageContext('Huo ujumbe uko kwenye picha io'), true);
+  assert.equal(referencesImageContext('Ujumbe wa picha ile'), true);
   assert.deepEqual(referencedPhotoIds([image('5'), image('4'), image('2', '[WhatsApp image]', 15)]), ['5', '4']);
 });
 
@@ -36,6 +38,9 @@ test('fleet OCR distinguishes a verified device count, a percentage and an unrea
   assert.deepEqual(fleetSnapshotFromText('Omada\n0/1 online\nAP 1 offline'), { online: 0, total: 1 });
   assert.deepEqual(fleetSnapshotFromText('Fleet snapshot\n3 / 4\n75% online · uptime'), { online: 3, total: 4 });
   assert.deepEqual(fleetSnapshotFromText('access point\n0% online - uptime'), { percent: 0 });
+  assert.deepEqual(fleetSnapshotFromText('Devices & APs\n0% online - uptime\nNo devices\nAdd an AP by MAC and assign a site.'), { emptyList: true });
+  assert.deepEqual(fleetSnapshotFromText('Devices & APs\n3/4 online\nNo devices match this filter'), { emptyList: true });
+  assert.equal(fleetSnapshotFromText('Shop inventory\nNo devices'), undefined);
   assert.equal(fleetSnapshotFromText('Omada\n4/1 online'), undefined);
   assert.equal(fleetSnapshotFromText('Sales dashboard\n0% online - uptime'), undefined);
   assert.equal(referencesImageContext('Fleet shapshort'), true);

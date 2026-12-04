@@ -213,6 +213,7 @@ export function fleetSnapshotReference(text: string) {
 export function referencesImageContext(text: string) {
   return asksImageMeaning(text) || usingPicturedItem(text) || fleetSnapshotReference(text) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
     /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text) ||
+    /\b(?:picha (?:io|iyo|ile|niliyotuma)|(?:screenshot|photo) i sent)\b/i.test(text) ||
     /\b(?:nabonyeza|bonyeza|tap|click)\b.{0,25}\b(?:hapo|apo|there)\b/i.test(text);
 }
 
@@ -280,6 +281,8 @@ export function fleetSnapshotFromText(text?: string): FleetSnapshot | undefined 
   const line = text.replace(/\s+/g, ' ');
   const fleet = fleetSnapshotReference(line);
   const hardware = /\b(?:APs?|access points?|Omada)\b/i.test(line);
+  if (/\b(?:devices\s*(?:&|and)\s*aps|add (?:an? )?ap by mac)\b/i.test(line) &&
+      /^\s*(?:no devices(?: match(?: this filter)?)?|hakuna vifaa)[.! ]*$/im.test(text)) return { emptyList: true };
   const summary = /\b(\d{1,4})\s*\/\s*(\d{1,4})\s+online\b/i.exec(line) ??
     (fleet ? /^\s*(\d{1,4})\s*\/\s*(\d{1,4})\s*$/m.exec(text) : null);
   if (summary && (fleet || hardware)) {
@@ -292,37 +295,52 @@ export function fleetSnapshotFromText(text?: string): FleetSnapshot | undefined 
   if (percent && (fleet || hardware) && Number(percent[1]) <= 100) return { percent: Number(percent[1]) };
 }
 
+function checkEmptyDeviceList(say: Say) {
+  return say(
+    'Kwenye *Devices & APs*, chagua site yako, futa maandishi kwenye sehemu ya kutafuta kisha chagua *All*. Je, AP inaonekana hapo, au bado unaona *No devices*?',
+    'Under *Devices & APs*, select your site, clear the search field, and choose *All*. Does your AP appear there, or does it still say *No devices*?');
+}
+
 export function fleetSnapshotReply(
   snapshot: FleetSnapshot, memory: Conversation['memory'], say: Say, caption: string, evidenceMediaId?: string,
 ): Outcome {
   const openCase = memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
   const system = systemFrom(caption) || memory.support?.system || memory.systemInUse || openCase?.system || undefined;
-  const lead = snapshot.online !== undefined
+  const empty = snapshot.emptyList || snapshot.total === 0;
+  const lead = empty ? say('Picha inaonyesha orodha tupu ya vifaa.', 'The screenshot shows an empty device list.')
+    : snapshot.online !== undefined
     ? say(`Picha inaonyesha *${snapshot.online}/${snapshot.total} Online* kwenye muhtasari wa vifaa.`,
       `The screenshot shows *${snapshot.online}/${snapshot.total} Online* in the device summary.`)
     : say(`Picha inaonyesha *${snapshot.percent}% Online* kwenye muhtasari wa vifaa.`,
       `The screenshot shows *${snapshot.percent}% Online* in the device summary.`);
   const allOnline = snapshot.total !== undefined && snapshot.total > 0 && snapshot.online === snapshot.total;
-  const next = snapshot.total === 0 ? say(
-    'Hakuna kifaa kilichoorodheshwa hapa. Kwenye *Devices*, umechagua site ambayo kifaa kimesajiliwa?',
-    'No devices are listed here. Under *Devices*, have you selected the site the device is registered to?')
+  const next = empty ? checkEmptyDeviceList(say)
     : allOnline ? say(
       'Kwa picha hii vifaa vinaonekana Online. Unachokosa kuona ni kifaa kwenye orodha au simu za wateja zilizounganishwa?',
       'The devices show Online in this screenshot. Are you missing a device from the list or looking for connected customer phones?')
+    : snapshot.total === undefined ? say(
+      'Asilimia pekee haitoshi kujua hali ya AP fulani. Kwenye orodha ya vifaa, AP hiyo inaonekana, na hali yake ni ipi?',
+      'The percentage alone doesn’t identify the status of a particular AP. Is the AP listed on the device page, and what status does it show?')
     : system === 'wotefy' ? say(
       'Ili kujua kinachotokea, fungua site hiyo kwenye *Omada Controller → Devices*. AP husika inaonyesha *Connected* au *Offline* huko?',
       'To narrow this down, open that site in *Omada Controller → Devices*. Does the affected AP show *Connected* or *Offline* there?')
     : say('Kwenye orodha ya vifaa, angalia hali ya kifaa hicho. Kifaa kinaonekana *Online*, *Offline* au *Pending*?',
       'Open the device list and check the affected device. Does it show *Online*, *Offline*, or *Pending*?');
-  const problem = say('Hali ya access point kwenye Fleet snapshot', 'Access point status in Fleet snapshot');
+  const problem = empty ? say('Orodha ya vifaa inaonyesha No devices', 'The device list shows No devices')
+    : say('Hali ya access point kwenye Fleet snapshot', 'Access point status in Fleet snapshot');
   return { body: lead + '\n\n' + next, memory: { ...memory, support: {
-    ...memory.support, system, problem, fleetSnapshot: snapshot, waitingFor: 'check',
+    ...memory.support, appScope: undefined, system, problem, fleetSnapshot: snapshot, waitingFor: 'check',
     checkInstruction: next, evidenceMediaId: evidenceMediaId ?? memory.support?.evidenceMediaId,
   } } };
 }
 
 export function fleetSnapshotFollowUp(text: string, support: SupportIntake | undefined, say: Say) {
   if (!support?.fleetSnapshot || support.system !== 'wotefy') return;
+  const { emptyList, total } = support.fleetSnapshot;
+  if ((emptyList || total === 0) &&
+      /^(?:naona\s+)?(?:nimeshindwa|sijaweza|siwezi)\s+kutoa[.! ]*$|^(?:i\s+)?(?:can.t|couldn.t) (?:get it out|take it off)[.! ]*$/i.test(text.trim())) return say(
+    'Unamaanisha umeshindwa kufunga ujumbe wa usanidi, au unajaribu kutoa pesa? Niambie kitufe ulichobonyeza nikuelekeze.',
+    'Do you mean you couldn’t close the setup message, or are you trying to withdraw money? Tell me which button you tapped so I can guide you.');
   const controller = text.split(/\b(?:lakini|ila|but|while)\b/i).find(part => /\b(?:omada|controller)\b/i.test(part));
   if (controller && !/\b(?:wapi|where|niangalie|how (?:do|can) i check)\b/i.test(text)) {
     const offline = /\b(?:offline|disconnected|haipo online|haijaunganishwa|not connected)\b/i.test(controller);
@@ -336,6 +354,8 @@ export function fleetSnapshotFollowUp(text: string, support: SupportIntake | und
   }
   if (fleetSnapshotReference(text) ||
       /\b(?:why|causes?|kwa nini|kwanini|sababu|mbona)\b/i.test(text) && /\b(?:APs?|app|access points?|online)\b/i.test(text)) {
+    if (emptyList || total === 0) return checkEmptyDeviceList(say);
+    if (total === undefined) return support.checkInstruction;
     return say(
       '*Fleet snapshot* inaonyesha idadi ya AP zilizo Online wakati huo. Ili kutambua chanzo, angalia AP hiyo kwenye *Omada Controller → Devices*. Huko inasoma *Connected* au *Offline*?',
       '*Fleet snapshot* shows how many APs are Online at that moment. To narrow down the cause, check that AP in *Omada Controller → Devices*. Does it show *Connected* or *Offline*?');

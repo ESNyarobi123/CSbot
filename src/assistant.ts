@@ -1510,12 +1510,21 @@ async function answer(
     }
     const appReply = await appSupportTurn(newest, { ...memory, language }, photo, say, lastReply?.direction === 'outbound' ? lastReply.body : undefined);
     if (appReply) return appReply;
-    if (!photo && asksWhichDevicesOnline(newest)) {
+    if (!photo && (asksWhichDevicesOnline(newest) ||
+        pendingDashboard === 'online_devices_platform' && supportSystemAnswer(newest))) {
       const system = systemFrom(newest) || memory.support?.system || memory.systemInUse || memory.system
         || (!newSite && memory.lastSupport?.system);
-      if (system === 'wotefy') return { body: say(
-        'Kwenye app ya WoteFy, fungua *Devices*, chagua site husika, kisha gusa kichujio cha *Online*. Orodha itaonyesha vifaa vinavyoonekana kuwa online kwenye site hiyo.',
-        'In the WoteFy app, open *Devices*, select the relevant site, then choose the *Online* filter. The list shows the devices reported online for that site.'), memory: { ...memory, language } };
+      if (!system) {
+        memory.dashboardQuestion = 'online_devices_platform';
+        return { body: say('Unataka kuona vifaa vilivyo online kwenye WoteFy au LubFy?',
+          'Do you want to see online devices in WoteFy or LubFy?'), memory: { ...memory, language } };
+      }
+      delete memory.dashboardQuestion;
+      return { body: system === 'wotefy' ? say(
+        'Kwenye app ya WoteFy, fungua *Devices & APs*, chagua site husika, kisha gusa *Online*. Utaona vifaa vinavyoripotiwa kuwa online kwenye site hiyo.',
+        'In the WoteFy app, open *Devices & APs*, select the relevant site, and tap *Online*. The list shows the devices reported online for that site.') : say(
+        'Kwenye app ya LubFy, fungua *Routers* kisha gusa *Online*. Unaweza kutumia sehemu ya kutafuta kupata router kwa jina au site.',
+        'In the LubFy app, open *Routers* and tap *Online*. Use the search field to find a router by name or site.'), memory: { ...memory, language } };
     }
     if (!pointsToWithdrawalEvidence && referencesImageContext(newest) && !symptomOf(newest) &&
         !/\b(?:bei|stock|price|buy|nunua|malipo|receipt|risiti|payment)\b/i.test(newest)) {
