@@ -19,7 +19,7 @@ import {
   alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue, handleHandoffFeedback,
   markFollowUpSent, recipient, scheduleFollowUp, setCustomerOptedOut, setMode, type Conversation,
 } from './store.js';
-import { audioAllowed, pendingVoice, transcribe } from './voice.js';
+import { asksAboutUnreadVoice, audioAllowed, pendingVoice, transcribe } from './voice.js';
 import { offerDiagnostic } from './support-diagnostics.js';
 import { passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
@@ -191,16 +191,16 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       // Show typing while the note is being read: listening takes a few seconds,
       // and silence reads as "the bot is broken".
       if (hasVoice && canAssist) presence = beginPresence(conversationId).catch(() => undefined);
-      let voiceUnread = false;
       for (const message of pending) {
         if (message.kind !== 'audio' || !pendingVoice(message.body)) continue;
-        if (!message.media_id || !mayTranscribe) { voiceUnread = true; continue; }
+        if (!message.media_id || !mayTranscribe) continue;
         const heard = await heardAudio(client, message.media_id, conversation.memory.language);
         if (heard?.text) {
           message.body = heard.text;
           await client.query('UPDATE messages SET body=$2 WHERE id=$1', [message.id, heard.text]);
-        } else voiceUnread = true;
+        }
       }
+      const unreadVoiceNotes = pending.filter(message => message.kind === 'audio' && pendingVoice(message.body));
       const spoken = pending.some(message => !pendingVoice(message.body) && message.kind === 'audio');
       let hasRideShare = false;
       for (const message of pending) {
@@ -219,7 +219,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
           const body = stripRideShare(withCustomerText) ?? withCustomerText;
           return body && !platformNotice(body) && !emptyWhatsAppRichMessage(body) ? [{ ...line, body }] : [];
         });
-      const newest = pending.filter(message => message.kind !== 'missed_call')
+      const newest = pending.filter(message => message.kind !== 'missed_call' && !(message.kind === 'audio' && pendingVoice(message.body)))
         .map(message => message.body.slice(0, 1200)).filter(Boolean).join('\n').slice(-4500);
       // A photo is part of the question: "hii ni nini?" with a picture of the
       // box. The bytes go to the model only for identification, never stored in
@@ -289,9 +289,11 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         return;
       }
       const update = conversation.memory.supportUpdate;
+      const unansweredVoice = unreadVoiceNotes.length > 0;
+      const asksAboutVoice = !hasPhoto && asksAboutUnreadVoice(newest, history);
       const pendingHazard = conversation.memory.handoffPending && update?.status !== 'resolved' &&
         hardwareHazardOf(conversation.memory.lastSupport?.problem ?? '');
-      const needsIndependentReply = Boolean(hardwareHazardOf(newest, Boolean(pendingHazard)) || reportsUnansweredSupportCall(newest) ||
+      const needsIndependentReply = Boolean(unansweredVoice || asksAboutVoice || hardwareHazardOf(newest, Boolean(pendingHazard)) || reportsUnansweredSupportCall(newest) ||
         appSupportRequest(newest) || asksWhichDevicesOnline(newest) ||
         conversation.memory.dashboardQuestion === 'online_devices_platform' && supportSystemAnswer(newest));
       const previousTurn = history.at(-1);
@@ -308,7 +310,8 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         !hasPhoto && Boolean(conversation.memory.documentRequest?.order) &&
           (awaitsProforma(newest) || confirmsProforma(newest)) ||
         Boolean(conversation.memory.installationQuote?.order || conversation.memory.documentReviewPending) && requestsOrderPdf(newest);
-      if (canReply && !resume && !justAsksForSupport && await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
+      if (canReply && !resume && !unansweredVoice && !asksAboutVoice && !justAsksForSupport &&
+        await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw) ||
         !hasPhoto && supportResponseTime(newest, conversation.memory, sw => sw,
           previousTurn?.direction === 'outbound' ? previousTurn.body : undefined));
@@ -383,22 +386,30 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
         return;
       }
-      if (voiceUnread && canReply) {
-        // Nothing read the words. Dropping the message would be the worst
-        // outcome for a customer who spoke instead of typing, so a person gets
-        // the chat and the team gets the alert.
+      if (unansweredVoice && canReply) {
+        const attachments = unreadVoiceNotes.filter(note => note.media_id).length;
+        const writtenContext = newest.replace(/\[WhatsApp (?:image|album|video)\]/gi, '').trim();
+        const staffNote = [
+          attachments ? 'Fungua chat hii kwenye Inbox na bonyeza Play voice note kusikiliza sauti iliyohifadhiwa.'
+            : 'Sauti haikuhifadhiwa kwenye Inbox. Mteja anaweza kuituma tena au kuandika maelezo.',
+          writtenContext && 'Maelezo yaliyopatikana pamoja na sauti: ' + writtenContext.slice(0, 280),
+        ].filter(Boolean).join('\n');
         const memory = { ...conversation.memory, recentTopic: 'Mteja ametuma voice note ambayo haikusomeka' };
         await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
         await client.query('UPDATE conversations SET memory=$2,updated_at=now() WHERE id=$1',
           [conversationId, memory]);
         if (!awaitingAgent) await setMode(client, conversationId, 'human', true);
+        await alertAdmins(client, { ...conversation, memory }, 'Voice note inahitaji kusikilizwa', undefined, undefined, true, staffNote);
         await enqueue(client, {
           accountId: conversation.account_id, conversationId, jid: recipient(conversation), origin: 'handoff',
-          body: memory.language === 'en'
-            ? 'I received your voice note and shared it with our team so someone can listen and help you here.'
-            : 'Nimepokea voice note yako. Nimekabidhi mazungumzo kwa timu ili isikilize na ikusaidie hapa.',
+          body: attachments
+            ? memory.language === 'en'
+              ? 'Your voice note is in the team’s Inbox for someone to listen to. If you can, share a short summary here so I can help sooner.'
+              : 'Voice note yako ipo kwenye Inbox ya timu ili isikilizwe. Ukiweza, niandikie kwa kifupi unachohitaji ili nianze kukusaidia hapa.'
+            : memory.language === 'en'
+              ? 'I received your voice note, but the audio didn’t come through. You can resend it or share a short summary here.'
+              : 'Nimepokea voice note yako, lakini sauti haikufika. Unaweza kuituma tena au kuniandikia kwa kifupi.',
         });
-        await alertAdmins(client, { ...conversation, memory }, 'Voice note haijasikika', undefined, undefined, true);
         log.warn({ conversation: conversationId }, 'Voice note could not be transcribed; handed to a person');
         return;
       }

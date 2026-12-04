@@ -12,6 +12,7 @@ import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
+import { asksAboutUnreadVoice } from './voice.js';
 import { albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, trafficAlertFollowUp, trafficAlertGuidance, trafficAlertQuestion, understoodReply, usingPicturedItem, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -23,7 +24,7 @@ import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, type SupportAlertStatus } from './support.js';
+import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1439,6 +1440,27 @@ async function answer(
         : say('Naelewa simu yako haikupokelewa. Tuandikie hapa WhatsApp au tuma voice note ueleze unachohitaji.',
           'I understand your call went unanswered. Tell us what you need here on WhatsApp or send a voice note.');
       return { body, memory: { ...conversation.memory, language } };
+    }
+    if (!photo && asksAboutUnreadVoice(newest, history)) return {
+      body: say('Bado sijapata maneno ya voice note yako, kwa hiyo chanzo cha tatizo hakijabainika. Ukiweza, niandikie kwa kifupi kinachotokea.',
+        'I don’t have the words from your voice note yet, so the cause is still unclear. If you can, send a short description of what happens.'),
+      memory: { ...conversation.memory, language },
+    };
+    if (!photo && !newSite && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const supportSystem = systemFrom(newest) || memory.support?.system || openIssue?.system || memory.systemInUse;
+      if (reportsWifiIssueAtDistance(newest, Boolean(supportSystem))) {
+        const instruction = wifiIssueAtDistanceCheck(say);
+        memory.support = { system: supportSystem || undefined, problem: newest.slice(0, 500), waitingFor: 'check',
+          wifiDistanceCheck: true, checkInstruction: instruction };
+        return { body: instruction, memory: { ...memory, language } };
+      }
+      if (memory.support?.wifiDistanceCheck) {
+        const observation = wifiIssueAtDistanceObservation(newest, say);
+        if (observation) return { body: observation, memory: { ...memory, language, support: {
+          ...memory.support, checkInstruction: observation,
+          problem: [memory.support.problem, newest].filter(Boolean).join(' · ').slice(0, 500),
+        } } };
+      }
     }
     const languageChoice = !photo && languagePreference(newest);
     if (languageChoice) {

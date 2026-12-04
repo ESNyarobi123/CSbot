@@ -97,6 +97,7 @@ export interface Conversation {
       portalLinkPending?: true;
       portalConnectivityCheck?: true;
       portalCheckClarified?: true;
+      wifiDistanceCheck?: true;
       fleetSnapshot?: { online?: number; total?: number; percent?: number; emptyList?: true };
       deviceObservation?: { state: 'online' | 'missing' | 'adopt'; text: string } };
     /** Last completed support intake, kept for the admin alert and audits. */
@@ -438,7 +439,7 @@ export async function handleHandoffFeedback(
 
 export async function alertAdmins(
   client: PoolClient, conversation: Conversation, title: string, imageUrl?: string, supportStatus?: SupportAlertStatus,
-  handoff = false,
+  handoff = false, staffNote?: string,
 ) {
   const { id, account_id: accountId, memory } = conversation;
   const admins = await client.query<{ phone: string }>('SELECT phone FROM admin_numbers WHERE account_id=$1', [accountId]);
@@ -457,6 +458,7 @@ export async function alertAdmins(
     : (memory.quoteFor === 'plan' ? memory.system : memory.product?.name ?? memory.system)
       ?? 'Bidhaa au huduma inahitaji kufafanuliwa';
   const detail = [
+    staffNote,
     memory.documentSummary,
     support?.problem && 'Tatizo: ' + support.problem,
     !memory.support && memory.lastSupport?.checkResult && support && 'Matokeo ya ukaguzi: ' + memory.lastSupport.checkResult,

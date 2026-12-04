@@ -30,6 +30,27 @@ export function pendingVoice(body: string) {
   return /^\[WhatsApp (?:audio|voice note)\]$/i.test(body.trim());
 }
 
+type VoiceHistory = readonly { direction: string; actor?: string; body: string }[];
+
+export function asksAboutUnreadVoice(text: string, history: VoiceHistory) {
+  const question = text.trim().replace(/\s+/g, ' ');
+  const asking = /^(?:(?:yani|yaani|kwahiyo|kwahy|kwa hiyo|so)\s+)?(?:tatizo|shida)\s+(?:(?:ni|ndio|ndo)\s+)?(?:lipi?|ipi|gani|nini)(?:\s+(?:hapo|sasa?|sas|mkuu|kaka))*[.!? ]*$/i.test(question) ||
+    /^(?:what(?:'s| is) (?:the )?(?:issue|problem)|why (?:couldn.t|can.t|didn.t) you (?:hear|read|listen to) (?:my|the) (?:audio|voice note))(?: (?:there|then))?[.!? ]*$/i.test(question) ||
+    /^(?:kwanini|mbona|mbn)\s+(?:huja(?:sikiliza|soma)|hujai(?:sikiliza|soma)|hu(?:wezi|jaweza) ku(?:sikiliza|soma))\s+(?:sauti|voice note|audio)\b/i.test(question) ||
+    /^(?:mbona|mbn)\s+(?:kimya|kmy)(?:\s+(?:sasa|sas|mkuu))?[.!? ]*$/i.test(question);
+  if (!asking) return false;
+  // A human reply or a newer answer about a different topic ends the voice-note context.
+  const recent = history.slice(-10);
+  const replies = recent.filter(line => line.direction === 'outbound');
+  const last = replies.at(-1);
+  if (!last || last.actor === 'admin') return false;
+  const voiceReply = /^(?:Nimepokea voice note yako\.|Voice note yako ipo kwenye Inbox|Bado sijapata maneno ya voice note|I received your voice note|Your voice note is in the team.s Inbox|I don.t have the words from your voice note yet)/i;
+  if (voiceReply.test(last.body)) return true;
+  if (!/^(?:Nimeongeza picha kwenye kesi yako|I.ve added the screenshot to your case)/i.test(last.body)) return false;
+  const previous = replies.at(-2);
+  return Boolean(previous && previous.actor !== 'admin' && voiceReply.test(previous.body));
+}
+
 const heard = z.object({ text: z.string() });
 let retryAfter = 0;
 let googleAuth: JWT | undefined;

@@ -186,18 +186,23 @@ const voicePath = '/v1/conversations/' + voiceChat.conversationId;
 const voiceState = await waitFor(voicePath, value => value.mode === 'human');
 assert.match(voiceState.memory.recentTopic ?? '', /voice note/i);
 const voiceMessages = await waitFor(voicePath + '/messages',
-  value => value.some(item => item.actor === 'bot' && /voice note yako/.test(item.body)));
+  value => value.some(item => item.actor === 'bot' && /Voice note yako ipo kwenye Inbox/.test(item.body)));
 const voiceInbound = voiceMessages.filter(message => message.direction === 'inbound');
 assert.equal(voiceInbound.length, 1);
 assert.equal(voiceInbound[0].body, '[WhatsApp audio]');
+assert.ok(voiceInbound[0].media_id);
+await waitFor(voicePath, value => value.outbound.some(item =>
+  item.origin === 'alert' && item.state === 'sent' && /Inbox.*Play voice note/.test(item.body)));
 await api(`/v1/accounts/${account}/simulate`, { method: 'POST', status: 400,
   data: { phone: '+255700100012', messageId: 'voice-bad', audioBase64: 'AAAA', audioMime: 'image/png' } });
 const waitPhone = '+255700100012';
 const followUpVoice = messageId => api(`/v1/accounts/${account}/simulate`, { method: 'POST', status: 202,
-  data: { phone: waitPhone, messageId, text: 'Habari mkuu' } });
+  data: { phone: waitPhone, messageId, text: 'Yani tatizo lipi hapo' } });
 assert.equal(voiceState.memory.handoffPending, true);
 await followUpVoice('waiting-for-agent');
-await waitFor(voicePath + '/messages', value => outbound(value).length === 2);
+const voiceFollowUp = await waitFor(voicePath + '/messages', value => outbound(value).length === 2);
+assert.match(outbound(voiceFollowUp)[0].body, /Bado sijapata maneno ya voice note/);
+assert.equal((await api(voicePath)).memory.support, undefined);
 await api(voicePath + '/mode', { method: 'PATCH', data: { mode: 'human' } });
 assert.equal((await api(voicePath)).memory.handoffPending, undefined);
 await followUpVoice('staff-is-active');

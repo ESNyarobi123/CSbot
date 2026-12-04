@@ -2166,6 +2166,33 @@ test('short support reactions preserve an open case while a substantive message 
   assert.equal((await say('Mmh')).body, 'Nipo hapa ukitaka tuendelee.');
 });
 
+test('an unread voice note follow-up never becomes the reported problem, and a written symptom can continue', async () => {
+  const voice = { direction: 'inbound', body: '[WhatsApp audio]' };
+  const notice = { direction: 'outbound', actor: 'bot', body: 'Nimepokea voice note yako. Nimekabidhi mazungumzo kwa timu ili isikilize na ikusaidie hapa.' };
+  const history = [voice, notice];
+  const memory = { language: 'sw', handoffPending: true, lastSupport: { system: 'lubfy' } };
+  for (const question of ['Yani tatizo lipi hapo', 'Kwahy tatizo ndo lip\nSas', 'Mbn kmy sas']) {
+    const response = await say(question, memory, history);
+    assert.match(response.body, /Bado sijapata maneno ya voice note.*chanzo cha tatizo hakijabainika/);
+    assert.doesNotMatch(response.body, /WoteFy au LubFy|Changamoto/);
+    assert.equal(response.memory.support, undefined);
+    assert.equal(response.handoff, undefined);
+  }
+  const staffHistory = [...history, { direction:'outbound', actor:'admin', body:'Nimesikiliza, tunaangalia router.' }];
+  assert.doesNotMatch((await say('Yani tatizo lipi hapo', memory, staffHistory)).body, /Bado sijapata maneno/);
+  const reported = await say('Ukisogea kdg jina linagoma yan', memory, history);
+  assert.match(reported.body, /jina la Wi-Fi linapotea kabisa.*simu inashindwa kuunganishwa/);
+  assert.equal(reported.memory.support.system, 'lubfy');
+  assert.equal(reported.memory.support.problem, 'Ukisogea kdg jina linagoma yan');
+  assert.equal(reported.handoff, undefined);
+  const disappears = await say('Jina linapotea kabisa', reported.memory);
+  assert.match(disappears.body, /ufikaji wa mawimbi.*simu nyingine/);
+  const stillVisible = await say('Jina bado lipo ila simu inagoma', reported.memory);
+  assert.match(stillVisible.body, /jina bado linaonekana.*simu nyingine/);
+  const standalone = await say('When I move away, the Wi-Fi disappears', {preferredLanguage:'en'});
+  assert.match(standalone.body, /network name disappear/);
+});
+
 test('intermittent Wi-Fi support follows signal and recovery observations without guessing the cause', async () => {
   const originalReport = 'Mbona jamani wifi yangu saa zingine inakata network';
   const weakSignal = 'Net wek signo';

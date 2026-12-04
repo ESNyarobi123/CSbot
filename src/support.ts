@@ -267,6 +267,30 @@ export function connectivityScopeCheck(say: Say) {
     'The phone joined Wi-Fi but has no internet access. Try opening a website on another phone on the same site Wi-Fi. Is it affecting one phone or other phones too?');
 }
 
+export function reportsWifiIssueAtDistance(text: string, wifiContext = false) {
+  const moving = /\b(?:(?:uki|niki|aki|waki|nina|ana)\s*sogea|(?:uki|niki|aki|waki)enda mbali|nikiwa mbali|(?:walk|move|go)(?:ing)? (?:a (?:little|bit) )?(?:away|farther|further)|far(?:ther)? from (?:the|my) (?:router|ap))\b/i;
+  const wireless = /\b(?:wi[ -]?fi|ssid|mawimbi|jina la mtandao|network name|wireless signal)\b/i.test(text);
+  return moving.test(text) && (wireless || wifiContext && /\bjina\b/i.test(text)) &&
+    /\b(?:li(?:na|me)goma|ina(?:kata|goma|potea)|lina(?:potea|katika)|ha(?:i|li)(?:onekani|kubali|unganishwi)|drops?|disconnect\w*|disappears?|won.t connect|can.t connect|stops working)\b/i.test(text);
+}
+
+export function wifiIssueAtDistanceCheck(say: Say) {
+  return say(
+    'Nimeelewa, tatizo linajitokeza ukisogea mbali. Angalia orodha ya Wi-Fi ukiwa pale linapotokea. Je, jina la Wi-Fi linapotea kabisa, au bado linaonekana lakini simu inashindwa kuunganishwa?',
+    'I understand it happens when you move farther away. Open the Wi-Fi list where it happens. Does the network name disappear, or does it stay visible while the phone fails to connect?');
+}
+
+export function wifiIssueAtDistanceObservation(text: string, say: Say) {
+  if (/[?？]/.test(text)) return;
+  if (/^(?:(?:jina|ssid|wi[ -]?fi|(?:the )?network(?: name)?|it)\s+)?(?:li(?:na|me)potea|halionekani|disappears?|vanishes?|is gone)(?:\s+(?:kabisa|mkuu|kaka))?[.! ]*$/i.test(text.trim())) return say(
+    'Jina likipotea unapokuwa mbali, anza kwa kupima ufikaji wa mawimbi. Jaribu simu nyingine sehemu hiyo hiyo. Zote zikikosa kuona jina, niambie takribani umbali kutoka kwenye AP na kama kuna ukuta au kizuizi katikati.',
+    'If the network name disappears at that distance, start by checking Wi-Fi coverage. Try another phone in the same spot. If neither phone sees the network, tell me roughly how far away you are and whether a wall or other obstacle is in the way.');
+  if (/\b(?:linaonekana|bado lipo|still (?:shows|visible)|still see it)\b/i.test(text) &&
+      /\b(?:inagoma|linagoma|haiunganishwi|haijiungi|can.t connect|won.t connect|fails to connect)\b/i.test(text)) return say(
+    'Kwa kuwa jina bado linaonekana, jaribu kujiunga na Wi-Fi kwenye simu nyingine ukiwa sehemu hiyo hiyo. Simu zote zinashindwa kujiunga, au ni simu moja tu?',
+    'Since the network name is still visible, try connecting on another phone from the same spot. Do both phones fail to join, or only one?');
+}
+
 function intermittentConnectionCheck(say: Say) {
   return say(
     'Pole kwa kukatika kwa mtandao. Ikijirudia, angalia alama ya Wi-Fi kwenye simu. Simu inajitoa kwenye Wi-Fi kabisa, au inabaki imeunganishwa lakini intaneti haifunguki?',

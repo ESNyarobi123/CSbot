@@ -115,10 +115,11 @@ test('group alerts include voice handoffs and preserve which alerts can be answe
     return { rows: sql.includes('alert_group_jids') ? [{ jid: group }] : [] };
   } };
   const conversation = { id: '123', account_id: 'channel', memory: {} };
-  assert.equal(await alertAdmins(adminClient, conversation, 'Voice note haijasikika', undefined, undefined, true), true);
+  assert.equal(await alertAdmins(adminClient, conversation, 'Voice note inahitaji kusikilizwa', undefined, undefined, true,
+    'Fungua chat hii kwenye Inbox na bonyeza Play voice note.'), true);
   assert.equal(await alertAdmins(adminClient, conversation, 'Taarifa za mauzo zinahitaji ukaguzi'), true);
   assert.deepEqual(sends.map(message => [message[2], message[11]]), [[group, true], [group, false]]);
-  assert.match(sends[0][3], /Voice note haijasikika[\s\S]*kutumia Reply/);
+  assert.match(sends[0][3], /Voice note inahitaji kusikilizwa[\s\S]*Inbox[\s\S]*Play voice note[\s\S]*kutumia Reply/);
   assert.doesNotMatch(sends[1][3], /kutumia Reply/);
 });
 
