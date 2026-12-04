@@ -704,6 +704,42 @@ test('OCR recognizes a traffic alert when the caption only asks about the screen
     assert.equal(supportScreenFromText('Data usage: heavy data use in this month'),undefined);
   });
 
+test('Omada compatibility checks the device and revision without creating a price quote', async () => {
+  const question = 'Nauliz eap 110 bdo unafnya kazi kwny wotefy';
+  const repeated = 'Bdo hjanijib inakubali ama vp';
+  const first = await say(question, { language: 'sw' });
+  assert.match(first.body, /EAP110.*WoteFy.*Omada Controller.*EAP110 V4.*EAP110-Outdoor V3.*Ver/s);
+  assert.equal(first.stage, undefined);
+  assert.equal(first.memory.lastQuote, undefined);
+  assert.equal(first.memory.omadaCompatibility.model, 'EAP110');
+  assert.doesNotMatch(first.body, /stock|bei|TZS/i);
+  const previous = [{ direction: 'inbound', body: question },
+    { direction: 'outbound', body: 'TP LINK EAP 110 — TZS 200,000\nIpo stock kwa sasa.' }];
+  assert.match((await say(repeated, {}, previous)).body, /EAP110.*WoteFy.*Ver/s);
+  const stock = await say('Stock ndy nn mzee hebu nyooka', {}, previous);
+  assert.match(stock.body, /bidhaa inapatikana dukani.*EAP110.*WoteFy/s);
+  assert.doesNotMatch(stock.body, /TZS|POS/);
+  assert.equal(stock.memory.omadaCompatibility.model, 'EAP110');
+  const second = await say('Nko na eap 110 je inakubali setup kwny wotefy', first.memory);
+  assert.match(second.body, /Ver/);
+  const version = await say('Ver: 3.0 mkuu', second.memory);
+  assert.match(version.body, /V3\.0.*EAP110-Outdoor/);
+  assert.equal(version.memory.omadaCompatibility.hardwareVersion, '3.0');
+  const ready = await say('EAP110 Outdoor', version.memory);
+  assert.match(ready.body, /Ndiyo.*EAP110-Outdoor V3\.0.*WoteFy.*firmware.*Connected/);
+  assert.equal(ready.memory.omadaCompatibility, undefined);
+  const old = await say('EAP110 Ver: 2.0', second.memory);
+  assert.match(old.body, /EAP110 V2\.0.*Standalone.*Omada SDN Controller/);
+  assert.doesNotMatch(old.body, /Ndiyo|stock/);
+  const english = await say('Will an EAP110 V4 work with LubFy?', { preferredLanguage: 'en' });
+  assert.match(english.body, /Yes.*EAP110 V4.*LubFy.*Omada Controller/);
+  const other = await say('Je EAP610 Outdoor inaendana na WoteFy?');
+  assert.match(other.body, /EAP610-Outdoor.*Omada Controller.*Ver/);
+  const price = await say('Bei ya EAP110 ni ngapi?', first.memory);
+  assert.doesNotMatch(price.body, /toleo.*Ver/);
+  assert.equal(price.memory.omadaCompatibility, undefined);
+});
+
 test('a vague app complaint and an app correction do not restart a device check', async () => {
   const old = {system:'wotefy',problem:'Kifaa kinaonyesha Pending',waitingFor:'check'};
   const initial = await say('Ninatatizo kwenye app yangu ya wotefy',{language:'sw',support:old});

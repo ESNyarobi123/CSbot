@@ -1,5 +1,5 @@
 import { appSupportTurn, asksWhichDevicesOnline } from './app-support.js';
-import { extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
+import { extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, updateInstallationQuote,
@@ -1344,6 +1344,7 @@ async function answer(
     delete memory.system;
     delete memory.systemInUse;
     delete memory.billingChoicePending;
+    delete memory.omadaCompatibility;
     delete memory.omadaBandChoicePending;
     delete memory.eap225MeshLabel;
     delete memory.dashboardQuestion;
@@ -2136,6 +2137,19 @@ async function answer(
     if (inUse) {
       memory.systemInUse = inUse;
     } else if (!memory.systemInUse) memory.systemInUse = confirmedSystemInHistory(history);
+    if (!photo && !quotationWords.test(newest)) {
+      const stockMeaning = /^(stock)\s+(?:(?:ni|ndio|ndiyo|ndo|ndy|maana yake)\s+)?(?:nini|nn)\b|^what (?:does stock mean|is stock)\b/i.exec(newest.trim());
+      const answerLanguage = stockMeaning ? memory.preferredLanguage ?? (stockMeaning[1] ? 'sw' : 'en') : language;
+      const sayFit = (sw: string, en: string) => answerLanguage === 'en' ? en : sw;
+      const fit = omadaCompatibilityTurn(stockMeaning && previousRequest ? previousRequest : newest,
+        memory.systemInUse || memory.setup?.system || memory.system,
+        memory.omadaCompatibility, previousRequest, sayFit);
+      delete memory.omadaCompatibility;
+      const definition = stockMeaning ? sayFit('“Ipo stock” maana yake bidhaa inapatikana dukani.',
+        '“In stock” means the shop has the item available.') : '';
+      if (fit || definition) return { body: [definition, fit?.body].filter(Boolean).join('\n\n'),
+        memory: { ...memory, language: answerLanguage, omadaCompatibility: fit?.pending } };
+    }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     const paymentSystem = systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '';
     const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(

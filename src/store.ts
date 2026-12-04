@@ -29,6 +29,7 @@ export interface Conversation {
     diagnosticRequest?: { id: string; system: 'wotefy' | 'lubfy'; email: string; problem: string; expiresAt: string };
     onboarding?: boolean;
     setup?: import('./installation-guide.js').SetupContext;
+    omadaCompatibility?: import('./installation-guide.js').OmadaCompatibilityContext;
     omadaBandChoicePending?: SharedNetworkContext;
     eap225MeshLabel?: { model?: 'EAP225' | 'EAP225-Outdoor'; version?: string; awaitingSpacing?: true };
     ssidHelp?: import('./installation-guide.js').SsidHelpContext;

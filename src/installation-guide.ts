@@ -14,6 +14,7 @@ const families = [
 ] as const;
 type Family = typeof families[number][0];
 export type SetupContext = { family?: Family; system?: System; model?: string; firmware?: string; waitingForOmadaUse?: true; waitingForCudyPortal?: true };
+export type OmadaCompatibilityContext = { model: string; system: System; hardwareVersion?: string };
 type SsidAction = 'hide' | 'stop';
 export type SsidHelpContext = { omada: boolean; action?: SsidAction };
 export type SharedNetworkContext = true | 'model' | 'mobile_model';
@@ -139,6 +140,68 @@ const firmwareOf = (text: string) =>
   /\b(?:firmware|routeros|reyeeos|version|toleo)\s*(?:(?:ni|is)\s*)?v?([0-9]+(?:\.[0-9]+){1,3})\b|^v?([0-9]+(?:\.[0-9]+){1,3})$/i.exec(text.trim())?.slice(1).find(Boolean);
 const modelOf = (text: string) =>
   /\b(?:(?:rg[- ]?)?rap[- ]?\d{1,5}[a-z0-9-]*(?: (?:od|wall)(?: lite)?)?|h[ae]p[ -]+(?:ax\s*(?:lite|\d+)|ac\s*(?:lite|\d+)?|lite)|(?:eap|wr|rb|er|c|ax)[- ]?\d{1,5}[a-z0-9-]*|[a-z]{2,9}-?\d{2,5}[a-z0-9-]*|rg-[a-z]{2,4}\d{3,5}[a-z0-9-]*)\b/i.exec(text)?.[0];
+
+const omadaApLabel = /\beap[ -]?(\d{3,4})(?:[ -]+(outdoor|indoor|wall|hd|desktop))?\b/i;
+const asksCompatibility = /\b(?:inakubali|inaweza kukubali|ina(?:weza )?\s*ku(?:tumia|fanya kazi)|[iu]na(?:fanya|fnya|fany) kazi|inaendana|itaendana|inaoana|inasaidia|(?:naweza|inaweza) (?:ku(?:i|ki)?tumia|ku(?:i|ki)?unganisha)|(?:does|will|can)\b[^.!?\n]{0,50}\b(?:work|support|use|add)|compatible|compatibility|works? with)\b/i;
+
+function omadaCompatibilityRequest(text: string, defaultSystem?: System): OmadaCompatibilityContext | undefined {
+  const label = omadaApLabel.exec(text);
+  const system = systemFrom(text) || defaultSystem;
+  if (!label || !system || !asksCompatibility.test(text)) return;
+  const variant = label[2]?.toLowerCase();
+  const model = 'EAP' + label[1] + (variant ? '-' + variant : '');
+  const hardwareVersion = /^(?:\s+|\s*[,;]\s*)(?:hardware\s+)?v(?:er(?:sion)?\.?\s*:?\s*)?(\d+(?:\.\d+){0,2})\b/i.exec(text.slice(label.index + label[0].length))?.[1];
+  return { model, system, hardwareVersion };
+}
+
+export function omadaCompatibilityTurn(text: string, system: System | undefined, pending: OmadaCompatibilityContext | undefined,
+  previousRequest: string | undefined, say: Say): { body: string; pending?: OmadaCompatibilityContext } | undefined {
+  if (pricing.test(text) || setupRequest.test(text) ||
+      /\b(?:stock|buy|nunua|mna(?:zo|yo)|picha|photo|mesh|reboot|reset|nimeshindwa|haifanyi kazi|not working|offline|error)\b/i.test(text) ||
+      /\b(?:wote[ -]?fy|ss[ -]?domada)\b/i.test(text) && /\blub[ -]?fy\b/i.test(text)) return;
+  let request = omadaCompatibilityRequest(text, system);
+  if (!request) {
+    const carried = pending ?? (previousRequest && omadaCompatibilityRequest(previousRequest, system));
+    if (!carried || (systemFrom(text) && systemFrom(text) !== carried.system)) return;
+    const versionAnswer = /^(?:(?:ni|imeandikwa|it says)\s+)?(?:(?:hardware\s+)?(?:v|ver(?:sion)?\.?\s*:?\s*))\s*(\d+(?:\.\d+){0,2})(?:[, ]+(?:mkuu|boss|kaka|tafadhali|please))?[.! ]*$/i.exec(text.trim());
+    const labelAnswer = /^(?:(?:ni|imeandikwa|it says)\s+)?eap[ -]?110(?:[ -]+(outdoor|indoor))?(?:\s+v(?:er\.?\s*:?\s*)?(\d+(?:\.\d+){0,2}))?[.! ]*$/i.exec(text.trim());
+    const variantAnswer = /^EAP110(?:-(?:indoor|outdoor))?$/.test(carried.model) && labelAnswer;
+    if (pending && versionAnswer) request = { ...carried, hardwareVersion: versionAnswer[1] };
+    else if (pending && variantAnswer) request = { ...carried, model: 'EAP110-' + (variantAnswer[1]?.toLowerCase() ?? 'indoor'),
+      hardwareVersion: variantAnswer[2] ?? carried.hardwareVersion };
+    else if (!omadaApLabel.test(text) && !familyOf(text) && asksCompatibility.test(text) && text.trim().split(/\s+/).length <= 12) request = carried;
+    else return;
+  }
+  const { model, system: target, hardwareVersion } = request;
+  const platform = systemLabel(target);
+  const modelLabel = model.replace(/-indoor$/, '').replace(/-outdoor$/, '-Outdoor').replace(/-wall$/, '-Wall')
+    .replace(/-hd$/, ' HD').replace(/-desktop$/, '-Desktop');
+  if (/^EAP110(?:-(?:indoor|outdoor))?$/.test(model)) {
+    // https://www.omadanetworks.com/ae/omada_compatibility_list/
+    // TP-Link's Omada compatibility list distinguishes EAP110 V4 from EAP110-Outdoor V3.
+    // Outdoor V4 has a separate SDN firmware release. Older V1 and indoor V2 appear in the app's standalone-only list.
+    const major = Number(hardwareVersion?.split('.')[0]);
+    const confirmed = /^4(?:\.0+)?$/.test(hardwareVersion ?? '') ||
+      model === 'EAP110-indoor' && hardwareVersion === '4.20' ||
+      model === 'EAP110-outdoor' && /^3(?:\.0+|\.20)?$/.test(hardwareVersion ?? '');
+    if (confirmed) return { body: say(
+      `Ndiyo, *${modelLabel} V${hardwareVersion}* inaweza kutumika na ${platform} kupitia *Omada Controller* ikiwa ina firmware inayolingana. Anza kwa kuhakikisha AP inaonekana *Connected* kwenye *Devices* za Controller ya site yako kabla ya kusanidi portal.`,
+      `Yes, *${modelLabel} V${hardwareVersion}* can work with ${platform} through *Omada Controller* with compatible firmware. Check that it shows *Connected* under *Devices* in your site's Controller before setting up the portal.`) };
+    if (major === 1 || major === 2 && model === 'EAP110-indoor') return { body: say(
+      `*${modelLabel} V${hardwareVersion}* imeorodheshwa kwa matumizi ya *Standalone* kwenye Omada App. Kwa portal ya ${platform}, tumia AP inayosimamiwa na *Omada SDN Controller*.`,
+      `*${modelLabel} V${hardwareVersion}* is listed for *Standalone* use in the Omada App. For the ${platform} portal, use an AP managed by *Omada SDN Controller*.`) };
+    if (hardwareVersion && model === 'EAP110') return { pending: request, body: say(
+      `Nimepata *V${hardwareVersion}*. Kwenye lebo imeandikwa *EAP110* au *EAP110-Outdoor*? Toleo linalokubaliwa na Omada hutegemea modeli kamili.`,
+      `Got it, *V${hardwareVersion}*. Does the label say *EAP110* or *EAP110-Outdoor*? Omada support depends on the full model name.`) };
+    if (!hardwareVersion) return { pending: request, body: say(
+      `EAP110 inaweza kufanya kazi kwenye ${platform} kupitia *Omada Controller*, kutegemea toleo. TP-Link imethibitisha *EAP110 V4* na *EAP110-Outdoor V3* kwa firmware inayolingana. Ni modeli gani kamili na namba ya *Ver* iliyo kwenye lebo ya kifaa chako?`,
+      `EAP110 can work with ${platform} through *Omada Controller*, depending on the hardware revision. TP-Link confirms *EAP110 V4* and *EAP110-Outdoor V3* with compatible firmware. What full model and *Ver* are printed on your AP's label?`) };
+  }
+  const recordedLabel = hardwareVersion ? `${modelLabel} V${hardwareVersion}` : modelLabel;
+  return { pending: hardwareVersion ? undefined : request, body: say(
+    `Kwa ${platform}, *${recordedLabel}* inahitaji kuonekana kwenye *Omada Controller* ya site husika. Uoanifu unategemea toleo la kifaa, firmware na Controller. ${hardwareVersion ? 'Unaweza kuniambia kama AP inaonekana Connected kwenye Controller?' : 'Namba ya Ver iliyo kwenye lebo ya AP ni ipi?'}`,
+    `For ${platform}, *${recordedLabel}* needs to be managed by the site's *Omada Controller*. Compatibility depends on the hardware revision, firmware and Controller. ${hardwareVersion ? 'Does this AP appear as Connected in your Controller?' : 'What Ver is printed on the AP label?'}`) };
+}
 
 function omadaRequirements(text: string, memory: Conversation['memory'], say: Say) {
   const omada = familyOf(text) === 'omada';
