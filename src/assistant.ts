@@ -2239,6 +2239,21 @@ async function answer(
       memory.systemInUse = inUse;
     } else if (!memory.systemInUse) memory.systemInUse = confirmedSystemInHistory(history);
     if (!photo && !quotationWords.test(newest)) {
+      if (/\bcomfast\b/i.test(newest) &&
+          /\b(?:vocha|vouchers?|hotspot|portal|billing)\b/i.test(newest) &&
+          /\b(?:inakubali|inaendana|inafanya kazi|inaweza|supports?|compatible|works? with|can)\b/i.test(newest) &&
+          !priceWords.test(newest)) {
+        const system = systemFrom(newest) || memory.systemInUse || memory.system;
+        const model = labelModel(newest);
+        const details = model
+          ? say('Ni firmware gani imeandikwa kwenye ukurasa wa taarifa za kifaa?', 'Which firmware version is shown on the device information page?')
+          : say('Ni modeli gani kamili iliyoandikwa kwenye lebo ya Comfast?', 'What full model number is printed on your Comfast label?');
+        return { body: [
+          say('Uoanifu wa Comfast na mfumo wa vocha unahitaji kuthibitishwa kwa modeli na firmware.', 'Comfast voucher compatibility needs to be checked for the exact model and firmware.'),
+          details,
+          !system && say('Unataka kuitumia na WoteFy au LubFy?', 'Do you want to use it with WoteFy or LubFy?'),
+        ].filter(Boolean).join(' '), memory: { ...memory, language } };
+      }
       const stockMeaning = /^(stock)\s+(?:(?:ni|ndio|ndiyo|ndo|ndy|maana yake)\s+)?(?:nini|nn)\b|^what (?:does stock mean|is stock)\b/i.exec(newest.trim());
       const answerLanguage = stockMeaning ? memory.preferredLanguage ?? (stockMeaning[1] ? 'sw' : 'en') : language;
       const sayFit = (sw: string, en: string) => answerLanguage === 'en' ? en : sw;

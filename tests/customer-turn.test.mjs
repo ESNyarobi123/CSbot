@@ -3448,3 +3448,11 @@ test('an informal device access report asks where it fails before handing off', 
   assert.match(network.body, /Wi-Fi name.*sign-in page/i);
   assert.equal(network.handoff, undefined);
 });
+
+test('voucher compatibility asks for the Comfast model and platform before making a claim', async () => {
+  const brand = await say('Comfast inakubali mfumo wa vocha');
+  assert.match(brand.body, /modeli.*WoteFy au LubFy/s);
+  const model = await say('Does my Comfast CF-WA933 support vouchers with LubFy?', { preferredLanguage: 'en' });
+  assert.match(model.body, /Which firmware version/);
+  assert.doesNotMatch(model.body, /Do you want.*WoteFy|^Yes/i);
+});
