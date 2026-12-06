@@ -3384,3 +3384,18 @@ test('a generic router or Comfast gets no automatic compatibility recommendation
   assert.equal(systemFit({ name: 'COMFAST AP3000', category: 'Access point' }), '');
   assert.equal(systemFit({ name: 'TP-Link EAP650' }), 'wotefy');
 });
+
+test('a disappeared internet bundle and its short clarification stay with customer support', async () => {
+  const report = 'Sorry Technician. Kifurushi cha 300 kimeondoka outomatic tu. Nafanyaje kukirejesha.?';
+  for (const answer of [
+    await say(report),
+    await say('Bundle', { dashboardQuestion: 'package_kind' }, [
+      { direction: 'inbound', body: report },
+      { direction: 'outbound', body: 'Unamaanisha subscription au bundle?' },
+    ]),
+    await say('My internet bundle disappeared after I paid', { preferredLanguage: 'en' }),
+  ]) {
+    assert.match(answer.body, /malipo|payment history/i);
+    assert.doesNotMatch(answer.body, /WoteFy au LubFy|subscription/i);
+  }
+});

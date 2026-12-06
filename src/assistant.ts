@@ -134,6 +134,12 @@ export interface Outcome {
   memory: Conversation['memory'];
 }
 
+function missingInternetBundle(text: string) {
+  const bundle = /\b(?:kifurushi|bundle|data bundle)\b/i;
+  const missing = /\b(?:ki(?:me(?:ondoka|potea|futika|isha|katika)|haionekani)|hakionekani|(?:disappeared|vanished|expired)|(?:is |has )?(?:gone|missing))\b/i;
+  return bundle.test(text) && missing.test(text);
+}
+
 const packageWords = /\b(package|packages|kifurushi|vifurushi|plan|plans|subscription|usajili|bundle)\b/i;
 const purchaseWords = /\b(bei|price|cost|stock|picha|photo|image|availability|ipo|zipo|inapatikana|available|nunua|order|buy)\b/i;
 // "Ofisi yenu inapatikana wapi" uses the same verb as "EAP 650 inapatikana?".
@@ -1896,6 +1902,15 @@ async function answer(
       return { body: say('Niandikie kiasi cha salio kinachoonekana na kiasi ulichotarajia kwenye ujumbe mmoja, pamoja na sarafu ya kila kimoja.',
         'Send both the shown balance and the expected balance in one message, with the currency for each.'),
       memory: { ...memory, language, paymentHelp: pendingPaymentHelp } };
+    }
+    const bundleReport = !photo && (missingInternetBundle(newest) ||
+      (!newSite && /^(?:bundle|kifurushi)[.! ]*$/i.test(newest.trim()) &&
+        missingInternetBundle(recentCustomerRequest(history) ?? '')));
+    if (bundleReport) {
+      return { body: say(
+        'Pole, naelewa kifurushi chako kimetoweka. Kwenye ukurasa uliotumia kukinunua, angalia hali yake kwenye historia ya malipo kama ipo. Je, kinaonyesha muda umeisha, data imekwisha, au hakionekani kabisa? Kama ulilipia na hakionekani, subiri ukaguzi kabla ya kulipia tena.',
+        'Sorry your bundle disappeared. On the page where you bought it, check its status in the payment history if available. Does it show as expired, used up, or missing altogether? If you paid and it is missing, wait for a check before paying again.'),
+        memory: { ...memory, language } };
     }
     if (!photo && !newSite && (!pendingDashboard || pendingDashboard === 'pending_payment_details') && paidAccessStillMissing(newest)) {
       const previous = memory.support?.problem ?? recentCustomerRequest(history);
