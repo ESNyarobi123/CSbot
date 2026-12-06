@@ -3492,3 +3492,27 @@ test('a pending withdrawal delay question does not ask again for details already
   assert.doesNotMatch(outcome.body, /tuma tarehe/i);
   assert.equal(outcome.notify, undefined);
 });
+
+test('customers paying but receiving no internet starts a payment access check', async () => {
+  for (const report of [
+    'Mbon wateja wanalipia halafu hamna mtandao',
+    'Wateja wanalipa halafu hawana intaneti',
+    'Customers paid but have no internet access',
+  ]) {
+    const outcome = await say(report, { system: 'lubfy' });
+    assert.match(outcome.body, /portal.*dashboard/i);
+    assert.equal(outcome.memory.support.waitingFor, 'check');
+    assert.equal(outcome.memory.support.problem, report);
+    assert.equal(outcome.handoff, undefined);
+  }
+});
+
+test('a vague question about the issue stays in intake until the customer describes it', async () => {
+  const intro = await say('Habari Maadam, nahitaji msaada kuhusu LubFy.');
+  const vague = await say('Kuna changamoto gan', intro.memory);
+  assert.equal(vague.handoff, undefined);
+  assert.equal(vague.memory.support.problem, undefined);
+  const reported = await say('Mbon wateja wanalipia halafu hamna mtandao', vague.memory);
+  assert.equal(reported.memory.support.system, 'lubfy');
+  assert.match(reported.body, /portal.*dashboard/i);
+});
