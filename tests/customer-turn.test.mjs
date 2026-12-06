@@ -740,6 +740,25 @@ test('Omada compatibility checks the device and revision without creating a pric
   assert.equal(price.memory.omadaCompatibility, undefined);
 });
 
+test('operator signup keeps Google rejection in context and distinguishes guest accounts', async () => {
+  const blocked = await say('I need to create a woty account and it is rejected me', {language:'en',support:{system:'lubfy',waitingFor:'problem'}});
+  assert.match(blocked.body,/ssdomada\.site\/register.*Continue with email.*exact error/);
+  assert.equal(blocked.handoff,undefined);
+  const named = await say('Wotefy',blocked.memory);
+  assert.match(named.body,/create your WoteFy account/);
+  assert.match((await say('It is rejecting my Google account',named.memory)).body,/Continue with email/);
+  for (const msg of ["I don't have any wotefy account yet", 'How to make a wotefy account or dashboard', 'How to make a wotefy dashboard']) {
+    const result = await say(msg,{language:'en'});
+    assert.match(result.body,/register.*business details.*dashboard/);
+    assert.doesNotMatch(result.body,/customer list|gateway/);
+  }
+  const signed = await say('Signed',named.memory);
+  assert.match(signed.body,/business details form.*error message/);
+  const guest = await say('How do I create a customer account in WoteFy?',signed.memory);
+  assert.match(guest.body,/customer account is created in the billing dashboard/);
+  assert.equal(guest.memory.wotefySignupPending,undefined);
+});
+
 test('a vague app complaint and an app correction do not restart a device check', async () => {
   const old = {system:'wotefy',problem:'Kifaa kinaonyesha Pending',waitingFor:'check'};
   const initial = await say('Ninatatizo kwenye app yangu ya wotefy',{language:'sw',support:old});

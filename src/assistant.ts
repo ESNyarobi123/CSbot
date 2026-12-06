@@ -1,4 +1,4 @@
-import { appSupportTurn, asksWhichDevicesOnline } from './app-support.js';
+import { appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
 import { extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
@@ -1349,6 +1349,7 @@ async function answer(
     delete memory.omadaBandChoicePending;
     delete memory.eap225MeshLabel;
     delete memory.dashboardQuestion;
+    delete memory.wotefySignupPending;
     delete memory.dashboardPackageSystem;
     delete memory.deviceIdentification;
     delete memory.commissionCheck;
@@ -1469,6 +1470,11 @@ async function answer(
       const body = languageChoice === 'sw' ? 'Sawa, tunaweza kuendelea kwa Kiswahili.' : 'Of course, we can continue in English.';
       return { body, memory: { ...conversation.memory, language: languageChoice, preferredLanguage: languageChoice } };
     }
+    const signupStep = !photo && !quotationWords.test(newest) &&
+      wotefySignupTurn(newest, memory.wotefySignupPending);
+    if (signupStep) return { body: wotefySignupReply(signupStep, say),
+      memory: { ...memory, language, wotefySignupPending: true } };
+    if (!photo && newest !== '[WhatsApp video]') delete memory.wotefySignupPending;
     const responseTime = !photo && !newSite && supportResponseTime(newest, conversation.memory, say,
       lastReply?.direction === 'outbound' ? lastReply.body : undefined);
     if (responseTime) return { body: responseTime, memory: { ...conversation.memory, language } };

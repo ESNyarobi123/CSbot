@@ -1,4 +1,4 @@
-import { appSupportRequest, asksWhichDevicesOnline } from './app-support.js';
+import { appSupportRequest, asksWhichDevicesOnline, wotefySignupTurn } from './app-support.js';
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
 import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -294,7 +294,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const pendingHazard = conversation.memory.handoffPending && update?.status !== 'resolved' &&
         hardwareHazardOf(conversation.memory.lastSupport?.problem ?? '');
       const needsIndependentReply = Boolean(unansweredVoice || asksAboutVoice || hardwareHazardOf(newest, Boolean(pendingHazard)) || reportsUnansweredSupportCall(newest) ||
-        appSupportRequest(newest) || asksWhichDevicesOnline(newest) ||
+        appSupportRequest(newest) || asksWhichDevicesOnline(newest) || wotefySignupTurn(newest, conversation.memory.wotefySignupPending) ||
         conversation.memory.dashboardQuestion === 'online_devices_platform' && supportSystemAnswer(newest));
       const previousTurn = history.at(-1);
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);

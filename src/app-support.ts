@@ -6,6 +6,33 @@ import type { Conversation } from './store.js';
 type Say = (sw: string, en: string) => string;
 type Memory = Conversation['memory'];
 
+export function wotefySignupTurn(text: string, pending = false) {
+  const line = text.trim().replace(/\s+/g, ' ');
+  if (systemFrom(line) === 'lubfy' || /\b(?:guest|subscriber|customer account|account for (?:a |the |my )?customer|akaunti ya mteja|voucher|vocha|invoice|bei|price|reset password|forgot password)\b/i.test(line)) return;
+  const namesWoteFy = systemFrom(line) === 'wotefy' || /\bwoty\b/i.test(line);
+  const account = /\b(?:account|akaunti|dashboard)\b/i.test(line);
+  if (!account && /\b(?:devices?|router|site|access point|kifaa|vifaa|eap)\b/i.test(line)) return;
+  const signup = /\b(?:sign[ -]?up|register|registration|usajili|kujisajili|nisajili|(?:create|make|open|fungua|kufungua|kuunda)\b.{0,35}\b(?:account|akaunti|dashboard)|(?:don.t|do not) have (?:an?y? )?.{0,24}\baccount\b|sina akaunti)\b/i.test(line);
+  const rejected = /\b(?:reject\w*|failed|blocked|error|haikubali|inakataa|inagoma|imeshindwa)\b/i.test(line);
+  if ((namesWoteFy && signup || pending && /\bgoogle\b/i.test(line)) && rejected) return 'blocked';
+  if (namesWoteFy && signup) return 'start';
+  if (pending && /^(?:wote[ -]?fy|ss[ -]?domada)[.! ]*$/i.test(line)) return 'start';
+  if (pending && /^(?:signed(?: up| in)?|i (?:have )?signed(?: up| in)|nime(?:sha)?jisajili|nimeingia)[.! ]*$/i.test(line)) return 'check';
+}
+
+export function wotefySignupReply(step: NonNullable<ReturnType<typeof wotefySignupTurn>>, say: Say) {
+  const register = 'https://ssdomada.site/register';
+  if (step === 'blocked') return say(
+    `Fungua ${register} kisha jaribu *Continue with email* ikiwa Google imekataa. Ukikwama tena, niandikie ujumbe kamili wa hitilafu unaoonekana. Ficha nenosiri na OTP.`,
+    `Open ${register} and try *Continue with email* if Google sign-up is being rejected. If you’re still blocked, tell me the exact error shown. Keep passwords and verification codes private.`);
+  if (step === 'check') return say(
+    'Baada ya hapo umefika kwenye dashboard ya WoteFy, unaona fomu ya taarifa za biashara, au bado kuna ujumbe wa hitilafu?',
+    'What do you see now: the WoteFy dashboard, the business details form, or an error message?');
+  return say(
+    `Ili kufungua akaunti yako ya WoteFy, nenda ${register}. Chagua Google au *Continue with email*. Ukitumia email, thibitisha kwa code utakayopokea, kisha kamilisha taarifa za biashara ili ufike kwenye dashboard.`,
+    `To create your WoteFy account, go to ${register}. Choose Google or *Continue with email*. If you choose email, verify it with the code you receive, then complete the business details to reach your dashboard.`);
+}
+
 const namesApp = /\b(?:app|application|programu)\b/i;
 const appCorrection = /\b(?:kwenye (?:app|programu)|(?:in|on) the app)\b.*\b(?:si(?:o|yo) kifaa|not (?:a |the )?device)\b/i;
 const appProblem = /(?:tatizo|shida|hitilafu|inagoma|haifunguki|problem|issue|error|crash\w*|won.t (?:open|load)|keeps showing|ujumbe)/i;

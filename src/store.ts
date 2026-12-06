@@ -28,6 +28,7 @@ export interface Conversation {
       alertAt?: string; owner?: string; outboundId?: string; resolvedAt?: string };
     diagnosticRequest?: { id: string; system: 'wotefy' | 'lubfy'; email: string; problem: string; expiresAt: string };
     onboarding?: boolean;
+    wotefySignupPending?: true;
     setup?: import('./installation-guide.js').SetupContext;
     omadaCompatibility?: import('./installation-guide.js').OmadaCompatibilityContext;
     omadaBandChoicePending?: SharedNetworkContext;
