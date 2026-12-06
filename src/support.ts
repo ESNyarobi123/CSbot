@@ -168,19 +168,28 @@ export function supportResponseTime(text: string, memory: Conversation['memory']
     'I don’t have a confirmed response time. Your case is in the support queue. The team will update you here on WhatsApp when they have more information.');
 }
 
+export function supportFeedbackLanguage(text: string): 'sw' | 'en' | undefined {
+  const line = text.trim().replace(/\s+/g, ' ');
+  const swahili = line.replace(/(?:\s+(?:mkuu|kaka|boss|tafadhali|hapa|bado))*[.!? ]*$/i, '');
+  if (/^(?:(?:mbona|mbn|kwanini|kwa nini|bado)\s+)*(?:(?:si(?:ja)?(?:pata|pew[ia]|ona)|hamjatoa|hamnipi)\s+(?:feedback|mrejesho|majibu|jibu|taarifa)|hamja(?:ni)?jibu|hamnijibu|(?:ni?li(?:sha)?|nimesha)(?:wa|ku)?(?:ambia|eleza|ripoti)(?:\s+kuhusu)?\s+(?:(?:hii|hiyo|ile|hili)\s+)?(?:tatizo|shida|kesi|issue|ishu)(?:\s+(?:yangu|hii|hilo|hiyo))?)$/i.test(swahili)) return 'sw';
+  if (/^(?:(?:still\s+)?(?:no (?:feedback|update|reply)(?: yet)?|(?:i )?haven.t (?:heard back|received (?:a |any )?(?:reply|feedback|update))(?: yet)?)|(?:i )?already (?:reported|explained|told you about) (?:the |this |my )?(?:issue|problem|case))[.!? ]*$/i.test(line)) return 'en';
+}
+
 export function supportProgress(text: string, memory: Conversation['memory'], say: Say) {
   const support = memory.support ?? memory.lastSupport;
-  if (!support?.problem) return;
+  const asksFeedback = supportFeedbackLanguage(text);
+  const tracked = Boolean(memory.handoffPending || memory.supportUpdate);
+  if (!support?.problem && !(asksFeedback && tracked)) return;
   const asksProgress = /\b(?:kesi|tatizo|shida|ombi la msaada|support (?:case|ticket|request))\b/i.test(text) &&
     /\b(?:status|update|hatua gani|mmefikia wapi|mmesha|imesha|imefikia wapi|inaendeleaje|iliishia wapi|any news|what(?:'s| is) the status)\b/i.test(text);
   const sameProblem = memory.handoffPending && text.length <= 125 && !symptomOf(text) &&
     !/\b(?:ila|lakini|but|also|invoice|bei|price|gharama|nunua|buy)\b/i.test(text) &&
     /^(?:bado(?:\s+(?:kaka|mkuu|boss))?[, ]+(?:ni )?(?:hili )?(?:tatizo|shida) (?:linakuja|linatokea|inajirudia|inatokea)\b|(?:hiyo|iyo|ile) (?:ishu|issue|shida) (?:inanitesa|bado ipo|bado inaendelea)(?:\s+(?:sana|kaka|mkuu))*[.! ]*$|(?:i have |it.s )?(?:still (?:the same issue|happening)|the same (?:issue|problem) keeps happening)[.! ]*$)/i.test(text.trim());
-  if (!asksProgress && !sameProblem) return;
-  if (memory.support?.waitingFor === 'check') return say(
+  if (!asksProgress && !sameProblem && !asksFeedback) return;
+  if (!(asksFeedback && tracked) && memory.support?.waitingFor === 'check') return say(
     'Bado tunasubiri matokeo ya hatua tuliyojaribu. Ukiwa tayari, niambie kilichotokea.',
     'We’re waiting for the outcome of the check. When you’re ready, tell me what happened.');
-  if (memory.support?.waitingFor) return say(
+  if (!(asksFeedback && tracked) && memory.support?.waitingFor) return say(
     'Bado tunakusanya taarifa za tatizo hili. Unaweza kuendelea hapa kwenye chat hii ili nikusaidie.',
     'We’re still collecting details for this issue. You can continue here in this chat.');
   switch (memory.supportUpdate?.status) {

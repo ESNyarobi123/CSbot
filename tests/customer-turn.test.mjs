@@ -2186,6 +2186,24 @@ test('short support reactions preserve an open case while a substantive message 
   assert.equal((await say('Mmh')).body, 'Nipo hapa ukitaka tuendelee.');
 });
 
+test('a request for support feedback uses the existing case and keeps its evidence', async () => {
+  const lastSupport = {system:'wotefy',problem:"Some of my package can't be accessed by my customers",
+    checkResult:'Some packages are missing from the customer portal',evidenceMediaId:'120'};
+  const memory = {language:'en',handoffPending:true,lastSupport};
+  for (const line of ['Mbn sipewi feedback','Nlishawaambia shida','Bado sijapata mrejesho']) {
+    const reply = await say(line,memory);
+    assert.match(reply.body,/foleni ya timu/);
+    assert.deepEqual(reply.memory.lastSupport,lastSupport);
+    assert.equal(reply.memory.language,'sw');
+    assert.equal(reply.handoff,undefined);
+  }
+  const progress = await say("I haven't heard back", {...memory,supportUpdate:{status:'progress'}});
+  assert.match(progress.body,/team is working on your case/);
+  const details = await say('Mbn sipewi feedback',{...memory,supportUpdate:{status:'details'}});
+  assert.match(details.body,/Timu inaomba taarifa za ziada/);
+  assert.doesNotMatch((await say('Mbn sipewi feedback',{language:'sw'})).body,/foleni ya timu/);
+});
+
 test('an unread voice note follow-up never becomes the reported problem, and a written symptom can continue', async () => {
   const voice = { direction: 'inbound', body: '[WhatsApp audio]' };
   const notice = { direction: 'outbound', actor: 'bot', body: 'Nimepokea voice note yako. Nimekabidhi mazungumzo kwa timu ili isikilize na ikusaidie hapa.' };
