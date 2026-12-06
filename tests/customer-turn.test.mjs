@@ -3456,3 +3456,15 @@ test('voucher compatibility asks for the Comfast model and platform before makin
   assert.match(model.body, /Which firmware version/);
   assert.doesNotMatch(model.body, /Do you want.*WoteFy|^Yes/i);
 });
+
+test('withdrawal review reads date and amount on separate lines and requests a mistyped year again', async () => {
+  const pending = await say('Nimefanya withdraw toka jana muhamala upo pending');
+  assert.equal(pending.memory.dashboardQuestion, 'pending_withdrawal_details');
+  const invalid = await say('Tarehe 05/12/20206\nKiasi Tsh 42,000', pending.memory);
+  assert.match(invalid.body, /mwaka.*tarakimu zaidi ya nne/i);
+  assert.equal(invalid.handoff, undefined);
+  assert.equal(invalid.memory.dashboardQuestion, 'pending_withdrawal_details');
+  const valid = await say('Tarehe ni 05/11/2026 17:03\nTZS 42,000', invalid.memory);
+  assert.equal(valid.supportAlert, 'payment_review');
+  assert.match(valid.memory.lastSupport.checkResult, /05\/11\/2026 17:03.*42,000/);
+});

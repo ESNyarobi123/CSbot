@@ -13,7 +13,7 @@ const payment = /\b(?:payment[s]?|gateway|malipo|[au]nalipia|[au]nalipa)\b/i;
 const destination = /\b(?:m[ -]?pesa|wallet|pochi|akaunti|account|till|paybill|bank)\b/i;
 const fundsArrival = /\b(?:(?:i|zi|ya)(?:na|ta)(?:i|ib)?ngia|(?:ya|zi)nakuja|inafika|itafika|moja? kwa\s?moja?|direct(?:ly)?|go(?:es)?|arriv\w*|receiv\w*|land\w*|deposit\w*|settle\w*)\b/i;
 const reportedIssue = /\b(?:nimekatwa|zimekatwa|wamenikata|imenikata|nimeshatoa|nimetoa|nimerusha|sijapokea|haijafika|haijaingia|haziingii|zimekwama|hawajapokea|pending|charged me|was (?:charged|deducted)|didn.t (?:arrive|receive)|haven.t received|i (?:already )?withdrew)\b/i;
-const transaction = /\b(?:m[iu]amala|pesa|fedha|wallet|malipo|makato|transaction|deduction|transfer|payment|withdrawal|payout|charge)\b/i;
+const transaction = /\b(?:m[iu]ahamala|m[iu]amala|pesa|fedha|wallet|malipo|makato|transaction|deduction|transfer|payment|withdrawal|payout|charge)\b/i;
 const deniedTransaction = /\b(?:siku(?:fanya|idhinisha|ruhusu)|sija(?:idhinisha|ruhusu)|siku(?:toa|tuma)\s+(?:(?:hiyo|hizi|hizo)\s+)?(?:pesa|fedha)|bila (?:idhini|ruhusa)|sitambui (?:huu |hii |hizi )?(?:m[iu]amala|malipo|makato)|simfahamu aliyepokea|unauthori[sz]ed|unrecogni[sz]ed|fraudulent|(?:didn.t|did not|never) (?:make|authorize|approve|send|initiate|request|recogni[sz]e) (?:this|that|the|any|a) (?:charge|transaction|transfer|withdrawal|payout|payment))\b/i;
 const hypotheticalDispute = /^(?:what if|how (?:do i|can i|to) report|if (?:i|we)|(?:je\s+)?niki(?:ona|pata)|(?:je\s+)?kama nikiona|jinsi ya kuripoti)\b/i;
 
@@ -134,8 +134,8 @@ export function pendingFundsHelp(text: string, system: ReturnType<typeof systemF
 }
 
 export function paymentDisputeDetails(text: string) {
-  const date = /\b(?:tarehe|date)\s*:?\s*(\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/i.exec(text)?.[1];
-  const amount = /\b(?:kiasi|amount)\s*(?:(?:cha|of)\s+)?[:=]?\s*((?:TZS|TSH|USD|KES|UGX|€|\$)\.?\s*\d[\d,. ]{0,17})\b/i.exec(text)?.[1]?.trim();
+  const date = /\b(?:tarehe|date)\s*(?:ni\s+|is\s+)?[:=]?\s*((?:\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4}|\d{4}-\d{2}-\d{2})(?:[ \t]+(?:[01]?\d|2[0-3]):[0-5]\d)?)\b/i.exec(text)?.[1];
+  const amount = /(?:\b(?:kiasi|amount)\s*(?:(?:cha|of)\s+)?[:=]?\s*|^\s*)((?:TZS|TSH|USD|KES|UGX|€|\$)\.?\s*\d[\d,. ]{0,17})\b/im.exec(text)?.[1]?.trim();
   const status = /^(?:hali|status)\s*:\s*(pending|completed|successful|failed|processed|canceled|cancelled|inachakatwa|imekamilika)\b/im.exec(text)?.[1];
   return [
     date && 'Tarehe ' + date,

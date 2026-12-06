@@ -1835,6 +1835,18 @@ async function answer(
       withdrawalStatus === 'screenshot' ||
       !newSite && !photo && previousRequest && pendingWithdrawalTurn(previousRequest) ? 'pending_withdrawal_details' : undefined);
     const typedDetails = paymentDetailsForReview(newest, paymentReviewQuestion);
+    if (!typedDetails && paymentReviewQuestion === 'pending_withdrawal_details' &&
+        /\b(?:tarehe|date)\s*(?:ni\s+|is\s+)?[:=]?\s*\d{1,2}[ ./-]\d{1,2}[ ./-]\d{5,}\b/i.test(newest) &&
+        /\bKiasi\b/.test(paymentDisputeDetails(newest))) {
+      if (payoutDestinationReported) memory.withdrawalDestinationConcern = true;
+      if (withdrawalEvidenceMediaId) memory.withdrawalEvidenceMediaId = withdrawalEvidenceMediaId;
+      if (withdrawalReportedStatus) memory.withdrawalReportedStatus = withdrawalReportedStatus;
+      if (withdrawalObservations.debited || withdrawalObservations.noSms) memory.withdrawalObservations = withdrawalObservations;
+      return { body: say(
+        'Nimeona kiasi. Mwaka kwenye tarehe una tarakimu zaidi ya nne. Tafadhali tuma tarehe na kiasi tena kama vinavyoonekana kwenye historia ya kutoa pesa.',
+        'I can see the amount. The year has more than four digits. Please resend the date and amount as shown in your withdrawal history.'),
+        memory: { ...memory, language, dashboardQuestion: 'pending_withdrawal_details' } };
+    }
     const activeWithdrawal = openWithdrawalCase(memory);
     if (pointsToWithdrawalEvidence && !typedDetails && activeWithdrawal?.evidenceMediaId &&
         (!screenshotMediaId(photo) || screenshotMediaId(photo) === activeWithdrawal.evidenceMediaId)) {
