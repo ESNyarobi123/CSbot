@@ -1693,6 +1693,10 @@ async function answer(
           `I’ve noted the withdrawal shows *${label}*. The team can use that to trace the request.`),
         memory: { ...memory, language }, ...(changed && { notify: true, supportAlert: 'payment_review' as const }) };
       }
+      if (status === 'delay_question') return { body: say(
+        'Timu ina taarifa za ombi hilo. Chanzo cha kuchelewa bado hakijathibitishwa hapa. Ukiona hali imebadilika kwenye historia ya kutoa pesa, niambie hali mpya.',
+        'The team has the request details. The cause of the delay hasn’t been confirmed here. If the status changes in your withdrawal history, tell me what it now shows.'),
+      memory: { ...memory, language } };
       if (status === 'urgent' || status === 'timing') return { body: say(
         'Ombi lako la kutoa pesa linafuatiliwa. Bado sina muda uliothibitishwa wa fedha kufika. Ukiona hali imebadilika kwenye historia ya kutoa pesa, niambie hapa.',
         'Your withdrawal is under review. I don’t have a confirmed arrival time. Let me know here if the status in your withdrawal history changes.'),
@@ -1706,12 +1710,13 @@ async function answer(
     if (!withdrawalStatus && !newSite && !pendingDashboard && !symptomOf(newest)) {
       const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details', Boolean(photo));
       if (status === 'pending_status' || status === 'completed_status' || status === 'urgent' || status === 'debit_confirmed' ||
-          status === 'no_receipt' || status === 'screenshot') {
+          status === 'no_receipt' || status === 'screenshot' || status === 'delay_question') {
         const recent = [...history].reverse().filter(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
           !paymentDetailsForReview(line.body, 'pending_withdrawal_details'));
         const followUps = ['pending_status', 'debit_confirmed', 'no_receipt'];
         const scope = recent.slice(0, 4);
-        const prior = scope.find(line => !followUps.includes(pendingWithdrawalTurn(line.body, 'pending_withdrawal_details') ?? ''));
+        const prior = scope.find(line => !/^\[WhatsApp (?:image|album)\]$/i.test(line.body.trim()) &&
+          !followUps.includes(pendingWithdrawalTurn(line.body, 'pending_withdrawal_details') ?? ''));
         const observations = prior ? scope.slice(0, scope.indexOf(prior))
           .map(line => pendingWithdrawalTurn(line.body, 'pending_withdrawal_details')) : [];
         if (prior && pendingWithdrawalTurn(prior.body) && (status !== 'screenshot' || observations.length > 0)) {
@@ -1807,11 +1812,12 @@ async function answer(
         'The team already has that screenshot with your withdrawal request.'), memory: { ...memory, language } };
     }
     const reviewingWithdrawalImage = !typedDetails && paymentReviewQuestion === 'pending_withdrawal_details' &&
-      (withdrawalStatus === 'screenshot' || pointsToWithdrawalEvidence);
+      (withdrawalStatus === 'screenshot' || withdrawalStatus === 'pending_status' && Boolean(photo) || pointsToWithdrawalEvidence);
     const withdrawalImages = reviewingWithdrawalImage && photo ? ('count' in photo ? photo.images ?? [] : [photo]) : [];
     const withdrawalImage = withdrawalImages.length === 1 ? withdrawalImages[0] : undefined;
-    const expectedPayoutStatus = withdrawalStatus === 'completed_missing' || withdrawalReportedStatus === 'CompletedNotReceived' ? 'Completed'
-      : withdrawalReportedStatus ?? (priorWithdrawalPending ? 'Pending' : undefined);
+    const expectedPayoutStatus = withdrawalStatus === 'pending_status' ? 'Pending'
+      : withdrawalStatus === 'completed_missing' || withdrawalReportedStatus === 'CompletedNotReceived' ? 'Completed'
+        : withdrawalReportedStatus ?? (priorWithdrawalPending ? 'Pending' : undefined);
     const screenDetails = withdrawalImage?.mediaId && withdrawalImage.base64
       ? withdrawalScreenDetails(await readPhotoText(withdrawalImage.base64), expectedPayoutStatus) : undefined;
     const imageForReview = reviewingWithdrawalImage ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId : undefined;
@@ -1938,7 +1944,7 @@ async function answer(
         if (withdrawalStatus === 'screenshot') return withdrawalScreenshotReply({ ...memory, language }, evidenceMediaId, say);
         if (withdrawalStatus === 'timing' || withdrawalStatus === 'delay_question' || withdrawalStatus === 'urgent' ||
             withdrawalStatus === 'completed_missing' || withdrawalStatus === 'completed_status') {
-          return { body: withdrawalTrackingHelp(system, say, withdrawalStatus), memory: { ...memory, language } };
+          return { body: withdrawalTrackingHelp(system, say, withdrawalStatus, memory.withdrawalReportedStatus === 'Pending'), memory: { ...memory, language } };
         }
       }
       return { body: help.body, memory: { ...memory, language } };

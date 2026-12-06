@@ -1422,7 +1422,42 @@ test('a readable withdrawal screenshot contributes its own requested amount and 
     assert.equal(reviewed.supportAlert,'payment_review');
     assert.equal(reviewed.memory.lastSupport.checkResult,'Tarehe 2026-12-01 · Kiasi TZS 150,000');
     assert.equal(reviewed.memory.lastSupport.evidenceMediaId,'45');
+    const twoRows = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="470">
+      <rect width="800" height="470" fill="white"/><g font-family="sans-serif" font-size="37">
+      <text x="35" y="50">HISTORY</text><text x="35" y="100">TZS 150,000</text>
+      <text x="35" y="150">Platform fee: TZS 2,000</text>
+      <text x="35" y="200">PENDING</text><text x="35" y="250">2026-12-01 19:30</text>
+      <text x="35" y="300">TZS 40,000</text><text x="35" y="350">COMPLETED</text>
+      <text x="35" y="400">2026-11-28 12:10</text></g></svg>`)).png().toBuffer();
+    const saved = {...photo,base64:twoRows.toString('base64')};
+    const ambiguous = await customerTurn(client,chat(memory),'[WhatsApp image]',[],false,saved);
+    assert.equal(ambiguous.handoff,undefined);
+    assert.equal(ambiguous.memory.withdrawalEvidenceMediaId,'45');
+    const selected = await customerTurn(client,chat(ambiguous.memory),'Iko pending mda mrefu',[],false,saved);
+    assert.equal(selected.supportAlert,'payment_review');
+    assert.equal(selected.memory.lastSupport.checkResult,'Tarehe 2026-12-01 · Kiasi TZS 150,000 · Hali Pending');
+    assert.equal(selected.memory.lastSupport.evidenceMediaId,'45');
   });
+
+test('abbreviated payout reports and pending delay questions retain the withdrawal context', async () => {
+  const report = 'Nmetoa ela lakn mda bdo haijafika';
+  const first = await say(report,{language:'en',systemInUse:'wotefy'});
+  assert.match(first.body,/Withdrawals.*Tarehe.*Kiasi/);
+  assert.equal(first.memory.dashboardQuestion,'pending_withdrawal_details');
+  const history = [{direction:'inbound',body:report},{direction:'inbound',body:'[WhatsApp image]'}];
+  const pending = await say('Iko pending mda mrefu',{language:'en',system:'wotefy'},history);
+  assert.equal(pending.memory.withdrawalReportedStatus,'Pending');
+  const why = await say('Shida nin',pending.memory);
+  assert.match(why.body,/Pending.*chanzo cha kuchelewa.*tarehe na kiasi/);
+  assert.equal(why.memory.withdrawalReportedStatus,'Pending');
+  assert.equal(why.handoff,undefined);
+  assert.equal(why.memory.support,undefined);
+  const older = await say('Shida nin',{language:'sw',system:'wotefy'},
+    [...history,{direction:'inbound',body:'Iko pending mda mrefu'}]);
+  assert.match(older.body,/Pending.*chanzo cha kuchelewa/);
+  const ordinary = await say('Shida nin',{language:'sw',system:'wotefy'});
+  assert.doesNotMatch(ordinary.body,/Withdrawals|ombi bado/i);
+});
 
 test('withdrawal timing checks the request status and retains a completed payout that did not arrive', async () => {
   const start = await say('nimefanya withdraw, naweza kupata mchana huu, niko na kipengele hapa, nilijua ni auto chap.',

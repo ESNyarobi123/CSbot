@@ -466,7 +466,8 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
     if (/\b(?:habari|mambo|vipi|niaje|salama|hujambo|sijambo|shikamoo|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
     if (/\b(?:good night|hello)\b/.test(greeting)) return 'en';
   }
-  const sw = swMarkers.test(text) || powerCycle.test(text);
+  const sw = swMarkers.test(text) || powerCycle.test(text) ||
+    /\b(?:nmetoa|mda mrefu|(?:shida|tatizo) (?:nin|nn))\b/i.test(text);
   const en = enMarkers.test(text) ||
     /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?(?:use|have)\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
   if (sw && !en) return 'sw';

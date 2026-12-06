@@ -426,6 +426,16 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       }
       let photo: Parameters<typeof respond>[5];
       if (eligible && canReply && imageIds.length) photo = await replyPhotos(client, imageIds);
+      const payoutEvidence = conversation.memory.withdrawalEvidenceMediaId;
+      if (eligible && canReply && !photo && !hasPhoto && payoutEvidence &&
+          conversation.memory.dashboardQuestion === 'pending_withdrawal_details' &&
+          pendingWithdrawalTurn(newest, 'pending_withdrawal_details') === 'pending_status') {
+        const saved = await row<{ id: string }>(client, `SELECT msg.id FROM messages msg JOIN media m ON m.id=msg.media_id
+          WHERE msg.conversation_id=$1 AND msg.direction='inbound' AND msg.kind='image'
+            AND m.id=$2 AND m.account_id=$3 AND m.conversation_id=$1 LIMIT 1`,
+        [conversationId, payoutEvidence, conversation.account_id]);
+        if (saved) photo = await replyPhotos(client, [saved.id]);
+      }
       const replyStarted = Date.now();
       const outcome = await respond(client, conversation, newest,
         history.map(line => ({ ...line, body: line.body.slice(0, 700) })), !canReply, photo, spoken, `${conversation.account_id}:${firstMessage}`);
