@@ -22,7 +22,7 @@ import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackP
 import { config } from './config.js';
 import {
   accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
-  referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wifiConnectedWithoutInternet,
+  referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
 import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
@@ -1317,6 +1317,13 @@ async function answer(
   photo?: IncomingPhoto, voice = false, requestKey?: string,
 ): Promise<Outcome> {
   if (!photo && /^\[WhatsApp video\]$/i.test(newest.trim())) {
+    const issue = conversation.memory.support?.problem;
+    if (issue && wifiConnectedWithoutInternet(issue)) {
+      return { body: onlyDetect ? '' : conversation.memory.language === 'en'
+        ? 'I received the video. Please send a screenshot of what the affected phone sees after connecting, or type the message shown there.'
+        : 'Nimepokea video. Nitumie picha ya skrini ya simu yenye tatizo baada ya kujiunga na Wi-Fi, au niandikie ujumbe inaouonyesha.',
+      memory: { ...conversation.memory } };
+    }
     const body = conversation.memory.language === 'en'
       ? 'I received your video. Please tell me what I should look at, or send a screenshot of the relevant part.'
       : 'Nimepokea video yako. Niambie sehemu unayotaka niangalie, au nitumie picha ya skrini ya sehemu hiyo.';
@@ -1449,6 +1456,18 @@ async function answer(
         'I don’t have the words from your voice note yet, so the cause is still unclear. If you can, send a short description of what happens.'),
       memory: { ...conversation.memory, language },
     };
+    if (!photo && wantsPaidGuestsOnline(newest)) {
+      const reported = [memory.support?.problem, ...history.slice(-8).reverse()
+        .filter(line => line.direction === 'inbound').map(line => line.body)]
+        .find(line => line && wifiConnectedWithoutInternet(line));
+      const instruction = say(
+        'Nimeelewa, unataka simu za wateja waliolipia zipate intaneti. Kwenye simu moja yenye tatizo, baada ya malipo portal inaonyesha kifurushi kiko *Active*, au bado inaomba malipo au vocha?',
+        'You want customers who paid to get online. On one affected phone, does the portal show an *Active* package after payment, or does it still ask for payment or a voucher?');
+      const active = reported && reported === memory.support?.problem ? memory.support : undefined;
+      memory.support = { ...active, system: active?.system ?? memory.systemInUse ?? openIssue?.system,
+        problem: reported, waitingFor: reported ? 'check' : 'problem', checkInstruction: instruction };
+      return { body: instruction, memory: { ...memory, language } };
+    }
     if (!photo && !newSite && !priceWords.test(newest) && !quotationWords.test(newest)) {
       const supportSystem = systemFrom(newest) || memory.support?.system || openIssue?.system || memory.systemInUse;
       if (reportsWifiIssueAtDistance(newest, Boolean(supportSystem))) {

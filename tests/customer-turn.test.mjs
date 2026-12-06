@@ -2221,6 +2221,31 @@ test('short support reactions preserve an open case while a substantive message 
   assert.equal((await say('Mmh')).body, 'Nipo hapa ukitaka tuendelee.');
 });
 
+test('colloquial paid Wi-Fi access reports stay in support across a screenshot', async () => {
+  const start = 'Mtandao unasumbua sana wif inafunguka ila aisomi tulikua tunaomb mtusaidie';
+  const guest = 'Watu nilio waunga intanet aifanyi  chochote';
+  const goal = 'Naitaji simu zinazo nunua waif zisome';
+  const first = await say(start);
+  assert.match(first.body,/simu nyingine/);
+  assert.equal(first.memory.support.waitingFor,'check');
+  const second = await say(guest,first.memory);
+  assert.equal(second.stage,undefined);
+  assert.doesNotMatch(second.body,/POS|stock|bidhaa/);
+  const context = [{direction:'inbound',body:start},{direction:'inbound',body:guest}];
+  const latest = await say(goal,{language:'sw'},context);
+  assert.match(latest.body,/waliolipia.*Active.*vocha/);
+  assert.equal(latest.memory.support.problem,guest);
+  assert.doesNotMatch(latest.body,/POS|stock/);
+  const video = await say('[WhatsApp video]',latest.memory);
+  assert.match(video.body,/skrini ya simu yenye tatizo baada ya kujiunga na Wi-Fi/);
+  assert.deepEqual(video.memory.support,latest.memory.support);
+  const evidence = await customerTurn(client,chat(video.memory),'[WhatsApp image]',context,false,
+    {count:1,images:[{mediaId:'129',base64:'',mimetype:'image/png'}]});
+  assert.equal(evidence.supportAlert,'handoff');
+  assert.equal(evidence.memory.lastSupport.problem,guest);
+  assert.equal(evidence.memory.lastSupport.evidenceMediaId,'129');
+});
+
 test('a request for support feedback uses the existing case and keeps its evidence', async () => {
   const lastSupport = {system:'wotefy',problem:"Some of my package can't be accessed by my customers",
     checkResult:'Some packages are missing from the customer portal',evidenceMediaId:'120'};

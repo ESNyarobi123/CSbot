@@ -72,7 +72,14 @@ const hotspotPaymentTaken = /\b(?:wanaunga|anaunga|wanaunganishwa|ananunua)\s+(?
 const fundsLeft = /\b(?:hela|pesa|fedha)\s+(?:inaenda|imeenda|zimeenda|ina(?:katwa|toka)|imekatwa|zimekatwa)\b/i;
 
 export function wifiConnectedWithoutInternet(text: string) {
-  return /\b(?:connected[,. ]+(?:(?:but )?no|without) internet(?: access)?|connects? (?:to (?:the )?wi-?fi )?(?:but (?:has )?no|without) internet|(?:i|zi|wa)?meunganishwa (?:kwenye wi[ -]?fi )?(?:lakini )?(?:bila|hakuna|haina|hazina) (?:intaneti|mtandao)|(?:ina|wana)connect (?:kwenye wi[ -]?fi )?(?:ila|lakini) ha(?:i|wa)pat(?:i)? (?:internet|intaneti|mtandao))\b/i.test(text);
+  return /\b(?:connected[,. ]+(?:(?:but )?no|without) internet(?: access)?|connects? (?:to (?:the )?wi-?fi )?(?:but (?:has )?no|without) internet|(?:i|zi|wa)?meunganishwa (?:kwenye wi[ -]?fi )?(?:lakini )?(?:bila|hakuna|haina|hazina) (?:intaneti|mtandao)|(?:ina|wana)connect (?:kwenye wi[ -]?fi )?(?:ila|lakini) ha(?:i|wa)pat(?:i)? (?:internet|intaneti|mtandao))\b/i.test(text) ||
+    /\b(?:wi[ -]?fi?|waif) (?:inafunguka|inaungana|ina(?:jiunga|connect))\s+(?:ila|lakini)\s+(?:h?aisomi|h?aitumiki|h?aifanyi kazi|h?aipati (?:intaneti|internet))\b/i.test(text) ||
+    /\b(?:watu|wateja|simu)\b[^.!?]{0,24}\b(?:nilio\s*waunga|niliowaunganisha|wameunganishwa)\b[^.!?]{0,16}\b(?:intan[ea]ti?|internet)\s+h?aifanyi\b/i.test(text);
+}
+
+export function wantsPaidGuestsOnline(text: string) {
+  const goal = /^(?:nahitaji|naitaji|nataka)\s+(?:simu|wateja|watu)\s+(?:zinazo|zilizo|wanao|walio)\s*(?:nunua|nunulia|lipia)\s+(?:wi[ -]?fi?|waif|intaneti)\s+(?:zisome|ipatikane|zipate intaneti|wapate intaneti|ifanye kazi)[.!? ]*$/i;
+  return goal.test(text.trim());
 }
 
 export function voucherCheckStage(text: string) {
