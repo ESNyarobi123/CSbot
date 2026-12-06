@@ -3410,3 +3410,17 @@ test('naming the platform after clarifying a missing bundle does not open the su
   assert.match(outcome.body, /historia ya malipo/);
   assert.equal(outcome.memory.system, 'wotefy');
 });
+
+test('a short acknowledgement after a service update keeps the current conversation', async () => {
+  const memory = { system: 'wotefy', language: 'sw', recentTopic: 'plans' };
+  const history = [
+    { direction: 'inbound', body: 'Wotefy' },
+    { direction: 'outbound', body: 'Bei za mipango hazijapatikana kwa sasa. Nimepeleka ombi lako kwa timu ili ithibitishe taarifa.' },
+  ];
+  for (const receipt of ['Okay', 'Sawa mkuu', 'Got it']) {
+    const outcome = await say(receipt, memory, history);
+    assert.doesNotMatch(outcome.body, /\?|fafanua/i);
+    assert.equal(outcome.memory.recentTopic, memory.recentTopic);
+    assert.equal(outcome.handoff, undefined);
+  }
+});

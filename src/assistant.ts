@@ -1094,6 +1094,11 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       return { body: say('Sawa. Ukiwa tayari kuendelea na oda, niambie.', 'Got it. Let me know when you’re ready to continue with the order.'),
         memory: { ...quote, language, replyStatus: 'answered' } };
     }
+    if (!onlyDetect && reaction === 'receipt' && history.at(-1)?.direction === 'outbound' &&
+        !otherPending && !quote.survey && !quote.setup) {
+      return { body: say('Sawa, nipo hapa ukihitaji msaada zaidi.', 'Got it. I’m here if you need more help.'),
+        memory: { ...quote, language, replyStatus: 'answered' } };
+    }
     const acknowledgement = isFarewell(newest) || smallTalkOnly(newest) &&
       (/^(?:a[h]?sante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
         !conversation.memory.awaitingService && !conversation.memory.support && !conversation.memory.survey &&
