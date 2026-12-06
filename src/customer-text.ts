@@ -256,7 +256,7 @@ export function rideShareReceipt(language: 'sw' | 'en' | undefined) {
 }
 
 const languageName = '(kiswahili?|swahili|english|kiingereza)';
-const bareLanguage = new RegExp(`^${languageName}(?:[ ,]+(?:uhakika|tafadhali|please))?[.!? ]*$`, 'i');
+const bareLanguage = new RegExp(`^${languageName}(?:[ ,]+(?:uhakika|tafadhali|please|basi|tu))?[.!? ]*$`, 'i');
 const spokenLanguage = new RegExp(
   `^${languageName}(?:\\s+language?)?(?:[ ,]+(?:tafadhali|please))?(?:[ ,]+(?:kwa sababu|maana|because|since|co[sz]|cuz)\\s+[^\\n]+)?[.!? ]*$`, 'i',
 );

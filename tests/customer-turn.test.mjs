@@ -1439,6 +1439,23 @@ test('a readable withdrawal screenshot contributes its own requested amount and 
     assert.equal(selected.memory.lastSupport.evidenceMediaId,'45');
   });
 
+test('LubFy withdrawal spelling variants stay in payout support and language choices keep the case', async () => {
+  const memory = {language:'en',support:{system:'lubfy',waitingFor:'problem'}};
+  const report = await say('Samahani nimejalib kutoa hera kweny akount yang ya lubfy lakin bas sijaona muhama wa pesa kuingia kweny akount yang',memory);
+  assert.match(report.body,/Wallet/);
+  assert.equal(report.memory.dashboardQuestion,'pending_withdrawal_details');
+  const follow = await say('Nmtoa pesa kweny akount yang ya lubfy ni Kama nusu sawa adi Sasa lakini sijaona pesa',report.memory);
+  assert.match(follow.body,/Wallet/);
+  const clarification = await say('Ko nifafanue kivip apo Sasa mkuuu mbna Kama maerekez yanaelewka',follow.memory);
+  assert.equal(clarification.memory.dashboardQuestion,'pending_withdrawal_details');
+  assert.match(clarification.body,/Wallet/);
+  assert.match((await say('Nmtoa pesa lakin bad sijaona era kweny sim yang',clarification.memory)).body,/Wallet/);
+  const swahili = await say('Kiswahili basi',memory);
+  assert.equal(swahili.memory.preferredLanguage,'sw');
+  assert.deepEqual(swahili.memory.support,memory.support);
+  assert.equal(swahili.handoff,undefined);
+});
+
 test('abbreviated payout reports and pending delay questions retain the withdrawal context', async () => {
   const report = 'Nmetoa ela lakn mda bdo haijafika';
   const first = await say(report,{language:'en',systemInUse:'wotefy'});

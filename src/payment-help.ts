@@ -30,23 +30,26 @@ export function withdrawalDestinationConcern(text: string) {
 
 export function pendingWithdrawalTurn(text: string, question?: string, photo = false, completedPreviously = false) {
   const ongoing = question === 'pending_withdrawal_details';
-  const late = /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i;
+  const missingCredit = /\bsijaona\s+(?:(?:pesa|fedha|h?era|h?ela)\b|(?:m[u]?amala|muhama)\s+wa\s+pesa\b)/i.test(text);
+  const late = /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i.test(text) || missingCredit;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
-  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)(?:toa\s+(?:pesa|fedha|salio|h?ela)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\bnmetoa\s+(?:pesa|fedha|salio|h?ela)\b|\b(?:nilo|niliyo)\s+withdraw\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
+  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li)(?:toa\s+(?:pesa|fedha|salio|h?e[lr]a)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\bnm(?:e)?toa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nime|nili)ja[rl]ib(?:u)?\s+kutoa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nilo|niliyo)\s+withdraw\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
   const notReceived = /\b(?:sijapokea|hajapokea|haija(?:fika|ingia|toka)|(?:haven.t|hasn.t|have not|has not|didn.t|did not) received?|(?:not|never) received|nothing (?:arrived|has arrived))\b/i;
-  if ((ongoing || reportedWithdrawal || withdrawal.test(text)) && notReceived.test(text) &&
+  if ((ongoing || reportedWithdrawal || withdrawal.test(text)) && (notReceived.test(text) || missingCredit) &&
       (completedPreviously && ongoing || /\b(?:completed|successful|imekamilika|yamekamilika)\b/i.test(text)) &&
       !/\b(?:not completed|haijakamilika|bado pending|still pending)\b/i.test(text)) return 'completed_missing';
   const timing = /\b(?:naweza kupata|nitapata|nitapokea|inafika lini|itafika|itatoka|itatimia|lini|when (?:will|can|should)|how long|will (?:it|the (?:withdrawal|payout)) (?:arrive|reach|come through)|(?:can|will) i (?:get|receive))\b/i;
   if ((reportedWithdrawal || ongoing) && timing.test(text) && !correctsPayment.test(text)) return 'timing';
   if (reportedWithdrawal && /\b(?:nahitaji|nataka)\b.{0,45}\b(?:pesa|fedha|ela)\b.{0,45}\b(?:iingie|ziingie|ifike|zifikie)\b/i.test(text)) return 'urgent';
-  if ((reportedWithdrawal || withdrawal.test(text) || ongoing) && late.test(text) &&
+  if ((reportedWithdrawal || withdrawal.test(text) || ongoing) && late &&
       /\b(?:kwa\s*nini|kwann?|mbona|why|what causes?)\b/i.test(text) &&
       !/\b(?:vocha|vouchers?|checkout)\b/i.test(text)) return 'delay_question';
-  if (reportedWithdrawal && (late.test(text) || pendingFunds.test(text))) return 'report';
-  if (withdrawal.test(text) && (late.test(text) || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
+  if (reportedWithdrawal && (late || pendingFunds.test(text))) return 'report';
+  if (withdrawal.test(text) && (late || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
   if (!ongoing) return;
   const followUp = text.trim().replace(/\s+/g, ' ');
+  if (/^(?:(?:ko|kwahiyo|kwa hiyo)\s+)?nifafanue\s+(?:(?:ki)?vipi?|namna gani)\b/i.test(followUp) &&
+      !/\b(?:bei|invoice|vocha|installation|router|picha|kifaa)\b/i.test(followUp)) return 'report';
   if (/^(?:(?:shida|tatizo|sababu)\s+(?:ni\s+)?(?:nini|nin|nn|gani|ipi)|what(?:'s| is) (?:the )?(?:problem|issue|reason))(?:\s+(?:hapo|mkuu|kaka))?[.!? ]*$/i.test(followUp)) return 'delay_question';
   if (/^(?:(?:ndi(?:y)?o|yes|sawa|yes indeed)[,. ]+)?(?:(?:pesa|hela|fedha|salio) (?:ili|ime|zime|li|lime)katwa|nimekatwa|(?:the )?(?:money|funds|balance) (?:was|were|has been) deducted)(?:\s+(?:tayari|kwenye wallet|already|from my wallet))?[.! ]*$/i.test(followUp)) return 'debit_confirmed';
   if (/^(?:hakuna sms(?: yeyote| yoyote)?|sijapata (?:sms|ujumbe)(?: wowote)?|no sms(?: at all)?|i (?:didn.t|haven.t) (?:get|receive) (?:an? )?sms)[.! ]*$/i.test(followUp)) return 'no_receipt';
