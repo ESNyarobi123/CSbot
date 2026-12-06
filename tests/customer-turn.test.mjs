@@ -3516,3 +3516,13 @@ test('a vague question about the issue stays in intake until the customer descri
   assert.equal(reported.memory.support.system, 'lubfy');
   assert.match(reported.body, /portal.*dashboard/i);
 });
+
+test('a customer asking for an answer after a missed payment access report gets the original check', async () => {
+  const report = 'Mbon wateja wanalipia halafu hamna mtandao';
+  const result = await say('We nijibu hujaona swali', { system: 'lubfy' }, [
+    { direction: 'inbound', body: report },
+    { direction: 'outbound', body: 'Unaweza kufafanua sehemu unayotaka nieleze?' },
+  ]);
+  assert.match(result.body, /portal.*dashboard/i);
+  assert.equal(result.memory.support.problem, report);
+});

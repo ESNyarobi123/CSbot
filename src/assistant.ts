@@ -1065,6 +1065,13 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
   if (!replyEligible(newest, Boolean(photo))) {
     return { body: '', memory: { ...conversation.memory, replyStatus: 'waiting' }, trace: ['Waiting for a business enquiry'] };
   }
+  if (!onlyDetect && !photo && history.at(-1)?.direction === 'outbound' &&
+      /^(?:(?:we(?:we)?|mbona|mkuu)\s+)?(?:nijibu(?: tafadhali)?(?:[,. ]+hujaona swali(?: langu)?)?|huja(?:ni)?jibu swali(?: langu)?|you (?:did not|didn.t) answer(?: my question)?)[.!? ]*$/i.test(newest.trim())) {
+    const previous = recentCustomerRequest(history);
+    if (previous && symptomOf(previous) === 'access_payment') {
+      args[2] = previous;
+    }
+  }
   const accepting = !onlyDetect && confirmsProforma(newest);
   const recovered = accepting ? recoverProformaConfirmation(conversation.memory, history) : undefined;
   if (recovered) args[1] = { ...conversation, memory: { ...conversation.memory, documentRequest: recovered } };
