@@ -171,6 +171,9 @@ export function symptomOf(text: string) {
   const guestConnection = /\b(?:ku(?:mu)?ung(?:a|anisha) (?:mtu|mteja|simu)|connect(?:ing)? (?:a |the |my )?(?:guest|customer|(?:their )?phone))\b/i.test(line);
   const connectionReport = referencesSupportScreenshot(line) ||
     /\b(?:ujumbe (?:huu|huo|kama huu)|this (?:message|error|screenshot))\b/i.test(line);
+  const deviceAccessFailure =
+    /\b(?:simu|devices?|vifaa)\b.{0,28}\b(?:zina\s*gom[aq]|zinakwama|hazi(?:ingii|wezi kuingia)|(?:can.t|cannot|fail to) (?:join|connect|sign in))\b.{0,34}\b(?:kuingia|kujiunga|kwenye mfumo|wi-?fi|(?:the )?(?:system|network|portal))\b/i;
+  if (deviceAccessFailure.test(line)) return 'voucher_stage_unknown';
   if (connectionReport && (guestConnection || signInPage.test(line) && /\bwi-?fi\b/i.test(line)) &&
       (failure.test(line) || /\b(?:inakuja (?:tena|hivyo|iv[y]?o|vile)|tatizo|shida|problem|doesn.t work|happens again)\b/i.test(line))) return 'voucher_stage_unknown';
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&

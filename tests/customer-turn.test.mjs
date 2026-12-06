@@ -3424,3 +3424,27 @@ test('a short acknowledgement after a service update keeps the current conversat
     assert.equal(outcome.handoff, undefined);
   }
 });
+
+test('an informal device access report asks where it fails before handing off', async () => {
+  const history = [
+    { direction: 'inbound', body: 'Hi, I need help with LubFy.' },
+    { direction: 'outbound', body: 'Tell me what’s happening or share the message you see on screen.' },
+  ];
+  for (const report of [
+    'Mda fulani device zingine zina gomq kuingia kwenye mfumo inasumbua sana unafanya 4geting adi unachoka',
+    'Baadhi ya vifaa zinakwama kuingia kwenye mfumo',
+  ]) {
+    const outcome = await say(report, { language: 'en', support: { system: 'lubfy', waitingFor: 'problem' } }, history);
+    assert.match(outcome.body, /Wi-Fi.*dashboard/i);
+    assert.equal(outcome.memory.support.waitingFor, 'check');
+    assert.equal(outcome.memory.support.problem, report);
+    assert.equal(outcome.handoff, undefined);
+    const next = await say('kwenye simu', outcome.memory);
+    assert.match(next.body, /portal|voucher|vocha/i);
+    assert.equal(next.handoff, undefined);
+  }
+  const network = await say('Some devices cannot connect to the network',
+    { language: 'en', support: { system: 'lubfy', waitingFor: 'problem' } }, history);
+  assert.match(network.body, /Wi-Fi name.*sign-in page/i);
+  assert.equal(network.handoff, undefined);
+});

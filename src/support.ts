@@ -643,8 +643,8 @@ export function firstSupportStep(
     'Tujaribu simu moja inayoshindwa kurudi. Baada ya kukatika, inashindwa kuunganishwa tena kwenye Wi-Fi, au inaunganishwa lakini ukurasa wa kuingia haufunguki?',
     'Let’s check one phone that has trouble rejoining. After it drops, does it fail to reconnect to Wi-Fi, or does it reconnect but the sign-in page stays closed?');
   if (symptom === 'voucher_stage_unknown' && !/\b(?:vocha|vouchers?|portal|captive|sign[ -]?in page)\b/i.test(support.problem ?? '')) return say(
-    'Ujumbe unaonekana kwenye simu ya mteja anapojaribu kujiunga na Wi-Fi, au kwenye dashboard unapojaribu kumuunganisha?',
-    'Does the message appear on the customer’s phone as they join Wi-Fi, or in the dashboard when you try to connect them?');
+    'Tatizo linatokea kwenye simu ya mteja anapojaribu kujiunga na Wi-Fi, au kwenye dashboard unapojaribu kuunganisha kifaa?',
+    'Does this happen on the customer’s phone while joining Wi-Fi, or in the dashboard while connecting the device?');
   if (symptom === 'voucher_stage_unknown') return say(
     'Tatizo linaonekana kabla mteja hajaingiza vocha, au baada ya kuiingiza?',
     'Does the issue appear before the customer enters their voucher, or after they submit it?');
