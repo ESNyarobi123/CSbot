@@ -3399,3 +3399,14 @@ test('a disappeared internet bundle and its short clarification stay with custom
     assert.doesNotMatch(answer.body, /WoteFy au LubFy|subscription/i);
   }
 });
+
+test('naming the platform after clarifying a missing bundle does not open the subscription catalog', async () => {
+  const outcome = await say('Wotefy', {}, [
+    { direction: 'inbound', body: 'Kifurushi cha 300 kimeondoka outomatic tu. Nafanyaje kukirejesha.?' },
+    { direction: 'outbound', body: 'Unamaanisha subscription au bundle?' },
+    { direction: 'inbound', body: 'Bundle' },
+    { direction: 'outbound', body: 'Unahitaji package ya WoteFy au LubFy?' },
+  ]);
+  assert.match(outcome.body, /historia ya malipo/);
+  assert.equal(outcome.memory.system, 'wotefy');
+});

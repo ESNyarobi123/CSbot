@@ -1903,14 +1903,19 @@ async function answer(
         'Send both the shown balance and the expected balance in one message, with the currency for each.'),
       memory: { ...memory, language, paymentHelp: pendingPaymentHelp } };
     }
+    const bundleReference = /^(?:bundle|kifurushi)[.! ]*$/i;
+    const priorBundleReport = () => {
+      const [latest, earlier] = history.filter(line => line.direction === 'inbound').slice(-2).reverse();
+      return missingInternetBundle(latest?.body ?? '') ||
+        (bundleReference.test(latest?.body.trim() ?? '') && missingInternetBundle(earlier?.body ?? ''));
+    };
     const bundleReport = !photo && (missingInternetBundle(newest) ||
-      (!newSite && /^(?:bundle|kifurushi)[.! ]*$/i.test(newest.trim()) &&
-        missingInternetBundle(recentCustomerRequest(history) ?? '')));
+      (!newSite && (bundleReference.test(newest.trim()) || supportSystemAnswer(newest)) && priorBundleReport()));
     if (bundleReport) {
       return { body: say(
         'Pole, naelewa kifurushi chako kimetoweka. Kwenye ukurasa uliotumia kukinunua, angalia hali yake kwenye historia ya malipo kama ipo. Je, kinaonyesha muda umeisha, data imekwisha, au hakionekani kabisa? Kama ulilipia na hakionekani, subiri ukaguzi kabla ya kulipia tena.',
         'Sorry your bundle disappeared. On the page where you bought it, check its status in the payment history if available. Does it show as expired, used up, or missing altogether? If you paid and it is missing, wait for a check before paying again.'),
-        memory: { ...memory, language } };
+        memory: { ...memory, language, system: systemFrom(newest) || memory.system } };
     }
     if (!photo && !newSite && (!pendingDashboard || pendingDashboard === 'pending_payment_details') && paidAccessStillMissing(newest)) {
       const previous = memory.support?.problem ?? recentCustomerRequest(history);
