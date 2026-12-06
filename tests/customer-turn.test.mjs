@@ -1381,6 +1381,7 @@ test('voucher earnings guidance and payout evidence stay in their respective wit
   assert.equal(review.memory.lastSupport.paymentKind,'withdrawal');
   assert.match(review.memory.lastSupport.problem,/msimbo wa nchi/);
   assert.match(review.memory.lastSupport.checkResult,/Hali Pending/);
+  assert.match(review.memory.lastSupport.checkResult,/Salio limekatwa.*Mteja hajapokea SMS/);
   assert.doesNotMatch(JSON.stringify(review.memory.lastSupport),/0712345678/);
   const recovered = await say('Hakuna sms yeyote',{language:'sw',system:'wotefy'}, [
     {direction:'inbound',body:report},{direction:'outbound',body:'Fungua Withdrawals'},

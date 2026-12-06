@@ -53,6 +53,13 @@ test('withdrawal OCR accepts an unambiguous history card and ignores fee and rec
   assert.equal(withdrawalScreenDetails(history.replace('2026-12-01', '2026-02-30')), undefined);
   assert.equal(withdrawalScreenDetails(history.replace('\nTZS 150,000', '')), undefined);
   assert.equal(withdrawalScreenDetails(history.replace('HISTORY', 'PAYMENT HISTORY')), undefined);
+  const multiple = history.replace('2026-12-01', 'PENDING\n2026-12-01') +
+    '\nTZS 30,000\nPlatform fee: TZS 1,000\nCOMPLETED\n2026-11-30 10:00';
+  assert.equal(withdrawalScreenDetails(multiple, 'Pending'), 'Tarehe 2026-12-01 · Kiasi TZS 150,000');
+  assert.equal(withdrawalScreenDetails(multiple, 'Completed'), 'Tarehe 2026-11-30 · Kiasi TZS 30,000');
+  assert.equal(withdrawalScreenDetails(multiple), undefined);
+  assert.equal(withdrawalScreenDetails(multiple.replace('COMPLETED', 'PENDING'), 'Pending'), undefined);
+  assert.equal(withdrawalScreenDetails(multiple.replace('COMPLETED', ''), 'Pending'), undefined);
 });
 
 test('portal preview navigation requires a visible control on a portal management screen', () => {

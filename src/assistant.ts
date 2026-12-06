@@ -1378,10 +1378,12 @@ async function answer(
   delete memory.passwordRecoverySystem;
   const withdrawalEvidenceMediaId = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalEvidenceMediaId : undefined;
   const withdrawalReportedStatus = pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalReportedStatus : undefined;
+  const withdrawalObservations = { ...(pendingDashboard === 'pending_withdrawal_details' ? memory.withdrawalObservations : undefined) };
   const payoutDestinationReported = pendingDashboard === 'pending_withdrawal_details' && memory.withdrawalDestinationConcern;
   delete memory.withdrawalDestinationConcern;
   delete memory.withdrawalEvidenceMediaId;
   delete memory.withdrawalReportedStatus;
+  delete memory.withdrawalObservations;
   const pendingBillingChoice = memory.billingChoicePending;
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
   const pendingMeshLabel = memory.eap225MeshLabel;
@@ -1689,23 +1691,29 @@ async function answer(
     let priorWithdrawalSystem: ReturnType<typeof systemFrom> | undefined;
     let priorWithdrawalPending = false;
     let recoveredDestinationConcern = false;
-    if (!withdrawalStatus && !newSite && !pendingDashboard && !photo && !symptomOf(newest)) {
-      const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details');
-      if (status === 'pending_status' || status === 'completed_status' || status === 'urgent' || status === 'debit_confirmed' || status === 'no_receipt') {
+    if (!withdrawalStatus && !newSite && !pendingDashboard && !symptomOf(newest)) {
+      const status = pendingWithdrawalTurn(newest, 'pending_withdrawal_details', Boolean(photo));
+      if (status === 'pending_status' || status === 'completed_status' || status === 'urgent' || status === 'debit_confirmed' ||
+          status === 'no_receipt' || status === 'screenshot') {
         const recent = [...history].reverse().filter(line => line.direction === 'inbound' && !smallTalkOnly(line.body) &&
           !paymentDetailsForReview(line.body, 'pending_withdrawal_details'));
         const followUps = ['pending_status', 'debit_confirmed', 'no_receipt'];
         const scope = recent.slice(0, 4);
         const prior = scope.find(line => !followUps.includes(pendingWithdrawalTurn(line.body, 'pending_withdrawal_details') ?? ''));
-        if (prior && pendingWithdrawalTurn(prior.body)) {
+        const observations = prior ? scope.slice(0, scope.indexOf(prior))
+          .map(line => pendingWithdrawalTurn(line.body, 'pending_withdrawal_details')) : [];
+        if (prior && pendingWithdrawalTurn(prior.body) && (status !== 'screenshot' || observations.length > 0)) {
           withdrawalStatus = status;
           priorWithdrawalSystem = systemFrom(prior.body);
-          priorWithdrawalPending = reportsPendingWithdrawal(prior.body) || scope.slice(0, scope.indexOf(prior))
-            .some(line => pendingWithdrawalTurn(line.body, 'pending_withdrawal_details') === 'pending_status');
+          priorWithdrawalPending = reportsPendingWithdrawal(prior.body) || observations.includes('pending_status');
           recoveredDestinationConcern = withdrawalDestinationConcern(prior.body);
+          if (observations.includes('debit_confirmed')) withdrawalObservations.debited = true;
+          if (observations.includes('no_receipt')) withdrawalObservations.noSms = true;
         }
       }
     }
+    if (withdrawalStatus === 'debit_confirmed') withdrawalObservations.debited = true;
+    if (withdrawalStatus === 'no_receipt') withdrawalObservations.noSms = true;
     if (photo && !withdrawalStatus && !quotationWords.test(newest) &&
         /\b(?:pending|inachakatwa|inasubiri)\b/i.test(newest) &&
         !/\b(?:vocha|voucher|checkout|router|kifaa|device|invoice|receipt|risiti|paid|nimelipa)\b/i.test(newest)) {
@@ -1777,6 +1785,7 @@ async function answer(
       return { body: instruction, memory: { ...memory, language } };
     }
     const paymentReviewQuestion = pendingDashboard ?? (pointsToWithdrawalEvidence ||
+      withdrawalStatus === 'screenshot' ||
       !newSite && !photo && previousRequest && pendingWithdrawalTurn(previousRequest) ? 'pending_withdrawal_details' : undefined);
     const typedDetails = paymentDetailsForReview(newest, paymentReviewQuestion);
     const activeWithdrawal = openWithdrawalCase(memory);
@@ -1789,8 +1798,10 @@ async function answer(
       (withdrawalStatus === 'screenshot' || pointsToWithdrawalEvidence);
     const withdrawalImages = reviewingWithdrawalImage && photo ? ('count' in photo ? photo.images ?? [] : [photo]) : [];
     const withdrawalImage = withdrawalImages.length === 1 ? withdrawalImages[0] : undefined;
+    const expectedPayoutStatus = withdrawalStatus === 'completed_missing' || withdrawalReportedStatus === 'CompletedNotReceived' ? 'Completed'
+      : withdrawalReportedStatus ?? (priorWithdrawalPending ? 'Pending' : undefined);
     const screenDetails = withdrawalImage?.mediaId && withdrawalImage.base64
-      ? withdrawalScreenDetails(await readPhotoText(withdrawalImage.base64)) : undefined;
+      ? withdrawalScreenDetails(await readPhotoText(withdrawalImage.base64), expectedPayoutStatus) : undefined;
     const imageForReview = reviewingWithdrawalImage ? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId : undefined;
     const imageNeedsManualReview = Boolean(pointsToWithdrawalEvidence && imageForReview && !screenDetails);
     if (pointsToWithdrawalEvidence && !typedDetails && !imageForReview) {
@@ -1804,7 +1815,7 @@ async function answer(
         ? memory.support : undefined;
       const completedWithdrawal = payout &&
         (withdrawalStatus === 'completed_missing' || withdrawalReportedStatus === 'CompletedNotReceived');
-      const reportedStatus = completedWithdrawal ? 'Completed' : withdrawalReportedStatus ?? voucher?.paymentStatus;
+      const reportedStatus = payout ? expectedPayoutStatus : voucher?.paymentStatus;
       memory.lastSupport = {
         problem: voucher?.problem ?? (payout
           ? completedWithdrawal ? say('Mteja anaripoti ombi linaonyesha Completed lakini fedha hazijafika.',
@@ -1817,10 +1828,12 @@ async function answer(
             : paymentReviewQuestion === 'pending_balance_overview'
               ? say('Mteja anaripoti tofauti kwenye salio la jumla.', 'Customer reports a discrepancy in the overall balance.')
               : say('Malipo yanaonyesha Pending.', 'Payment is showing Pending.')),
-        system: systemFrom(newest) || voucher?.system || memory.system || memory.systemInUse,
+        system: systemFrom(newest) || priorWithdrawalSystem || voucher?.system || memory.system || memory.systemInUse,
         ...(payout && { paymentKind: 'withdrawal' as const }),
         email: voucher?.email,
-        checkResult: [paymentDetails, reportedStatus && !/\bHali\b/i.test(paymentDetails ?? '') && 'Hali ' + reportedStatus]
+        checkResult: [paymentDetails, reportedStatus && !/\bHali\b/i.test(paymentDetails ?? '') && 'Hali ' + reportedStatus,
+          payout && withdrawalObservations.debited && 'Salio limekatwa',
+          payout && withdrawalObservations.noSms && 'Mteja hajapokea SMS']
           .filter(Boolean).join(' · ') || undefined,
         evidenceMediaId: payout
           ? imageForReview ?? screenshotMediaId(photo) ?? withdrawalEvidenceMediaId
@@ -1894,6 +1907,7 @@ async function answer(
       if (help.withdrawal) {
         const destinationConcern = payoutDestinationReported || recoveredDestinationConcern || withdrawalDestinationConcern(newest);
         if (destinationConcern) memory.withdrawalDestinationConcern = true;
+        if (withdrawalObservations.debited || withdrawalObservations.noSms) memory.withdrawalObservations = withdrawalObservations;
         const evidenceMediaId = screenshotMediaId(photo) ?? withdrawalEvidenceMediaId;
         if (evidenceMediaId) memory.withdrawalEvidenceMediaId = evidenceMediaId;
         memory.withdrawalReportedStatus = withdrawalStatus === 'completed_missing' ? 'CompletedNotReceived'
@@ -1901,7 +1915,10 @@ async function answer(
           : withdrawalStatus === 'pending_status' || priorWithdrawalPending || withdrawalStatus === 'report' && reportsPendingWithdrawal(newest)
             ? 'Pending' : withdrawalReportedStatus;
         if (withdrawalStatus === 'debit_confirmed' || withdrawalStatus === 'no_receipt' || destinationConcern && withdrawalStatus === 'report') {
-          return { body: say(
+          const acknowledgment = withdrawalStatus === 'debit_confirmed' ? say(
+            'Nimeandika kuwa salio limekatwa. ', 'I’ve noted that your balance was debited. ') : withdrawalStatus === 'no_receipt' ? say(
+            'Nimeandika kuwa hukupata SMS. ', 'I’ve noted that no SMS arrived. ') : '';
+          return { body: acknowledgment + say(
             'Tumia historia ya kutoa pesa kwenye dashboard kupata tarehe na kiasi cha ombi hilo. Unaweza kutuma pia picha ya ombi ukiwa umeficha namba kamili ya simu, PIN na OTP. Subiri timu ikague ombi hili kabla ya kutuma jingine.',
             'Use the withdrawal history in your dashboard to find the date and amount. You can also share a screenshot of the request with the full phone number, PIN and one-time codes hidden. Wait for support to review this request before submitting another one.'),
             memory: { ...memory, language } };
@@ -2193,6 +2210,7 @@ async function answer(
         memory.dashboardQuestion = pendingDashboard;
         if (withdrawalEvidenceMediaId) memory.withdrawalEvidenceMediaId = withdrawalEvidenceMediaId;
         if (withdrawalReportedStatus) memory.withdrawalReportedStatus = withdrawalReportedStatus;
+        if (withdrawalObservations.debited || withdrawalObservations.noSms) memory.withdrawalObservations = withdrawalObservations;
         if (payoutDestinationReported) memory.withdrawalDestinationConcern = true;
       }
       if (paymentAnswer.review) {

@@ -382,24 +382,35 @@ export function withdrawalPendingScreen(text?: string) {
   return pending && (payoutSummary || payoutHistory);
 }
 
-export function withdrawalScreenDetails(text?: string) {
+export function withdrawalScreenDetails(text?: string, expectedStatus?: 'Pending' | 'Completed') {
   const lines = text?.split(/\r?\n/).map(line => line.trim()).filter(Boolean) ?? [];
-  if (!lines.some(line => /^(?:(?:withdrawal|payout) )?history$|^historia(?: ya kutoa (?:pesa|fedha))?$/i.test(line))) return;
-  if (!lines.some(line => /\b(?:withdrawal|payout|kutoa (?:pesa|fedha))\b|\b(?:fee|ada)\s*:\s*(?:TZS|TSH|USD|KES|UGX)\s+\d/i.test(line))) return;
-  // Payout history cards show the requested amount on its own line. The fee,
-  // wallet balance and recipient fields must never be used as that amount.
-  const amounts = lines.flatMap(line => {
+  const historyStart = lines.findIndex(line => /^(?:(?:withdrawal|payout) )?history$|^historia(?: ya kutoa (?:pesa|fedha))?$/i.test(line));
+  if (historyStart < 0 || !lines.slice(historyStart).some(line =>
+    /\b(?:withdrawal|payout|kutoa (?:pesa|fedha))\b|\b(?:fee|ada)\s*:\s*(?:TZS|TSH|USD|KES|UGX)\s+\d/i.test(line))) return;
+
+  const cards: Array<{ amount: string; dates: string[]; statuses: string[] }> = [];
+  for (const line of lines.slice(historyStart + 1)) {
     const amount = /^(?:amount|kiasi)?\s*:?\s*((?:TZS|TSH|USD|KES|UGX)\s+\d+(?:[, ]\d{3})*(?:\.\d{1,2})?)$/i.exec(line)?.[1];
-    return amount ? [amount] : [];
-  });
-  const dates = lines.flatMap(line => {
+    if (amount) {
+      cards.push({ amount, dates: [], statuses: [] });
+      continue;
+    }
+    const card = cards.at(-1);
+    if (!card) continue;
     const date = /^(?:(?:date|tarehe)\s*:?\s*)?(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.exec(line)?.[1];
-    return date ? [date] : [];
-  });
-  if (dates.length !== 1 || amounts.length !== 1) return;
-  const timestamp = Date.parse(dates[0]);
-  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== dates[0]) return;
-  return `Tarehe ${dates[0]} · Kiasi ${amounts[0]}`;
+    if (date) card.dates.push(date);
+    const status = /^(pending|completed|processing|failed|rejected|cancell?ed)$/i.exec(line)?.[1];
+    if (status) card.statuses.push(status.toLowerCase());
+  }
+  if (!cards.length || cards.some(card => card.dates.length !== 1 || card.statuses.length > 1)) return;
+  const expected = expectedStatus?.toLowerCase();
+  if (cards.length > 1 && (!expected || cards.some(card => card.statuses.length !== 1))) return;
+  const matches = expected ? cards.filter(card => !card.statuses.length || card.statuses[0] === expected) : cards;
+  if (matches.length !== 1) return;
+  const { amount, dates: [date] } = matches[0];
+  const timestamp = Date.parse(date);
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== date) return;
+  return `Tarehe ${date} · Kiasi ${amount}`;
 }
 
 export function errorFromScreenText(text: string | undefined): UnderstoodImage | undefined {

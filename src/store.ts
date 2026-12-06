@@ -51,6 +51,7 @@ export interface Conversation {
     withdrawalEvidenceMediaId?: string;
     withdrawalDestinationConcern?: true;
     withdrawalReportedStatus?: 'Pending' | 'Completed' | 'CompletedNotReceived';
+    withdrawalObservations?: { debited?: true; noSms?: true };
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
     salesRanking?: import('./sales-ranking.js').SalesRanking;
     product?: { id: string; name: string };
