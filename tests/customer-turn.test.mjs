@@ -3468,3 +3468,27 @@ test('withdrawal review reads date and amount on separate lines and requests a m
   assert.equal(valid.supportAlert, 'payment_review');
   assert.match(valid.memory.lastSupport.checkResult, /05\/11\/2026 17:03.*42,000/);
 });
+
+test('asking why a pending withdrawal is slow keeps the transaction status and asks for trace details', async () => {
+  for (const question of ['Kwanini muhamala unakua pending muda mrefu', 'Why is my payout still processing?']) {
+    const outcome = await say(question, { dashboardQuestion: 'pending_withdrawal_details', withdrawalReportedStatus: 'Pending' });
+    assert.match(outcome.body, /Pending.*(?:tarehe na kiasi|date and amount)/s);
+    assert.equal(outcome.memory.withdrawalReportedStatus, 'Pending');
+    assert.equal(outcome.memory.dashboardQuestion, 'pending_withdrawal_details');
+  }
+  const recovered = await say('Kwanini muhamala unakua pending muda mrefu', {}, [
+    { direction: 'inbound', body: 'Nimefanya withdraw toka jana muhamala upo pending' },
+    { direction: 'inbound', body: 'Tarehe ni 05/11/2026 17:03\nTZS 42,000' },
+  ]);
+  assert.match(recovered.body, /Pending.*tarehe na kiasi/s);
+});
+
+test('a pending withdrawal delay question does not ask again for details already handed off', async () => {
+  const outcome = await say('Kwanini muhamala unakua pending muda mrefu', {
+    handoffPending: true,
+    lastSupport: { paymentKind: 'withdrawal', checkResult: 'Tarehe 05/11/2026 · Kiasi TZS 42,000 · Hali Pending' },
+  });
+  assert.match(outcome.body, /Timu ina taarifa/);
+  assert.doesNotMatch(outcome.body, /tuma tarehe/i);
+  assert.equal(outcome.notify, undefined);
+});

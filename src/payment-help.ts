@@ -41,7 +41,7 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   const timing = /\b(?:naweza kupata|nitapata|nitapokea|inafika lini|itafika|itatoka|itatimia|lini|when (?:will|can|should)|how long|will (?:it|the (?:withdrawal|payout)) (?:arrive|reach|come through)|(?:can|will) i (?:get|receive))\b/i;
   if ((reportedWithdrawal || ongoing) && timing.test(text) && !correctsPayment.test(text)) return 'timing';
   if (reportedWithdrawal && /\b(?:nahitaji|nataka)\b.{0,45}\b(?:pesa|fedha|ela)\b.{0,45}\b(?:iingie|ziingie|ifike|zifikie)\b/i.test(text)) return 'urgent';
-  if ((reportedWithdrawal || withdrawal.test(text) || ongoing) && late &&
+  if ((reportedWithdrawal || withdrawal.test(text) || ongoing) && (late || pendingFunds.test(text)) &&
       /\b(?:kwa\s*nini|kwann?|mbona|why|what causes?)\b/i.test(text) &&
       !/\b(?:vocha|vouchers?|checkout)\b/i.test(text)) return 'delay_question';
   if (reportedWithdrawal && (late || pendingFunds.test(text))) return 'report';

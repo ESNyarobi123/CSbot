@@ -1986,7 +1986,9 @@ async function answer(
         if (evidenceMediaId) memory.withdrawalEvidenceMediaId = evidenceMediaId;
         memory.withdrawalReportedStatus = withdrawalStatus === 'completed_missing' ? 'CompletedNotReceived'
           : withdrawalStatus === 'completed_status' ? 'Completed'
-          : withdrawalStatus === 'pending_status' || priorWithdrawalPending || withdrawalStatus === 'report' && reportsPendingWithdrawal(newest)
+          : withdrawalStatus === 'pending_status' || priorWithdrawalPending ||
+            withdrawalStatus === 'delay_question' && /\bpending\b/i.test(newest) ||
+            withdrawalStatus === 'report' && reportsPendingWithdrawal(newest)
             ? 'Pending' : withdrawalReportedStatus;
         if (withdrawalStatus === 'debit_confirmed' || withdrawalStatus === 'no_receipt' || destinationConcern && withdrawalStatus === 'report') {
           const acknowledgment = withdrawalStatus === 'debit_confirmed' ? say(
