@@ -2215,6 +2215,14 @@ async function answer(
     }
     if (!smallTalkOnly(newest)) delete memory.salesRanking;
     const previousDashboardText = recentCustomerRequest(history) ?? previousCustomerText;
+    if (!photo && !newSite && lastReply?.direction === 'outbound' &&
+        /(?:unapanga hotspot ya ndani au ya nje|planning an indoor or outdoor hotspot)\?/i.test(lastReply.body) &&
+        /^(?:nje na ndani|ndani na nje|vyote(?: pamoja)?|both(?: indoor and outdoor)?|indoors? and outdoors?)[.! ]*$/i.test(newest.trim())) {
+      return { body: say(
+        'Kwa Wi-Fi ya ndani na nje, chagua sehemu za kufunga vifaa kulingana na maeneo ambayo wateja watatumia. Kwa maeneo yanayopigwa na mvua au jua moja kwa moja, hakikisha kifaa kimekusudiwa kutumika nje. Ni maeneo gani hasa unayotaka yafikiwe ndani na nje?',
+        'For indoor and outdoor Wi-Fi, plan the access point locations around where customers will use the network. Use equipment rated for outdoor use wherever it will be exposed to rain or direct sun. Which indoor and outdoor areas need coverage?'),
+        memory: { ...memory, language } };
+    }
     const accessFollowUp = !photo && !newSite && lastReply?.direction === 'outbound'
       ? guestAccessFollowUp(newest, lastReply.body, say) : undefined;
     if (accessFollowUp) return { body: accessFollowUp, memory: { ...memory, language } };

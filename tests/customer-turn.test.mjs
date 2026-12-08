@@ -3549,3 +3549,13 @@ test('guest bundle clock distinguishes expiration from connected usage time', as
     assert.equal(turn.handoff, undefined);
   }
 });
+
+test('an indoor and outdoor answer advances the hotspot layout conversation', async () => {
+  for (const answer of ['Nje na ndani', 'Vyote pamoja']) {
+    const outcome = await say(answer, { facts: { equipment: 'Omada' } }, [
+      { direction: 'outbound', body: 'Kwa vifaa ulivyotaja, unapanga hotspot ya ndani au ya nje?' },
+    ]);
+    assert.match(outcome.body, /mvua.*Ni maeneo gani/s);
+    assert.doesNotMatch(outcome.body, /ndani au ya nje/);
+  }
+});
