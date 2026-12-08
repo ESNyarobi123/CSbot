@@ -3526,3 +3526,14 @@ test('a customer asking for an answer after a missed payment access report gets 
   assert.match(result.body, /portal.*dashboard/i);
   assert.equal(result.memory.support.problem, report);
 });
+
+test('Mbps alone keeps the speed clarification open instead of starting equipment advice', async () => {
+  const memory = { system: 'lubfy', facts: { equipment: 'Omada' } };
+  const question = await say('Je nawezaje kuongeza Kasi ya internet', memory);
+  const unit = await say('Mbps', question.memory);
+  assert.match(unit.body, /mtoa huduma wa intaneti.*kikomo/s);
+  assert.equal(unit.memory.dashboardQuestion, 'speed_scope');
+  const selection = await say('kwa wateja', unit.memory);
+  assert.match(selection.body, /kifurushi/i);
+  assert.doesNotMatch(selection.body, /ndani au ya nje/i);
+});

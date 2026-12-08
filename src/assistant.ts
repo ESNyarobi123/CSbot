@@ -2214,6 +2214,12 @@ async function answer(
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);
     const dashboardContext = pendingDashboard ||
       (previousQuestion === 'site_discovery' || previousQuestion === 'network_address' ? previousQuestion : undefined);
+    if (!photo && dashboardContext === 'speed_scope' && /^(?:mbps|mb\/s)[.! ]*$/i.test(newest.trim())) {
+      return { body: say(
+        'Mbps hupima kasi ya intaneti ya site nzima na pia kikomo cha kasi cha kifurushi. Unataka kuongeza Mbps unazopata kutoka kwa mtoa huduma wa intaneti, au kuongeza kikomo kwa wateja wanaotumia kifurushi?',
+        'Mbps measures both the site’s internet speed and the package speed limit. Do you want to increase the speed you get from your internet provider, or raise the limit for customers using a package?'),
+        memory: { ...memory, language, dashboardQuestion: 'speed_scope', dashboardPackageSystem: packageSystem } };
+    }
     const requestedTopic = !photo ? dashboardTopic(newest, dashboardContext, followsPackageEdit, followsRenewal) : undefined;
     const revisitingPackage = requestedTopic === 'package_change' && previousTopic === 'portal_packages';
     const topic = revisitingPackage ? previousTopic : requestedTopic;
