@@ -3537,3 +3537,15 @@ test('Mbps alone keeps the speed clarification open instead of starting equipmen
   assert.match(selection.body, /kifurushi/i);
   assert.doesNotMatch(selection.body, /ndani au ya nje/i);
 });
+
+test('guest bundle clock distinguishes expiration from connected usage time', async () => {
+  const report = 'Yes mteja amejiuga Cha 1000 bila kikomo kwanzia saa 2 asubuhi akatumia mpaka saa 5 usiku akazima akalala kesho saa 4 akawasha kifaa chake kitaendelea mpaka masaa 24';
+  const memory = { dashboardQuestion: 'package_kind', system: 'wotefy' };
+  for (const turn of [await say(report, memory), await say('Kwenye mda', memory, [
+    { direction: 'inbound', body: report },
+    { direction: 'outbound', body: 'Unaweza kufafanua?' },
+  ])]) {
+    assert.match(turn.body, /hata Wi-Fi ikizimwa.*muda wa matumizi pekee/s);
+    assert.equal(turn.handoff, undefined);
+  }
+});

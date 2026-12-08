@@ -140,6 +140,12 @@ function missingInternetBundle(text: string) {
   return bundle.test(text) && missing.test(text);
 }
 
+function asksAboutBundleClock(text: string) {
+  return /\b(?:masaa?|saa|hours?)\s*\(?\d+|\b\d+\s*\)?\s*(?:masaa?|saa|hours?)\b/i.test(text) &&
+    /\b(?:aki?zima|akazima|akawasha|akiwasha|kesho|offline|disconnect\w*|switch(?:es)? off|turn(?:s)? off)\b/i.test(text) &&
+    /\b(?:kifurushi|vocha|bila kikomo|akilipia|akichukua|voucher|bundle|package|kitaendelea|kinaendelea)\b/i.test(text);
+}
+
 const packageWords = /\b(package|packages|kifurushi|vifurushi|plan|plans|subscription|usajili|bundle)\b/i;
 const purchaseWords = /\b(bei|price|cost|stock|picha|photo|image|availability|ipo|zipo|inapatikana|available|nunua|order|buy)\b/i;
 // "Ofisi yenu inapatikana wapi" uses the same verb as "EAP 650 inapatikana?".
@@ -1927,6 +1933,13 @@ async function answer(
         'Send both the shown balance and the expected balance in one message, with the currency for each.'),
       memory: { ...memory, language, paymentHelp: pendingPaymentHelp } };
     }
+    const bundleClock = !photo && (asksAboutBundleClock(newest) ||
+      (!newSite && /^(?:kwenye (?:muda|mda)|time|duration)[.! ]*$/i.test(newest.trim()) &&
+        asksAboutBundleClock(recentCustomerRequest(history) ?? '')));
+    if (bundleClock) return { body: say(
+      'Kama kifurushi kinaisha saa 24 baada ya kuanza, muda unaendelea kuhesabika hata Wi-Fi ikizimwa. Kwa mfano, kikianza saa 2 asubuhi, kitaisha saa 2 asubuhi kesho. Ukiwasha saa 4 asubuhi, muda utakuwa umeisha. Kama kifurushi kimewekwa kuhesabu muda wa matumizi pekee, saa ambazo kifaa hakijaunganishwa hazihesabiwi. Angalia tarehe na saa ya kuisha iliyoonyeshwa kwenye kifurushi au vocha.',
+      'If the package expires 24 hours after activation, the clock keeps running when Wi-Fi is off. For example, a package activated at 8 a.m. expires at 8 a.m. the next day, so it will have expired by 10 a.m. If the package counts connected time only, time offline doesn’t count. Check the expiry date and time shown on the package or voucher.'),
+      memory: { ...memory, language } };
     const bundleReference = /^(?:bundle|kifurushi)[.! ]*$/i;
     const priorBundleReport = () => {
       const [latest, earlier] = history.filter(line => line.direction === 'inbound').slice(-2).reverse();
