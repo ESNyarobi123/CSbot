@@ -56,8 +56,8 @@ const accountPlan = /\b(?:subscription|mpango wa (?:mfumo|akaunti)|plan (?:yangu
 const platformAnswer = /^(?:(?:ni|kwa|kwenye|natumia|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i;
 const mailboxAnswer = /^(?:(?:ni|ya|kwa|my|the)\s+)*(?:gmail|outlook|yahoo(?: mail)?|email|inbox|barua pepe)(?:\s+yangu)?[.! ]*$/i;
 const namedMailbox = /\b(?:gmail|outlook|yahoo(?: mail)?|email inbox|akaunti ya barua pepe)\b/i;
-const passwordRequest = /\b(?:password|nenosiri|nywila)\b/i;
-const passwordAction = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|nimesahau|nimesaua|sikumbuki|forgot|forgotten|reset|change|update)\b/i;
+const passwordRequest = /\b(?:password|paswed|nenosiri|nywila)\b/i;
+const passwordAction = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|nimesahau|nimesaua|sikumbuki|sija(?:jua|elewa)|sijui|forgot|forgotten|reset|change|update)\b/i;
 const whereToStart = /^(?:sijui pa kuanzia|naanzia wapi|where do i start)[.!? ]*$/i;
 
 export function passwordSystemFor(text: string) {
@@ -221,6 +221,7 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   if (/\b(?:referral|agent code|invite link|signup link|link (?:ya|yangu ya) kualika)\b/i.test(text) &&
       /\b(?:wapi|naipata(?:je)?|naikuta(?:je)?|naiona(?:je)?|nakili(?:je)?|where|find|locate|copy)\b/i.test(text) &&
       !/\b(?:commission|kamisheni|asilimia|percent|how much|kiasi gani|withdrawal|kutoa pesa)\b/i.test(text)) return 'agent_referral';
+  if (/^(?:password|paswed|nenosiri|nywila)[.!? ]*$/i.test(trims)) return 'account_password';
   if (passwordRequest.test(text) && passwordAction.test(text) &&
       !/\b(?:router|switch|ssid|wi-?fi|access point|controller|nywila ya mteja|password ya mteja|someone else|mtu mwingine)\b/i.test(text)) return 'account_password';
   const speed = speedTopic(text, pending);
@@ -395,8 +396,8 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       'Anza kwenye ukurasa unaotumia kuingia kawaida. Ukiufungua, jina la juu ni WoteFy, LubFy, Gmail au huduma nyingine? Jina hilo tu linatosha kunielekeza.',
       'Start with the page where you usually sign in. What name do you see at the top: WoteFy, LubFy, Gmail, or another service? I only need the service name.');
     return say(
-      'Unataka kubadili nenosiri la kuingia WoteFy au LubFy, au nenosiri la email yenyewe? Niambie unapoingia kawaida, nikuelekeze pa kuanzia.',
-      'Do you want to change the password you use for WoteFy or LubFy, or the password for your email inbox? Tell me where you normally sign in.');
+      'Unamaanisha nenosiri la kuingia WoteFy au LubFy, la email yenyewe, au la Wi-Fi au router? Niambie ukurasa au kifaa unachotumia. Usitume nenosiri hapa.',
+      'Is this your WoteFy or LubFy login, your email, or a Wi-Fi or router password? Tell me the page or device you are using. Keep the password out of this chat.');
   }
   if (topic === 'network_address') return say(
     'Unahitaji anwani ipi? Ni IP ya router au AP kwenye mtandao wako, IP inayoonekana kwenye WAN, au *Inform URL* ya Omada Controller?',

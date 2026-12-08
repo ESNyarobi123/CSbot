@@ -3559,3 +3559,14 @@ test('an indoor and outdoor answer advances the hotspot layout conversation', as
     assert.doesNotMatch(outcome.body, /ndani au ya nje/);
   }
 });
+
+test('informal password reports clarify which login and never request the password', async () => {
+  for (const report of ['Paswed', 'Shida n hii nikigusa tu inaenda Moja kw Moja ss sijajua paswed']) {
+    const scope = await say(report, { system: 'wotefy', support: { system: 'wotefy', waitingFor:'check' } });
+    assert.match(scope.body, /nenosiri.*Usitume nenosiri/s);
+    assert.equal(scope.memory.dashboardQuestion, 'password_scope');
+    assert.equal(scope.handoff, undefined);
+    const platform = await say('WoteFy', scope.memory);
+    assert.match(platform.body, /Forgot password/);
+  }
+});
