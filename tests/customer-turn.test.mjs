@@ -3570,3 +3570,16 @@ test('informal password reports clarify which login and never request the passwo
     assert.match(platform.body, /Forgot password/);
   }
 });
+
+test('pasted support receipts are not saved as new technical problems', async () => {
+  const memory = { system: 'wotefy', handoffPending: true, lastSupport: { problem: 'Siwezi kuingia kwenye akaunti' } };
+  for (const text of [
+    'Nimeongeza email kwenye ombi lako la msaada. Timu tayari ina maelezo ya tatizo.',
+    'I added the email to your support request. The team already has the issue details.',
+  ]) {
+    const outcome = await say(text, memory);
+    assert.match(outcome.body, /taarifa ya kesi|case update/);
+    assert.deepEqual(outcome.memory.lastSupport, memory.lastSupport);
+    assert.equal(outcome.handoff, undefined);
+  }
+});

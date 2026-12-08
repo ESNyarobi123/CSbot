@@ -1090,6 +1090,12 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     if (location) return { body: say(`Asante. Nimeelewa kuwa uko ${location}.`, `Thanks. I understand you’re in ${location}.`),
       memory: { ...quote, language, replyStatus: 'answered' } };
     const reaction = conversationalReaction(newest);
+    if (!onlyDetect && /^(?:nimeongeza email kwenye ombi lako la msaada[. ]+timu tayari ina maelezo ya tatizo|i added the email to your support request[. ]+the team already has the issue details)[.! ]*$/i.test(newest.trim())) {
+      return { body: say(
+        'Ujumbe huo ni taarifa ya kesi. Kama unahitaji msaada zaidi, niambie kinachokwama sasa.',
+        'That message is a case update. If you still need help, tell me what’s getting stuck now.'),
+        memory: { ...quote, language, replyStatus: 'answered' } };
+    }
     const commissionPending = quote.commissionCheck || offeredCommissionCheck([...history].reverse()
       .find(line => line.direction === 'outbound')?.body ?? '');
     const openSupport = quote.support || quote.handoffPending && quote.lastSupport;
