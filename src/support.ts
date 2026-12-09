@@ -180,6 +180,12 @@ export function supportProgress(text: string, memory: Conversation['memory'], sa
   const asksFeedback = supportFeedbackLanguage(text);
   const tracked = Boolean(memory.handoffPending || memory.supportUpdate);
   if (!support?.problem && !(asksFeedback && tracked)) return;
+  if (memory.handoffPending && memory.lastSupport?.problem && memory.supportUpdate?.status !== 'resolved' &&
+      /^(?:(?:hili |hilo )?(?:tatizo )?linatokana na nini|hii (?:shida|hitilafu) inatokana na nini|what(?:'s| is) causing (?:it|this|the issue)|what caused (?:it|this))[.!? ]*$/i.test(text.trim())) {
+    return say(
+      'Chanzo cha tatizo hilo bado hakijathibitishwa. Timu inaweza kutumia maelezo uliyotuma, pamoja na picha kama ulituma kwenye kesi hii. Ukiona ujumbe mpya wa hitilafu, unaweza kuuandika hapa.',
+      'The cause of that issue hasn’t been confirmed yet. Support can use the details and any screenshots you shared in this case. If a new error appears, you can share its text here.');
+  }
   const asksProgress = /\b(?:kesi|tatizo|shida|ombi la msaada|support (?:case|ticket|request))\b/i.test(text) &&
     /\b(?:status|update|hatua gani|mmefikia wapi|mmesha|imesha|imefikia wapi|inaendeleaje|iliishia wapi|any news|what(?:'s| is) the status)\b/i.test(text);
   const sameProblem = memory.handoffPending && text.length <= 125 && !symptomOf(text) &&

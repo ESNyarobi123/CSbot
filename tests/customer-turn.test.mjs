@@ -3583,3 +3583,13 @@ test('pasted support receipts are not saved as new technical problems', async ()
     assert.equal(outcome.handoff, undefined);
   }
 });
+
+test('asking what caused an open issue keeps the existing case', async () => {
+  const lastSupport = { system: 'wotefy', problem: 'Portal ya malipo haionekani' };
+  for (const question of ['Linatokana na nini', 'What caused this?']) {
+    const outcome = await say(question, { handoffPending: true, lastSupport });
+    assert.match(outcome.body, /chanzo.*hakijathibitishwa|cause.*hasn’t been confirmed/i);
+    assert.deepEqual(outcome.memory.lastSupport, lastSupport);
+    assert.equal(outcome.handoff, undefined);
+  }
+});
