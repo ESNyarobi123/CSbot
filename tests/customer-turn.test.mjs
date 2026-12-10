@@ -3726,3 +3726,11 @@ test('an already paid LubFy subscription with a pending status starts payment re
   assert.equal(result.memory.dashboardQuestion, 'pending_payment_details');
   assert.match(result.body, /historia ya malipo/);
 });
+
+test('a prospective agent is guided through platform selection and application', async () => {
+  const start = await say('I need to be your agent in Arusha');
+  assert.match(start.body, /apply.*WoteFy or LubFy/);
+  assert.equal(start.memory.dashboardQuestion,'agent_application_platform');
+  const next = await say('LubFy',start.memory);
+  assert.match(next.body, /LubFy.*(?:application|ombi)/i);
+});

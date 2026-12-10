@@ -1,8 +1,8 @@
 import { supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'speed_change', 'guest_speed_scope', 'client_speed_limit', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'agent_application', 'speed_change', 'guest_speed_scope', 'client_speed_limit', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'guest_speed_scope' | 'client_speed_platform' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'online_devices_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'renewal_timing_platform' | 'guest_access_platform' | 'password_scope' | 'referral_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
+export type DashboardQuestion = 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'guest_speed_scope' | 'client_speed_platform' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'online_devices_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_platform' | 'renewal_timing_platform' | 'guest_access_platform' | 'password_scope' | 'referral_platform' | 'agent_application_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -217,6 +217,8 @@ export function guestAccessFollowUp(text: string, previousReply: string, say: Sa
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false, followsRenewal = false): DashboardTopic | undefined {
   const trims = text.trim();
   if (pending === 'password_scope' && (platformAnswer.test(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
+  if ((pending === 'agent_application_platform' && platformAnswer.test(trims)) ||
+      /\b(?:(?:become|be|apply as|sign up as) (?:your |an? )?agent|(?:kuwa|kujiunga kama|kujisajili kama) (?:agent|wakala))\b/i.test(text)) return 'agent_application';
   if (pending === 'referral_platform' && platformAnswer.test(trims)) return 'agent_referral';
   if (/\b(?:referral|agent code|invite link|signup link|link (?:ya|yangu ya) kualika)\b/i.test(text) &&
       /\b(?:wapi|naipata(?:je)?|naikuta(?:je)?|naiona(?:je)?|nakili(?:je)?|where|find|locate|copy)\b/i.test(text) &&
@@ -325,6 +327,7 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
 }
 
 export function pendingDashboardQuestion(topic: DashboardTopic, system: System = '', text = ''): DashboardQuestion | undefined {
+  if (topic === 'agent_application' && !system) return 'agent_application_platform';
   if (topic === 'qr') return 'qr_purpose';
   if (topic === 'bandwidth') return 'usage_measure';
   if (topic === 'speed_change') return 'speed_scope';
@@ -347,6 +350,13 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'agent_application') {
+    if (!system) return say('Unataka kuomba kuwa wakala wa WoteFy au LubFy? Hatua za kuomba zinategemea mfumo.',
+      'Would you like to apply as an agent for WoteFy or LubFy? The application process depends on the platform.');
+    return say(
+      `Ili kuwa wakala wa ${systemLabel(system)}, wasilisha ombi la wakala ukiweka eneo unalotaka kuhudumia. Timu hukagua ombi kabla ya kutoa idhini.`,
+      `To become a ${systemLabel(system)} agent, submit an agent application with the area you want to serve. The team reviews applications before approval.`);
+  }
   if (topic === 'agent_referral') {
     if (!system) return say('Unatumia akaunti ya agent kwenye WoteFy au LubFy? Nikijua mfumo nitakuonyesha sehemu ya kupata link yako ya referral.',
       'Are you using a WoteFy or LubFy agent account? I’ll show you where to find your referral link.');
