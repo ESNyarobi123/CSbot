@@ -3670,3 +3670,11 @@ test('a support greeting and subsequent language choice preserve intake', async 
   assert.equal(language.memory.support.problem, undefined);
   assert.equal(language.handoff, undefined);
 });
+
+test('an unstable connection report asks what drops', async () => {
+  for (const report of ['Mtandao unayumba hautulii kwanini', 'My Wi-Fi is unstable']) {
+    const outcome = await say(report, { system: 'wotefy' });
+    assert.match(outcome.body, /inajitoa kwenye Wi-Fi|disconnect from Wi-Fi/i);
+    assert.equal(outcome.memory.support.waitingFor, 'check');
+  }
+});

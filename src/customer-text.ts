@@ -154,6 +154,7 @@ export function symptomOf(text: string) {
   if (trialFailure.test(line) && failure.test(line)) return 'trial';
   if (/\b(?:vouchers?|vocha)\b/i.test(line) &&
       /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:dai|omba).{0,18}tena|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
+  if (/\b(?:mtandao|intaneti|wi-?fi|internet|connection)\b.{0,24}\b(?:unayumba|inayumba|hautulii|haitulii|is unstable|keeps fluctuating)\b/i.test(line)) return 'intermittent_connection';
   if (/\b(?:wi-?fi|[il]nt(?:ernet|aneti|anet)|mtandao|vifaa|routers?|access points?|devices?)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)kat(?:a|ika)|inakosekana|drops?|disconnect\w*|goes offline)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)rudi|returns?|comes back|reconnect\w*|intermittent(?:ly)?|sometimes|every now and then|mara kwa mara|saa (?:nyingine|zingine)|wakati (?:mwing\w*|mwingine)|keeps?)\b/i.test(line)) return 'intermittent_connection';
