@@ -118,3 +118,25 @@ test('Wi-Fi package advice follows the subject and language of the ongoing discu
     undefined, false, async ({ schema }) => schema.parse({ topic: 'wifi_package_design', language: 'en', confidence: 0.94 }));
   assert.match(reply, /short pass for visitors/);
 });
+
+test('a direct reply to a restored CSbot voucher message can get the next step without a model call', async () => {
+  const group = new GroupDiscussion('lubfy');
+  group.restoreBotQuote('bot-1', 'Kwenye LubFy, fungua Vouchers → Add voucher. Chagua kifurushi.', 1000);
+  assert.equal(group.isBotReply('bot-1',1001),true);
+  assert.equal(group.isBotReply('someone-else',1001),false);
+  const response = await group.suggest({ id:'customer-1', member:'a', text:'Sioni kifurushi', seenAt:1002 }, 'bot-1', false,
+    async () => assert.fail('The existing voucher follow-up should handle this'));
+  assert.match(response,/LubFy.*Packages/);
+});
+
+test('a brief quote reply is treated as directed and can clarify a yes/no answer', async () => {
+  const group = new GroupDiscussion('wotefy');
+  group.record({id:'bot-1',member:'bot',text:'Simu inajiunga au jina la Wi-Fi halionekani?',seenAt:1000,bot:true});
+  const reply = await group.suggest({id:'customer-1',member:'a',text:'Ndiyo mkuu',seenAt:1100}, 'bot-1',false,async ({prompt}) => {
+    const input=JSON.parse(prompt);
+    assert.equal(input.latest.replyToBot,true);
+    assert.equal(input.recent[0].quoted,true);
+    return {topic:'none',language:'sw',confidence:1};
+  });
+  assert.match(reply,/ni ipi unaiona/);
+});

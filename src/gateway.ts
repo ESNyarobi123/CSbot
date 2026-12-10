@@ -234,9 +234,13 @@ class Session {
     const imageMessage = content?.imageMessage;
     const audioMessage = content?.audioMessage;
     const body = content?.conversation ?? content?.extendedTextMessage?.text ?? imageMessage?.caption ?? '';
-    const mentions = (content?.extendedTextMessage ?? imageMessage ?? audioMessage)?.contextInfo?.mentionedJid ?? [];
-    const self = [socket.user?.id, socket.user?.lid, socket.user?.phoneNumber];
-    const addressedBot = self.some(user => user && mentions.some(target => jidNormalizedUser(user) === jidNormalizedUser(target)));
+    const context = (content?.extendedTextMessage ?? imageMessage ?? audioMessage)?.contextInfo;
+    const self = [socket.user?.id, socket.user?.lid, socket.user?.phoneNumber,
+      this.account.phone ? this.account.phone + '@s.whatsapp.net' : undefined];
+    const isSelf = (target: string) => self.some(user => user && jidNormalizedUser(user) === jidNormalizedUser(target));
+    const quotedId = context?.remoteJid && context.remoteJid !== jid ? undefined : context?.stanzaId ?? undefined;
+    const quotedParticipant = context?.participant;
+    const quotedBot = Boolean(quotedId && quotedParticipant && isSelf(quotedParticipant));
     const caption = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
     if (!publicGroupText(caption)) return skip('private_content');
     let state = this.helpDiscussions.get(jid);
@@ -244,6 +248,13 @@ class Session {
       state = { platform, discussion: new GroupDiscussion(platform) };
       this.helpDiscussions.set(jid, state);
     }
+    if (quotedId && quotedBot && context?.quotedMessage) {
+      const quoted = normalizeMessageContent(context.quotedMessage);
+      const quotedText = quoted && whatsappMessageText(quoted);
+      if (quotedText) state.discussion.restoreBotQuote(quotedId, quotedText, receivedAt);
+    }
+    const replyToBot = quotedBot || state.discussion.isBotReply(quotedId, receivedAt);
+    const addressedBot = replyToBot || (context?.mentionedJid?.some(isSelf) ?? false);
     const turn = { id, member: message.key.participantAlt ?? message.key.participant ?? id,
       text: body, seenAt: Date.now() };
     let text: string | undefined;
@@ -262,10 +273,9 @@ class Session {
     } else {
       text = groupHelp(body, platform, addressedBot);
     }
-    const quotedId = (content?.extendedTextMessage ?? imageMessage ?? audioMessage)?.contextInfo?.stanzaId ?? undefined;
     if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
     state.discussion.record(turn);
-    if (!text) return skip(turn.text ? 'no_supported_contribution' : 'no_readable_content');
+    if (!text) return skip(turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution' : 'no_readable_content');
     if (this.stopped || this.socket !== socket || Date.now() - receivedAt > 120_000) return skip('processing_window_closed');
 
     const { rowCount } = await db.query(`INSERT INTO whatsapp_group_answers (account_id,group_jid,inbound_id)
@@ -281,7 +291,7 @@ class Session {
         await db.query(`UPDATE whatsapp_group_answers SET sent_at=now(),kind=$4
           WHERE account_id=$1 AND group_jid=$2 AND inbound_id=$3`,
         [this.account.id, jid, id, imageMessage ? 'image' : audioMessage ? 'audio' : 'text']);
-        log.info({ account: this.account.id, platform }, 'WhatsApp help group reply sent');
+        log.info({ account: this.account.id, platform, replyToBot }, 'WhatsApp help group reply sent');
       }
     } catch (error) {
       // A transport failure can occur after delivery, so keep the claim to avoid duplicate replies.
