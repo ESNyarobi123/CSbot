@@ -370,8 +370,10 @@ function manageAccount(account, refresh) {
       const groups = [...state.groups].sort((a, b) => a.name.localeCompare(b.name));
       const saved = new Set(state.selectedGroups ?? (state.selected ? [state.selected] : []));
       const available = new Set(groups.map(group => group.jid));
-      const checked = new Set([...draft ?? saved].filter(jid => saved.has(jid) || linked && available.has(jid)));
-      const options = [...groups, ...Array.from(saved).filter(jid => !available.has(jid)).map(jid => ({ jid, name: 'Saved group · unavailable' }))];
+      const savedHelp = state.helpGroups ?? {};
+      const help = draft?.helpGroups ?? savedHelp;
+      const checked = new Set([...(draft?.alerts ?? saved)].filter(jid => saved.has(jid) || linked && available.has(jid)));
+      const options = [...groups, ...[...new Set([...saved, ...Object.keys(savedHelp)])].filter(jid => !available.has(jid)).map(jid => ({ jid, name: 'Saved group · unavailable' }))];
       settings.innerHTML = `<form class="form-stack">
         <small>Choose up to 10 private staff groups. Support alerts may include customer details or screenshots.</small>
         <fieldset class="alert-group-options"><legend>Support alert groups <span data-group-count></span></legend>
@@ -379,6 +381,19 @@ function manageAccount(account, refresh) {
             <input type="checkbox" name="group" value="${esc(group.jid)}" ${checked.has(group.jid) ? 'checked' : ''} ${!linked && !saved.has(group.jid) ? 'disabled' : ''}>
             <span>${esc(group.name)} <small>· ${esc(group.jid.replace('@g.us', '').slice(-6))}</small></span>
           </label>`).join('') : '<small>No groups to select.</small>'}
+        </fieldset>
+        <fieldset class="alert-group-options">
+          <legend>Customer help groups <span data-help-count></span></legend>
+          <small>CSbot answers supported questions in the group using the selected system. Use separate groups for private support alerts.</small>
+          ${options.length ? options.map(group => `<label class="alert-group-option">
+            <span>${esc(group.name)} <small>· ${esc(group.jid.replace('@g.us', '').slice(-6))}</small></span>
+            <select name="helpGroup" data-jid="${esc(group.jid)}" ${(!linked || !available.has(group.jid)) && !savedHelp[group.jid] ? 'disabled' : ''}>
+              <option value="">Off</option>
+              <option value="wotefy" ${help[group.jid] === 'wotefy' ? 'selected' : ''}>WoteFy</option>
+              <option value="lubfy" ${help[group.jid] === 'lubfy' ? 'selected' : ''}>LubFy</option>
+            </select>
+          </label>`).join('') : '<small>No groups to select.</small>'}
+          <small data-group-overlap hidden>Choose either private alerts or customer help for each group.</small>
         </fieldset>
         <div class="pair-info">${icon('alert', 17)}<span>${!linked
           ? 'Connect this WhatsApp number to look up its groups.'
@@ -390,11 +405,19 @@ function manageAccount(account, refresh) {
       </form>`;
       const form = settings.querySelector('form');
       const selectedValues = () => [...form.querySelectorAll('[name=group]:checked')].map(option => option.value);
+      const helpValues = () => Object.fromEntries([...form.querySelectorAll('[name=helpGroup]')]
+        .filter(option => option.value).map(option => [option.dataset.jid, option.value]));
       const submit = form.querySelector('[type=submit]');
       const updateSelection = () => {
         const values = selectedValues();
+        const entries = Object.entries(helpValues());
+        const overlap = entries.some(([jid]) => values.includes(jid));
+        form.querySelector('[data-group-overlap]').hidden = !overlap;
+        form.querySelector('[data-help-count]').textContent = entries.length + ' / 10 selected';
+        const sameHelp = entries.length === Object.keys(savedHelp).length && entries.every(([jid, mode]) => savedHelp[jid] === mode);
         form.querySelector('[data-group-count]').textContent = values.length + ' / 10 selected';
-        submit.disabled = values.length > 10 || (values.length === saved.size && values.every(jid => saved.has(jid)));
+        submit.disabled = overlap || values.length > 10 || entries.length > 10 ||
+          (sameHelp && values.length === saved.size && values.every(jid => saved.has(jid)));
       };
       form.onchange = updateSelection;
       updateSelection();
@@ -404,7 +427,7 @@ function manageAccount(account, refresh) {
         submit.disabled = true;
         try {
           await api(path + '/refresh', { method: 'POST', signal: controller.signal });
-          if (!controller.signal.aborted) void drawGroup(state.checkedAt, selectedValues());
+          if (!controller.signal.aborted) void drawGroup(state.checkedAt, { alerts: selectedValues(), helpGroups: helpValues() });
         } catch (error) {
           if (!controller.signal.aborted) {
             formError(form, error.message);
@@ -417,9 +440,9 @@ function manageAccount(account, refresh) {
         event.preventDefault();
         lockForm(form, true);
         try {
-          await api(path, { method: 'PUT', data: { jids: selectedValues() } });
+          await api(path, { method: 'PUT', data: { jids: selectedValues(), helpGroups: helpValues() } });
           if (controller.signal.aborted) return;
-          notify('Support alert groups saved.');
+          notify('WhatsApp group settings saved.');
           void drawGroup();
         } catch (error) {
           if (!controller.signal.aborted) {

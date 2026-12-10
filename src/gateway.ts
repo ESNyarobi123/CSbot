@@ -1,13 +1,15 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import makeWASocket, { Browsers, DisconnectReason, downloadContentFromMessage, fetchLatestWaWebVersion, isLidUser, isPnUser,
   jidNormalizedUser, normalizeMessageContent, proto, type WAMessage } from 'baileys';
+import { understandImage } from './brain.js';
 import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
+import { groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
-import { audioType, maxAudioBytes } from './voice.js';
+import { audioType, maxAudioBytes, transcribe } from './voice.js';
 import { blockedLinkStates, canRetryBadSession, codeRequestMs, qrLifetimeMs } from './pairing.js';
 import { seal } from './secrets.js';
 import { protectSignalLogs } from './signal-log.js';
@@ -28,6 +30,7 @@ interface Account {
   alert_groups_requested_at: Date | null;
   alert_groups_checked_at: Date | null;
   alert_group_jids: string[];
+  help_groups: Record<string, GroupPlatform>;
 }
 type Socket = ReturnType<typeof makeWASocket>;
 
@@ -145,8 +148,11 @@ class Session {
     const rawJid = message.key.remoteJid;
     const id = message.key.id;
     if (rawJid && id && isAlertGroupJid(rawJid)) {
-      if (this.account.alert_group_jids.includes(rawJid) && !historical && !recovered && !message.key.fromMe) {
+      if (historical || recovered || message.key.fromMe) return;
+      if (this.account.alert_group_jids.includes(rawJid)) {
         await this.consumeAlertGroupReply(socket, message, rawJid, id);
+      } else if (this.account.help_groups[rawJid]) {
+        await this.consumeHelpGroupQuestion(socket, message, rawJid, id, this.account.help_groups[rawJid]);
       }
       return;
     }
@@ -206,6 +212,52 @@ class Session {
     if (!conversationId || historical || message.key.fromMe) return;
     // Blue ticks tell the customer that CSbot has received the message.
     await socket.readMessages([message.key]).catch(() => undefined);
+  }
+
+  private async consumeHelpGroupQuestion(socket: Socket, message: WAMessage, jid: string, id: string, platform: GroupPlatform) {
+    const elapsed = Date.now() - Number(message.messageTimestamp) * 1000;
+    if (!Number.isFinite(elapsed) || elapsed < -30_000 || elapsed > 120_000) return;
+    const content = normalizeMessageContent(message.message);
+    const imageMessage = content?.imageMessage;
+    const audioMessage = content?.audioMessage;
+    const body = content?.conversation ?? content?.extendedTextMessage?.text ?? imageMessage?.caption ?? '';
+    const mentions = (content?.extendedTextMessage ?? imageMessage ?? audioMessage)?.contextInfo?.mentionedJid ?? [];
+    const self = [socket.user?.id, socket.user?.lid, socket.user?.phoneNumber];
+    const addressedBot = self.some(user => user && mentions.some(target => jidNormalizedUser(user) === jidNormalizedUser(target)));
+    const caption = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
+    if (!publicGroupText(caption)) return;
+    let text: string | undefined;
+    if (imageMessage && (addressedBot || caption)) {
+      const image = await this.readImage(imageMessage);
+      const seen = image && await understandImage({ mimetype: image.mimetype, base64: image.bytes.toString('base64') });
+      text = seen && groupImageHelp(seen, caption, platform);
+      if (!text) text = groupHelp(body, platform, addressedBot);
+    } else if (audioMessage) {
+      const audio = await this.readMedia(audioMessage, 'audio');
+      const heard = audio && await transcribe(audio, config.GOOGLE_SPEECH_CREDENTIALS ? 'sw' : 'en');
+      if (heard) text = groupHelp(heard.text, platform, addressedBot);
+    } else {
+      text = groupHelp(body, platform, addressedBot);
+    }
+    if (!text) return;
+
+    const { rowCount } = await db.query(`INSERT INTO whatsapp_group_answers (account_id,group_jid,inbound_id)
+      SELECT id,$2,$3 FROM accounts
+      WHERE id=$1 AND session_version=$4 AND enabled AND help_groups->>$2=$5
+        AND NOT ($2=ANY(alert_group_jids))
+      ON CONFLICT DO NOTHING`, [this.account.id, jid, id, this.account.session_version, platform]);
+    if (!rowCount) return;
+    try {
+      const sent = await socket.sendMessage(jid, { text }, imageMessage || audioMessage ? undefined : { quoted: message });
+      if (sent?.key.id) {
+        await db.query(`UPDATE whatsapp_group_answers SET sent_at=now(),kind=$4
+          WHERE account_id=$1 AND group_jid=$2 AND inbound_id=$3`,
+        [this.account.id, jid, id, imageMessage ? 'image' : audioMessage ? 'audio' : 'text']);
+      }
+    } catch (error) {
+      // A transport failure can occur after delivery, so keep the claim to avoid duplicate replies.
+      log.warn({ account: this.account.id, code: (error as Error).name }, 'WhatsApp help group reply could not be confirmed');
+    }
   }
 
   private async consumeAlertGroupReply(socket: Socket, message: WAMessage, groupJid: string, providerId: string) {
@@ -385,7 +437,7 @@ class Session {
       emitOwnEvents: false, markOnlineOnConnect: false, syncFullHistory: config.SYNC_FULL_HISTORY,
       connectTimeoutMs: 20000, defaultQueryTimeoutMs: 10000, qrTimeout: qrLifetimeMs,
       // Only configured alert groups enter the authorized quote handler.
-      shouldIgnoreJid: jid => !this.account.alert_group_jids.includes(jid) && isIgnoredJid(jid),
+      shouldIgnoreJid: jid => !this.account.alert_group_jids.includes(jid) && !this.account.help_groups[jid] && isIgnoredJid(jid),
     });
     let hadConnected = false;
     const connectedAttemptAt = Date.now();
@@ -673,7 +725,7 @@ try {
   let lastBeat = 0;
   while (!stopping) {
     const accounts = (await owner.query<Account>(`SELECT id,phone,mode,status,session_version,pairing_phone,last_whatsapp_online_at,
-      alert_group_jids,alert_groups_requested_at,alert_groups_checked_at,
+      alert_group_jids,help_groups,alert_groups_requested_at,alert_groups_checked_at,
       CASE WHEN NOT pairing_error AND pairing_code IS NULL AND pairing_requested_at >
         now()-($1::int * interval '1 ms') THEN pairing_request_id END AS pending_pairing_id
       FROM accounts WHERE enabled`, [codeRequestMs])).rows;

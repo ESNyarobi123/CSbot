@@ -4299,6 +4299,7 @@ dialog[open]::backdrop {
   overflow-wrap: anywhere;
 }
 .alert-group-options input[type="checkbox"] { width: auto; flex-shrink: 0; }
+.alert-group-options select[name="helpGroup"] { width: auto; margin-left: auto; }
 @media (min-width: 720px) {
   #modal:has(.alert-settings) { width: min(740px, calc(100vw - 40px)); }
   .alert-settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }

@@ -150,6 +150,9 @@ services:
       POS_API_TOKEN: ${POS_API_TOKEN:-}
       CSOLUTION_POS_DB_URL: ${CSOLUTION_POS_DB_URL:-}
       PRODUCT_IMAGE_HOSTS: ${PRODUCT_IMAGE_HOSTS:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      GOOGLE_SPEECH_CREDENTIALS: ${GOOGLE_SPEECH_CREDENTIALS:-}
       SYNC_FULL_HISTORY: ${SYNC_FULL_HISTORY:-true}
     healthcheck:
       test: [CMD, node, dist/health.js, whatsapp-gateway, "45"]

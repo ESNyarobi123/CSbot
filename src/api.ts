@@ -184,7 +184,8 @@ class AdminController {
     return transaction(async client => {
       const result = await row(client, `UPDATE accounts SET status='offline',qr=NULL,qr_at=NULL,
         pairing_phone=NULL,pairing_code=NULL,pairing_request_id=NULL,pairing_code_at=NULL,
-        pairing_requested_at=NULL,pairing_error=false,session_version=session_version+1,last_whatsapp_online_at=NULL
+        pairing_requested_at=NULL,pairing_error=false,session_version=session_version+1,last_whatsapp_online_at=NULL,
+        help_groups='{}'::jsonb
         WHERE id=$1 AND mode='baileys' RETURNING id,status`, [id]);
       if (!result) throw new NotFoundException('Baileys account not found');
       await client.query('DELETE FROM whatsapp_auth WHERE account_id=$1', [id]);
@@ -218,7 +219,7 @@ class AdminController {
   @Get('accounts/:id/alert-group')
   async alertGroup(@Param('id') id: string) {
     read(idSchema, id);
-    const account = await row(db, `SELECT mode,status,enabled,alert_group_jid AS selected,alert_group_jids AS "selectedGroups",
+    const account = await row(db, `SELECT mode,status,enabled,alert_group_jid AS selected,alert_group_jids AS "selectedGroups", help_groups AS "helpGroups",
       CASE WHEN alert_groups_version=session_version THEN alert_groups ELSE '[]'::jsonb END AS groups,
       CASE WHEN alert_groups_version=session_version THEN alert_groups_checked_at END AS "checkedAt",
       COALESCE(alert_groups_requested_at > COALESCE(alert_groups_checked_at,'-infinity'::timestamptz)
@@ -245,19 +246,29 @@ class AdminController {
   async setAlertGroup(@Param('id') id: string, @Body() body: unknown) {
     read(idSchema, id);
     const input = read(z.union([
-      z.object({ jids: z.array(alertGroupJid).max(10) }),
+      z.object({ jids: z.array(alertGroupJid).max(10), helpGroups: z.record(alertGroupJid, z.enum(['wotefy', 'lubfy'])).optional() }),
       z.object({ jid: alertGroupJid.nullable() }),
     ]), body);
     const groups = [...new Set('jids' in input ? input.jids : input.jid ? [input.jid] : [])];
-    const account = await row(db, `UPDATE accounts SET alert_group_jids=$2,alert_group_jid=($2::text[])[1]
+    const helpGroups = 'jids' in input ? input.helpGroups : undefined;
+    const helpJids = Object.keys(helpGroups ?? {});
+    if (helpJids.length > 10) throw new BadRequestException('Select up to 10 help groups');
+    const account = await row(db, `UPDATE accounts SET alert_group_jids=$2,alert_group_jid=($2::text[])[1],
+      help_groups=COALESCE($3::jsonb,help_groups)
       WHERE id=$1 AND NOT EXISTS (
-        SELECT 1 FROM unnest($2::text[]) AS requested(jid)
-        WHERE NOT (requested.jid=ANY(alert_group_jids)) AND NOT COALESCE((
+        SELECT 1 FROM unnest($2::text[]) AS alerts(jid)
+        WHERE COALESCE($3::jsonb,help_groups) ? alerts.jid
+      ) AND NOT EXISTS (
+        SELECT 1 FROM unnest($2::text[] || $4::text[]) AS requested(jid)
+        WHERE NOT (
+          (NOT requested.jid=ANY($2::text[]) OR requested.jid=ANY(alert_group_jids)) AND
+          (NOT requested.jid=ANY($4::text[]) OR COALESCE((help_groups->>requested.jid) = ($3::jsonb->>requested.jid),false))
+        ) AND NOT COALESCE((
           mode='baileys' AND enabled AND status='connected' AND alert_groups_version=session_version
           AND alert_groups_checked_at > now()-interval '15 minutes'
           AND alert_groups @> jsonb_build_array(jsonb_build_object('jid',requested.jid))
         ), false))
-      RETURNING alert_group_jid AS selected,alert_group_jids AS "selectedGroups"`, [id, groups]);
+      RETURNING alert_group_jid AS selected,alert_group_jids AS "selectedGroups",help_groups AS "helpGroups"`, [id, groups, helpGroups ? JSON.stringify(helpGroups) : null, helpJids]);
     if (!account) throw new ConflictException('Refresh the groups for this connected number and select listed groups');
     return account;
   }
