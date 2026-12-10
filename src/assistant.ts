@@ -1457,6 +1457,42 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const solarRequest = /\b(?:sola(?:r)?|paneli za jua|solar panels?)\b/i.test(newest) &&
+      /\b(?:watts?|wattage|ngapi|size|sizing|kuendesha|kusukuma|inaweza|power|betri|battery)\b/i.test(newest);
+    const solarModel = /\bEAP[ -]?\d{3,4}(?:[ -]?(?:Outdoor|Wall|HD))?\b/i.exec(newest)?.[0];
+    const hoursMatch = /\b(?:masaa?\s*(\d{1,2})|(\d{1,2})\s*(?:hours?|hrs?))\b/i.exec(newest);
+    const runtime = Number(hoursMatch?.[1] ?? hoursMatch?.[2]);
+    const hours = /\b(?:24\s*\/\s*7|siku nzima|all day)\b/i.test(newest) ? 24
+      : runtime > 0 && runtime <= 24 ? runtime : undefined;
+    const previousSolar = newSite ? undefined : conversation.memory.solarSizing;
+    const standaloneSolarFollowUp = /^(?:(?:ni|modeli?|model|nataka|i need)\s+)?(?:(?:EAP[ -]?\d{3,4}(?:[ -]?(?:Outdoor|Wall|HD))?)|(?:masaa?\s*\d{1,2}|\d{1,2}\s*(?:hours?|hrs?)|24\s*\/\s*7|siku nzima|all day)(?:\s+(?:kwa siku|a day|per day))?)[.! ]*$/i.test(newest.trim());
+    if (!hardwareHazardOf(newest) && !photo && (solarRequest || previousSolar && standaloneSolarFollowUp)) {
+      const product = !newSite && /\b(?:hiki|huu|hiyo|hii|this|that)\b/i.test(newest) ? memory.product?.name : undefined;
+      const matchingProduct = /\bomada\b/i.test(newest) && !/\b(?:omada|eap[ -]?\d)\b/i.test(product ?? '') ? undefined : product;
+      const model = solarModel ?? previousSolar?.model ?? matchingProduct;
+      const operatingHours = hours ?? previousSolar?.hours;
+      const nextMemory = { ...conversation.memory, language, solarSizing: { model, hours: operatingHours } };
+      const basis = say(
+        'Ukubwa wa solar unategemea jumla ya umeme unaotumiwa na access point, router na vifaa vingine, pamoja na saa za matumizi.',
+        'Solar sizing depends on the combined power draw of the access point, router and other equipment, and how long they run.');
+      if (!model) return { body: basis + ' ' + say(
+        'Modeli gani imeandikwa kwenye stika ya access point? Niambie pia kama solar itaendesha router au PoE switch.',
+        'What model is printed on the access point label? Also tell me whether the solar system will run a router or PoE switch.'), memory: nextMemory };
+      const spec = await specsFor({ name: model, brand: /^(?:TP[ -]?LINK|OMADA)\b/i.exec(model)?.[0] }, client).catch(() => undefined);
+      const maxWatts = Number(spec?.poe_watts);
+      if (!spec?.verified || !Number.isFinite(maxWatts) || maxWatts <= 0) return { body: basis + ' ' + say(
+        `Kwa ${model}, nahitaji power consumption iliyo kwenye datasheet au kipimo cha matumizi yake. Ukituma toleo la modeli na vifaa vingine vitakavyotumia solar, tunaweza kukadiria matumizi yote.`,
+        `For ${model}, I need the datasheet power consumption or a measured load. Share the hardware version and other devices that will use solar so we can estimate total energy.`), memory: nextMemory };
+      if (!operatingHours) return { body: say(
+        `Rekodi ya ${spec.model} inaonyesha hadi ${maxWatts} W kwa access point. Itafanya kazi saa ngapi kwa siku, na ni vifaa gani vingine vitatumia solar hiyo?`,
+        `The record for ${spec.model} shows up to ${maxWatts} W for the access point. How many hours a day will it run, and what other devices will share the solar supply?`),
+        memory: nextMemory };
+      const dailyWattHours = Number((maxWatts * operatingHours).toFixed(1));
+      return { body: say(
+        `Kwa ${spec.model}, hadi ${maxWatts} W kwa saa ${operatingHours} ni takribani ${dailyWattHours} Wh kwa siku kwa access point pekee. Ili kukadiria paneli na betri, tunahitaji pia matumizi ya vifaa vingine, eneo la ufungaji na muda unaotaka mfumo uendelee kufanya kazi bila jua.`,
+        `At up to ${maxWatts} W for ${operatingHours} hours, ${spec.model} alone uses about ${dailyWattHours} Wh a day. To estimate the panel and battery, we also need the other equipment loads, installation location and required runtime without sunlight.`), memory: nextMemory };
+    }
+    delete memory.solarSizing;
     const recentMissingPhoto = history.slice(-4).some(line => line.direction === 'outbound' &&
       /picha yake haipatikani kwa sasa|the product photo is currently unavailable/i.test(line.body));
     if (!photo && !newSite && memory.product && recentMissingPhoto &&

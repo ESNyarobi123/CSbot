@@ -3804,3 +3804,22 @@ test('a wallet dispute stays in payment review through channel, missing receipt 
   turn = await say('26/11/2026 TZS 15000', turn.memory);
   assert.equal(turn.supportAlert, 'payment_review');
 });
+
+test('solar sizing asks for the missing model instead of opening software support', async () => {
+  const turn = await say('Solar system watt ngapi inaweza kusukuma huu mtambo wa Omada access point', {system:'wotefy'});
+  assert.match(turn.body, /Modeli gani.*router au PoE switch/);
+  assert.equal(turn.handoff, undefined);
+  assert.deepEqual(turn.memory.solarSizing, {model:undefined,hours:undefined});
+  assert.doesNotMatch(turn.body, /WoteFy au LubFy|\d+ W/);
+});
+
+test('solar sizing uses a verified device load and distinguishes daily energy from panel size', async () => {
+  const solarClient = { query: async (sql) => ({rows: sql.includes('FROM device_specs') ?
+    [{model_key:'EAP650OUTDOOR',model:'EAP650-Outdoor',poe_watts:14.7,verified:true}] : []}) };
+  const first = await customerTurn(solarClient,chat({solarSizing:{}}),'EAP650-Outdoor',[]);
+  assert.match(first.body,/14\.7 W.*saa ngapi/);
+  const next = await customerTurn(solarClient,chat(first.memory),'24/7',[]);
+  assert.match(next.body,/352\.8 Wh.*access point pekee/);
+  assert.match(next.body,/eneo la ufungaji/);
+  assert.equal(next.handoff,undefined);
+});
