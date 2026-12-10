@@ -3654,3 +3654,9 @@ test('a LubFy RADIUS question explains hotspot authorization', async () => {
   const outcome = await say('Radius unajuwa kwenye lubfy');
   assert.match(outcome.body, /RADIUS.*vocha.*router/s);
 });
+
+test('a colloquial bundle purchase failure starts a checkout diagnosis', async () => {
+  const outcome = await say('Huduma ya kununua vifushi ina sumbua sana sjida ina kua nini', {system:'wotefy'});
+  assert.equal(outcome.memory.support.waitingFor, 'check');
+  assert.doesNotMatch(outcome.body, /Unaweza kufafanua sehemu/);
+});
