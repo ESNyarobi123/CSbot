@@ -3622,3 +3622,12 @@ test('a catalog recheck after a missing photo stays on the quoted product', asyn
   assert.match(outcome.body, /picha ya CUDY AC1200 AP1300/i);
   assert.doesNotMatch(outcome.body, /ndani au ya nje/);
 });
+
+test('a guest who paid twice without service is routed to the payment check', async () => {
+  for (const report of ['Mteja anafanya malipo lakin hapat Huduma',
+    'Kwa mara ya pili sasa anafanya malipo lakin hapat Huduma.']) {
+    const outcome = await say(report, {system:'wotefy'});
+    assert.match(outcome.body, /portal.*dashboard/i);
+    assert.equal(outcome.memory.support.waitingFor, 'check');
+  }
+});

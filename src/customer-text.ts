@@ -24,7 +24,7 @@ export function namesNewDevice(text: string) {
 }
 
 export const systemFrom = (text: string) => {
-  const aliases = { wotefy: /\b(?:wote[ -]?fy|ss[ -]?domada)\b/i, lubfy: /\blub[ -]?fy\b/i };
+  const aliases = { wotefy: /\b(?:wote[ -]?fl?y|ss[ -]?domada)\b/i, lubfy: /\blub[ -]?fy\b/i };
   const systems = systemName.options.filter(name => aliases[name].test(text));
   return systems.length === 1 ? systems[0] : '';
 };
@@ -67,7 +67,7 @@ const trialFailure = /\b(?:free[ -]?trial|jaribio la bure)\b/i;
 const failure = /\b(?:haiwa[ -]?connect|hai[ -]?connect|inakuja (?:hivyo|kama)|haifanyi|haifunguki|haitokei|haikubali|haianzi|inagoma|error|failed|unavailable|not working)\b/i;
 const powerCycle = /\b(?:i|ki|vi|zi)na\s*waka\s*(?:(?:na|halafu|kisha)\s+)?(?:ku|(?:i|ki|vi|zi)na\s*)?zima\b/i;
 const reportsPayment = /\b(?:(?:(?:ni|a|wa|tu)(?:me(?:sha)?|sha)|ka)lip(?:a|ia)|(?:wa|a)na\s*lip(?:a|ia)|malipo|pesa (?:imekatwa|zimekatwa)|paid|payment|charged)\b/i;
-const accessAfterPayment = /\b(?:ha(?:i(?:ja)?|ja|a)unganish\w*|ha(?:i|a)pati (?:intaneti|internet|wi-?fi)|(?:didn.t|did not|can.t|cannot|couldn.t|could not) (?:connect|get online)|(?:hamna|hakuna|hawana) (?:mtandao|intaneti|internet)|no internet(?: access)?|(?:isn.t|is not) connected)\b/i;
+const accessAfterPayment = /\b(?:ha(?:i(?:ja)?|ja|a)unganish\w*|ha(?:i)?pat(?:i)? (?:intaneti|internet|wi-?fi|huduma)|(?:didn.t|did not|can.t|cannot|couldn.t|could not) (?:connect|get online)|(?:hamna|hakuna|hawana) (?:mtandao|intaneti|internet)|no internet(?: access)?|(?:isn.t|is not) connected)\b/i;
 const hotspotPaymentTaken = /\b(?:wanaunga|anaunga|wanaunganishwa|ananunua)\s+(?:(?:vocha|kifurushi)(?:\s+cha)?\s+)?\d[\d,.]*\b/i;
 const fundsLeft = /\b(?:hela|pesa|fedha)\s+(?:inaenda|imeenda|zimeenda|ina(?:katwa|toka)|imekatwa|zimekatwa)\b/i;
 
