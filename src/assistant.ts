@@ -2981,6 +2981,9 @@ async function answer(
   const askingToPayBeforeApproval = memory.documentRequest?.order &&
     fallback(newest, memory).intent === 'ready_to_pay';
   const asksHuman = fallback(newest, memory).intent === 'human';
+  const namedStockRequest = !onlyDetect && !photo && /^(?:je\s+)?mna(?:yo|zo|uza)?\s+(?:(?:ap|access point|router|kifaa)\s+)?(?:ya\s+)?([^?!\n]+)[?!. ]*$/i.exec(newest.trim());
+  const stockModel = namedStockRequest && /\d/.test(namedStockRequest[1]) && requestedBrand(namedStockRequest[1])
+    ? namedStockRequest[1].trim() : undefined;
   const inventoryRequest = !onlyDetect && !photo && asksForEquipmentCatalog(newest);
   const beginnerRequest = !onlyDetect && !photo && startsBusiness(newest) &&
     !priceWords.test(newest) && !supportQuestion(newest) && !profitQuestion(newest) &&
@@ -3086,7 +3089,7 @@ async function answer(
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const namingSupportSystem = (memory.support?.waitingFor === 'system' || memory.support?.waitingFor === 'check') &&
       supportSystemAnswer(newest);
-    const setup = !namingSupportSystem && installationGuide(newest, memory, (sw, en) => language === 'en' ? en : sw);
+    const setup = !stockModel && !namingSupportSystem && installationGuide(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (setup) return { body: setup, memory: { ...memory, language } };
     if (!photo && namesNewDevice(newest) && !quotationWords.test(newest) && !supportQuestion(newest) &&
         /\b(?:kuweka|kusanidi|kuunganisha|setting up|set up|configur\w*)\b.{0,30}\b(?:mfumo|portal|system|wotefy|lubfy)\b/i.test(newest) &&
@@ -3161,6 +3164,7 @@ async function answer(
     : selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
     : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
     : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
+    : stockModel ? { ...detected, intent: 'product' as const, query: stockModel }
     : browsingAlternatives ? { ...detected, intent: 'product' as const, query: '' }
     : asksForSetup || beginnerRequest || knownSymptom || ['human', 'support', 'assistant_identity'].includes(detected.intent)
     ? detected : await decide(newest, { ...memory, dashboardQuestion: pendingDashboard }, history, knowledge);
