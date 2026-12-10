@@ -145,6 +145,9 @@ export function symptomOf(text: string) {
        /\b(?:haijafunguka|haijaanza|haijaingia|haijaactivate|haipati|bado|pending|still|not activated)\b/i.test(line)))) return 'access_payment';
   if (connectedWithoutInternet) return 'wifi_no_internet';
   if (paymentPage.test(line) && pageBlocked.test(line)) return 'checkout_page';
+  if (/\b(?:haletewi|hapokei|hajapokea|ha(?:ja)?fiki|(?:doesn.t|didn.t) receive)\b.{0,55}\b(?:ujumbe|ombi|sms|prompt)\b/i.test(line) &&
+      /\b(?:kulipia?|malipo|payment|pay)\b/i.test(line) &&
+      /\b(?:simu|mteja|phone|customer|guest)\b/i.test(line)) return 'guest_checkout_failure';
   if ((hotspotCheckout.test(line) || clientCurrency.test(line) && checkoutAmount.test(line)) && unableToPay.test(line)) {
     return 'guest_checkout_failure';
   }

@@ -3678,3 +3678,9 @@ test('an unstable connection report asks what drops', async () => {
     assert.equal(outcome.memory.support.waitingFor, 'check');
   }
 });
+
+test('a guest who does not receive the mobile payment prompt gets a checkout check', async () => {
+  const result = await say('Mteja haletewi ujumbe wa kuweka namba ya siri kweny simu yake ili aweze kulipia', {system:'wotefy'});
+  assert.equal(result.memory.support.waitingFor, 'check');
+  assert.match(result.body, /ombi la kuthibitisha malipo/i);
+});
