@@ -96,3 +96,25 @@ test('an unresolved problem without product keywords can get one clarifying ques
     undefined, false, async ({ schema }) => schema.parse({ topic: 'ask_stage', language: 'sw', confidence: 0.9 }));
   assert.match(reply, /unakwama hatua gani/);
 });
+
+test('both groups can contribute to a Wi-Fi pricing discussion without a direct question', async () => {
+  for (const platform of ['wotefy', 'lubfy']) {
+    const group = new GroupDiscussion(platform);
+    group.record({ id: '1', member: 'a', text: 'Wengine wanashusha bei ya vocha za Wi-Fi kila wiki', seenAt: 1000 });
+    const reply = await group.suggest({ id: '2', member: 'b', text: 'Angalia pia ubora wa huduma unayotoa', seenAt: 3000 },
+      '1', false, async ({ prompt, schema }) => {
+        assert.match(prompt, /bei ya vocha/);
+        assert.match(prompt, /ubora wa huduma/);
+        return schema.parse({ topic: 'wifi_pricing_competition', language: 'sw', confidence: 0.91 });
+      });
+    assert.match(reply, /fuatilia|ukifuatilia mauzo na gharama/);
+    assert.doesNotMatch(reply, /\d|TZS/);
+  }
+});
+
+test('Wi-Fi package advice follows the subject and language of the ongoing discussion', async () => {
+  const group = new GroupDiscussion('lubfy');
+  const reply = await group.suggest({ id: '1', member: 'a', text: 'Most customers pass through and only stay briefly', seenAt: 1000 },
+    undefined, false, async ({ schema }) => schema.parse({ topic: 'wifi_package_design', language: 'en', confidence: 0.94 }));
+  assert.match(reply, /short pass for visitors/);
+});
