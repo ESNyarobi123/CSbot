@@ -3703,3 +3703,10 @@ test('unclear guest joining failures start a diagnostic rather than selling a sy
     assert.equal(result.memory.support.waitingFor,'check');
   }
 });
+
+test('displaying contact information on the guest portal gets a platform-specific question', async () => {
+  const result = await say('Katika mfumo wangu nataka iwe hivi mteja anapo jiunga namba zangu pia za mtawasiliano ziwepo ili iwe rahisi kunipata');
+  assert.match(result.body, /namba yako ya msaada.*WoteFy au LubFy/s);
+  const known = await say('Katika hapo pia nataka namba za simu zi display', {system:'lubfy'});
+  assert.match(known.body, /LubFy.*unapohariri portal/);
+});

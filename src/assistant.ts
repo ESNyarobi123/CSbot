@@ -1474,6 +1474,20 @@ async function answer(
         'In LubFy, RADIUS helps authenticate hotspot access and authorize internet use after a voucher or payment is accepted. Are you asking how it works, or how to configure it on your router?'),
         memory: { ...memory, language } };
     }
+    const portalContactRequest = /\b(?:namba|phone number)\b/i.test(newest) &&
+      /\b(?:mt?awasiliano|simu|contact|support)\b/i.test(newest) &&
+      /\b(?:mteja anapo jiunga|anapojiunga|portal|zi display|zionekane|show|display)\b/i.test(newest);
+    if (!photo && portalContactRequest) {
+      const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system;
+      return { body: say(
+        'Unataka wateja waone namba yako ya msaada kwenye ukurasa wa kujiunga na Wi-Fi. ' +
+          (system ? `Kwenye ${systemLabel(system)}, niandikie chaguo unazoona unapohariri portal ya site yako, ili nikupe hatua inayolingana na ukurasa huo.`
+            : 'Je, portal hiyo iko kwenye WoteFy au LubFy?'),
+        'You want customers to see your support number on the Wi-Fi sign-in page. ' +
+          (system ? `Tell me which options appear when you edit your site’s portal in ${systemLabel(system)} so I can guide you from that screen.`
+            : 'Is that portal in WoteFy or LubFy?')),
+        memory: { ...memory, language } };
+    }
     const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
     const reportedSafety = hardwareHazardOf(newest);
