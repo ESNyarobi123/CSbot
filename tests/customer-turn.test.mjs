@@ -3603,3 +3603,12 @@ test('an unfinished support introduction asks what happened without assuming a p
     assert.equal(outcome.handoff, undefined);
   }
 });
+
+test('an Omada device that is ipo pending starts the WoteFy status check', async () => {
+  const outcome = await say('Kifaa changu Omada ipo pending naomba msaada', {
+    support: { system: 'wotefy', waitingFor: 'problem' },
+  });
+  assert.equal(outcome.memory.support.waitingFor, 'check');
+  assert.match(outcome.body, /Omada.*Pending|Pending.*Omada/s);
+  assert.doesNotMatch(outcome.body, /server\.ssdomada\.site/i);
+});
