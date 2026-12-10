@@ -108,11 +108,13 @@ export function pendingStatusScreen(text: string, memory: Conversation['memory']
   if (/^(?:(?:ni|kwenye|kwa|in|on|the)\s+)*(?:portal|ukurasa wa (?:vocha|kuingia)|kabla ya (?:kulipa|malipo)|before (?:paying|payment)|(?:wi-?fi )?(?:sign[ -]?in|voucher) (?:page|screen))(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'portal';
 }
 
+const confirmsSubscriptionPayment = /\b(?:nime(?:sha)?|nili)\s*lip(?:a|ia)\b/i;
+
 export function asksAboutPendingFunds(text: string, choosingType = false) {
   if (choosingType && paymentTypeAnswer.test(text.trim())) return true;
   const symptom = symptomOf(text);
   return pendingFunds.test(text) && !symptom &&
-    (transaction.test(text) || /\b(?:hela|ela|money|funds)\b/i.test(text));
+    (transaction.test(text) || confirmsSubscriptionPayment.test(text) || /\b(?:hela|ela|money|funds)\b/i.test(text));
 }
 
 export function reportsPendingWithdrawal(text: string) {
@@ -122,7 +124,7 @@ export function reportsPendingWithdrawal(text: string) {
 
 export function pendingFundsHelp(text: string, system: ReturnType<typeof systemFrom>, say: Say) {
   const payout = withdrawal.test(text);
-  const payment = /\b(?:malipo|payments?|muamala wa kulipa|transfer|nililipa|nimelipa|niliyolipa|paid)\b/i.test(text);
+  const payment = confirmsSubscriptionPayment.test(text) || /\b(?:malipo|payments?|muamala wa kulipa|transfer|nililipa|nimelipa|niliyolipa|paid)\b/i.test(text);
   if (!payout && !payment) return { needsType: true, body: say(
     '*Pending* inaonyesha muamala bado haujakamilika au haujathibitishwa. Unamaanisha pesa uliyoomba kutoa, au malipo uliyotuma au uliyotarajia kupokea?',
     '*Pending* means the transaction hasn’t completed or been confirmed yet. Is this a withdrawal, or a payment you sent or expected to receive?') };

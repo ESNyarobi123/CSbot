@@ -24,7 +24,7 @@ export function namesNewDevice(text: string) {
 }
 
 export const systemFrom = (text: string) => {
-  const aliases = { wotefy: /\b(?:wote[ -]?fl?y|ss[ -]?domada)\b/i, lubfy: /\blub[ -]?fy\b/i };
+  const aliases = { wotefy: /\b(?:wote[ -]?fl?y|ss[ -]?domada)\b/i, lubfy: /\blub[ -]?i?fy\b/i };
   const systems = systemName.options.filter(name => aliases[name].test(text));
   return systems.length === 1 ? systems[0] : '';
 };

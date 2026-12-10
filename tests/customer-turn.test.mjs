@@ -3719,3 +3719,10 @@ test('a customer who has not received help gets the status of the existing case'
   assert.equal(result.memory.lastSupport.problem, 'Portal haifunguki');
   assert.equal(result.handoff, undefined);
 });
+
+test('an already paid LubFy subscription with a pending status starts payment review', async () => {
+  const result = await say('Nimeshalipia lubify tyr ila status imeniandikia pending hii ipoje');
+  assert.equal(result.memory.system, 'lubfy');
+  assert.equal(result.memory.dashboardQuestion, 'pending_payment_details');
+  assert.match(result.body, /historia ya malipo/);
+});
