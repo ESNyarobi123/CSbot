@@ -1457,6 +1457,44 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const billingSystem = systemFrom(newest) || (!newSite && (memory.systemInUse || memory.system));
+    const newBill = /\b(?:new\s+(?:bill|invoice)|(?:bill|bili|ankara)\s+mpya|(?:bill|bili|ankara)\b.{0,35}\btena|(?:bill|bili|ankara)\b.{0,30}\b(?:renew|kulipa tena))\b/i;
+    const accessBlocked = /\b(?:haufunguki|haifunguki|sifungui|siingii|haiingii|inakataa|inagoma|can.t (?:open|log in|sign in|access)|(?:won.t|doesn.t) open|blocked)\b/i;
+    const homeScreen = /\b(?:ukurasa wa home|home page|home screen|ukurasa wa mwanzo)\b/i.test(newest);
+    const discussingBill = /\b(?:bill|bili|ankara|malipo|paid|payment|subscription|nimelipa|nililipa|nililipia)\b/i.test(newest);
+    const differentIssue = /\b(?:router|voucher|vocha|bei|price|withdraw|salio|wallet)\b/i.test(newest);
+    const billingObservation = !differentIssue && (homeScreen || accessBlocked.test(newest) || discussingBill);
+    const earlierBill = !newSite && !conversation.memory.billingAccess && (homeScreen || discussingBill) &&
+      history.slice(-8).reverse().find(line => line.direction === 'inbound' && newBill.test(line.body) && accessBlocked.test(line.body));
+    const rememberedBillSystem = earlierBill && (systemFrom(earlierBill.body) || billingSystem);
+    const activeBillSystem = !newSite && (conversation.memory.billingAccess?.system || rememberedBillSystem);
+    const explicitBillingSystem = systemFrom(newest);
+    const followingBill = activeBillSystem && (!explicitBillingSystem || explicitBillingSystem === activeBillSystem) &&
+      (billingObservation || Boolean(photo) && /^(?:\[WhatsApp (?:image|album)\]|inatokea hivi?[^.?!]*|hivi?)[.?! ]*$/i.test(newest.trim()));
+    const system = newBill.test(newest) && accessBlocked.test(newest) ? billingSystem : followingBill ? activeBillSystem : undefined;
+    if (system === 'wotefy' || system === 'lubfy') {
+      const nextMemory = { ...conversation.memory, system, language, billingAccess: { system } };
+      const paid = /\b(?:nimelipa|nililipa|nililipia|nimeshalipa|already paid|i paid)\b/i.test(newest) &&
+        !/\b(?:sijalipa|sikulipa|haven.t paid|didn.t pay)\b/i.test(newest);
+      if (paid) {
+        const details = paymentDetailsForReview(newest, 'pending_payment_details');
+        if (details) return { body: say('Nimepokea tarehe na kiasi cha malipo. Timu itaangalia kwa nini akaunti bado inaonyesha bili mpya.',
+          'I have the payment date and amount. The team will check why the account still shows a new bill.'),
+          memory: { ...nextMemory, dashboardQuestion: undefined, billingAccess: undefined, lastSupport: {
+            system, problem: 'Malipo yalifanyika lakini akaunti bado inaonyesha bili mpya.', checkResult: details,
+            evidenceMediaId: screenshotMediaId(photo),
+          } }, handoff: true, supportAlert: 'payment_review' };
+        return { body: say('Kwa kuwa tayari umelipa, angalia historia ya malipo na nitumie tarehe, kiasi na hali ya muamala ili timu ilinganishe na bili mpya. Subiri ukaguzi kabla ya kulipa tena.',
+          'Since you already paid, share the date, amount and status from your payment history so the team can compare it with the new bill. Wait for the review before paying again.'),
+          memory: { ...nextMemory, dashboardQuestion: 'pending_payment_details' } };
+      }
+      const summary = homeScreen ? say('Nimeelewa, unaona ukurasa wa Home tu. ', 'I understand that only the Home page opens. ')
+        : say(`Unaona bili mpya unapojaribu kufungua ${systemLabel(system)}. `,
+          `You see a new bill when you try to open ${systemLabel(system)}. `);
+      return { body: summary + say('Je, tayari ulilipia kipindi kinachoonekana kwenye bili hiyo? Ukiweza, niandikie tarehe au kipindi kilichoandikwa hapo.',
+        'Have you already paid for the period shown on that bill? If you can, tell me the date or billing period displayed.'), memory: nextMemory };
+    }
+    if (newSite || differentIssue) delete memory.billingAccess;
     const solarRequest = /\b(?:sola(?:r)?|paneli za jua|solar panels?)\b/i.test(newest) &&
       /\b(?:watts?|wattage|ngapi|size|sizing|kuendesha|kusukuma|inaweza|power|betri|battery)\b/i.test(newest);
     const solarModel = /\bEAP[ -]?\d{3,4}(?:[ -]?(?:Outdoor|Wall|HD))?\b/i.exec(newest)?.[0];
@@ -2016,6 +2054,7 @@ async function answer(
     }
     const paymentDetails = typedDetails ?? screenDetails;
     if (paymentDetails || imageNeedsManualReview) {
+      if (paymentReviewQuestion === 'pending_payment_details') delete memory.billingAccess;
       const payout = paymentReviewQuestion === 'pending_withdrawal_details';
       const voucher = paymentReviewQuestion === 'pending_payment_details' && (voucherCheckoutContext(newest, memory.support) ||
         Boolean(memory.support?.paymentStatus && symptomOf(memory.support.problem ?? '') === 'access_payment'))

@@ -3823,3 +3823,22 @@ test('solar sizing uses a verified device load and distinguishes daily energy fr
   assert.match(next.body,/eneo la ufungaji/);
   assert.equal(next.handoff,undefined);
 });
+
+test('a new LubFy bill blocking dashboard access stays in subscription review through a home-screen follow-up', async () => {
+  const initial = await say('Habari, mbona Mim mfumo haufunguki unaniandikia nili new bill ya lubfy power tena kwann', {});
+  assert.match(initial.body, /bili mpya.*tayari ulilipia/s);
+  const home = await say('Ukurasa wa home', initial.memory);
+  assert.match(home.body,/ukurasa wa Home tu.*bili/s);
+  const followup = await say('Ndyoo maana hainionyeshi tarifa zangu inaonesha Tu hapo kwenye ukurasa wa home ukienda sehemu nyingine ya ukurasa inakataa', home.memory);
+  assert.doesNotMatch(followup.body,/Cudy|UAM|Portal URL|siteId/);
+  assert.equal(followup.handoff,undefined);
+  const paid = await say('Tayari nililipia',followup.memory);
+  assert.equal(paid.memory.dashboardQuestion,'pending_payment_details');
+  assert.match(paid.body,/Subiri ukaguzi kabla ya kulipa tena/);
+  const recovered = await say('Ukurasa wa home', {system:'lubfy'}, [
+    {direction:'inbound',body:'Mfumo haufunguki, unaandika new bill ya LubFy.'},
+    {direction:'outbound',body:'Ni nini hasa kinachotokea unapoitumia?'},
+  ]);
+  assert.match(recovered.body,/tayari ulilipia/);
+  assert.doesNotMatch(recovered.body,/Cudy|UAM/);
+});
