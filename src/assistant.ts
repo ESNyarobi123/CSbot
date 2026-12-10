@@ -2261,6 +2261,15 @@ async function answer(
         'For indoor and outdoor Wi-Fi, plan the access point locations around where customers will use the network. Use equipment rated for outdoor use wherever it will be exposed to rain or direct sun. Which indoor and outdoor areas need coverage?'),
         memory: { ...memory, language } };
     }
+    const missingVoucherMenu = /\b(?:sija(?:liona|ona|iona)|sioni|haionekani|liko upande gani|can.t find|don.t see)\b/i.test(newest) &&
+      /\b(?:vocha|vouchers?)\b/i.test(newest);
+    if (!photo && missingVoucherMenu && (pendingDashboard === 'voucher_creation_package' ||
+        history.slice(-6).some(line => line.direction === 'outbound' && /Generate vouchers|Add voucher/i.test(line.body)))) {
+      return { body: say(
+        'Uko kwenye dashboard ya msimamizi au kwenye app au ukurasa ambao mteja hutumia kuingiza vocha? Sehemu ya kutengeneza vocha iko kwenye dashboard ya msimamizi. Ukiwa tayari kwenye dashboard na huioni, niandikie menyu unazoziona au tuma picha ukiwa umeficha taarifa za akaunti.',
+        'Are you in the administrator dashboard or on the app or page where a customer enters a voucher? Voucher creation is in the administrator dashboard. If you’re already there and can’t see it, tell me which menu items you see or share a screenshot with account details hidden.'),
+        memory: { ...memory, language, dashboardQuestion: 'voucher_creation_package', dashboardPackageSystem: packageSystem } };
+    }
     const accessFollowUp = !photo && !newSite && lastReply?.direction === 'outbound'
       ? guestAccessFollowUp(newest, lastReply.body, say) : undefined;
     if (accessFollowUp) return { body: accessFollowUp, memory: { ...memory, language } };

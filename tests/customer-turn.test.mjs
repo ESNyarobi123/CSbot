@@ -3684,3 +3684,11 @@ test('a guest who does not receive the mobile payment prompt gets a checkout che
   assert.equal(result.memory.support.waitingFor, 'check');
   assert.match(result.body, /ombi la kuthibitisha malipo/i);
 });
+
+test('a missing voucher button distinguishes the dashboard from the guest app', async () => {
+  const result = await say('Bado inanishinda hata ilo neno la vouchers generate sijaliona liko upande gani', {}, [
+    {direction:'outbound',body:'Kwenye WoteFy, fungua *Vouchers → Generate vouchers*.'},
+  ]);
+  assert.match(result.body, /dashboard ya msimamizi.*kuingiza vocha/s);
+  assert.equal(result.memory.dashboardQuestion, 'voucher_creation_package');
+});
