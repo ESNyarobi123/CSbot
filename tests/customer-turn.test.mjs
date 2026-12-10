@@ -3660,3 +3660,13 @@ test('a colloquial bundle purchase failure starts a checkout diagnosis', async (
   assert.equal(outcome.memory.support.waitingFor, 'check');
   assert.doesNotMatch(outcome.body, /Unaweza kufafanua sehemu/);
 });
+
+test('a support greeting and subsequent language choice preserve intake', async () => {
+  const intro = await say('Hi SSDomada support, I need help with:boss');
+  assert.equal(intro.memory.support.system, 'wotefy');
+  assert.equal(intro.memory.support.problem, undefined);
+  const language = await say('In swahil', intro.memory);
+  assert.equal(language.memory.preferredLanguage, 'sw');
+  assert.equal(language.memory.support.problem, undefined);
+  assert.equal(language.handoff, undefined);
+});

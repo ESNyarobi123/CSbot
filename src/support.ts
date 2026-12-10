@@ -14,7 +14,7 @@ export function supportIntroductionOnly(text: string) {
   if (!intro) return false;
   const rest = text.trim().slice(intro[0].length).replace(/^[\s:,.!?–—-]+/, '');
   // A dangling subject or first-person verb does not describe what went wrong.
-  const unfinished = /^(?:n+ina|n+a|mimi|i|i am|i have)[. ,…-]*$/i.test(rest);
+  const unfinished = /^(?:n+ina|n+a|mimi|i|i am|i have|boss|mkuu|kaka|dada)[. ,…-]*$/i.test(rest);
   return !rest || unfinished || smallTalkOnly(rest) || supportSystemAnswer(rest);
 }
 

@@ -258,10 +258,10 @@ export function rideShareReceipt(language: 'sw' | 'en' | undefined) {
   return language === 'sw' ? 'Asante kwa taarifa. Safari njema!' : 'Thanks for the update. Safe travels!';
 }
 
-const languageName = '(kiswahili?|swahili|english|kiingereza)';
-const bareLanguage = new RegExp(`^${languageName}(?:[ ,]+(?:uhakika|tafadhali|please|basi|tu))?[.!? ]*$`, 'i');
+const languageName = '(kiswahili?|swahili?|english|kiingereza)';
+const bareLanguage = new RegExp(`^(?:(?:in|kwa)\\s+)?${languageName}(?:[ ,]+(?:uhakika|tafadhali|please|basi|tu))?[.!? ]*$`, 'i');
 const spokenLanguage = new RegExp(
-  `^${languageName}(?:\\s+language?)?(?:[ ,]+(?:tafadhali|please))?(?:[ ,]+(?:kwa sababu|maana|because|since|co[sz]|cuz)\\s+[^\\n]+)?[.!? ]*$`, 'i',
+  `^(?:(?:in|kwa)\\s+)?${languageName}(?:\\s+language?)?(?:[ ,]+(?:tafadhali|please))?(?:[ ,]+(?:kwa sababu|maana|because|since|co[sz]|cuz)\\s+[^\\n]+)?[.!? ]*$`, 'i',
 );
 const swLanguageChoice = /^(?:(?:mimi|mm|tafadhali)\s+)?(?:naongea|ninazungumza|unaweza (?:kuongea|kuzungumza|kujibu)|tuongee|tuzungumze|tuendelee|nijibu|jibu)\s+(?:kwa\s+)?/i;
 const enLanguageChoice = /^(?:(?:can|could|may|shall) (?:we|you)|(?:we|you) (?:can|could)|let['’]s|please|i)\s+(?:speak|reply|write|talk|chat|discuss?|communicate|continue)\s+(?:(?:in|using)\s+)?/i;
