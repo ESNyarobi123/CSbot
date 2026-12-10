@@ -3643,3 +3643,9 @@ test('a request to call support reaches the team without inventing a phone numbe
     assert.doesNotMatch(outcome.body, /\d{7,}/);
   }
 });
+
+test('an unspecified approval wait asks which screen without claiming a status', async () => {
+  const outcome = await say('Nasubili approval');
+  assert.match(outcome.body, /akaunti mpya, malipo, au kifaa/);
+  assert.equal(outcome.handoff, undefined);
+});

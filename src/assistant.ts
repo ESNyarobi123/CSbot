@@ -1460,6 +1460,12 @@ async function answer(
           `You’re asking for a photo of ${product.name}. I haven’t found one in our catalog.`),
         imageUrl: local?.imageUrl, memory: { ...memory, language } };
     }
+    if (!photo && /^(?:(?:bado )?(?:na|nina|naendelea ku)subi[rl]i (?:approval|idhini|uthibitisho)|(?:i(?:['’]m| am) )?(?:still )?waiting for approval)[.! ]*$/i.test(newest.trim())) {
+      return { body: say(
+        'Unaona ombi la idhini kwenye sehemu gani? Ni akaunti mpya, malipo, au kifaa kwenye WoteFy au LubFy? Niandikie jina la ukurasa au ujumbe unaouona.',
+        'Where are you seeing the approval request? Is it for a new account, a payment, or a device in WoteFy or LubFy? Share the page name or the message on screen.'),
+        memory: { ...memory, language } };
+    }
     const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
     const reportedSafety = hardwareHazardOf(newest);
