@@ -52,8 +52,12 @@ test('group discussion skips private content, stale context and low-confidence c
   group.record({ id: '2', member: 'b', text: 'Token yangu ni 1234', seenAt: 2000 });
   const none = async () => assert.fail('The classifier should not be called');
   assert.equal(await group.suggest({ id: '3', member: 'a', text: 'Portal haifunguki, email yangu ni a@example.com', seenAt: 4000 }, undefined, false, none), undefined);
-  assert.equal(await group.suggest({ id: '4', member: 'b', text: 'Sawa', seenAt: 500000 }, undefined, false, none), undefined);
-  assert.equal(await group.suggest({ id: '5', member: 'b', text: 'Nimekwama kwenye portal', seenAt: 501000 }, undefined, false,
+  assert.equal(await group.suggest({ id: '4', member: 'b', text: 'Sawa', seenAt: 500000 }, undefined, false,
+    async ({ prompt }) => {
+      assert.doesNotMatch(prompt, /Nahitaji vocha/);
+      return { topic: 'none', language: 'sw', confidence: 1 };
+    }), undefined);
+  assert.equal(await group.suggest({ id: '5', member: 'b', text: 'Nimekwama kwenye portal', seenAt: 503000 }, undefined, false,
     async ({ prompt }) => {
       assert.doesNotMatch(prompt, /1234|Nahitaji vocha/);
       return { topic: 'portal_error', language: 'sw', confidence: 0.5 };
@@ -84,4 +88,11 @@ test('one member’s model lookup cannot suppress another member’s immediate f
   const answer = await group.suggest({id: '2', member: 'b', text: 'Kifurushi changu hakipo kwenye hiyo fomu', seenAt: 1100}, undefined, false,
     async () => ({ topic: 'voucher_creation_package', language: 'sw', confidence: 0.95 }));
   assert.match(answer, /Packages/);
+});
+
+test('an unresolved problem without product keywords can get one clarifying question', async () => {
+  const group = new GroupDiscussion('lubfy');
+  const reply = await group.suggest({ id: '1', member: 'a', text: 'Jamani nimekwama hapa tangu asubuhi', seenAt: 1000 },
+    undefined, false, async ({ schema }) => schema.parse({ topic: 'ask_stage', language: 'sw', confidence: 0.9 }));
+  assert.match(reply, /unakwama hatua gani/);
 });
