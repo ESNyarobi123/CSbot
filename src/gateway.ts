@@ -5,7 +5,7 @@ import { understandImage } from './brain.js';
 import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
-import { groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
+import { GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
@@ -81,6 +81,8 @@ class Session {
   private qrOffered = false;
   private verifying = false;
   private eventChain = Promise.resolve();
+  private helpGroupChain = Promise.resolve();
+  private helpDiscussions = new Map<string, { platform: GroupPlatform; discussion: GroupDiscussion }>();
   private historyJobs = new Set<Promise<void>>();
   private reconnectAt = 0;
   private failures = 0;
@@ -105,6 +107,9 @@ class Session {
   /** The gateway re-reads accounts every tick so a pairing request is picked up without a restart. */
   update(account: Account) {
     this.account = account;
+    for (const [jid, state] of this.helpDiscussions) {
+      if (account.help_groups[jid] !== state.platform) this.helpDiscussions.delete(jid);
+    }
   }
 
   private async status(status: string, qr?: string) {
@@ -126,8 +131,9 @@ class Session {
     this.reconnectAt = Date.now() + Math.min(60000, 1000 * 2 ** Math.min(this.failures, 6));
   }
 
-  private onEvent(work: () => Promise<void>) {
-    this.eventChain = this.eventChain.then(async () => {
+  private onEvent(work: () => Promise<void>, helpGroup = false) {
+    const chain = helpGroup ? 'helpGroupChain' : 'eventChain';
+    this[chain] = this[chain].then(async () => {
       if (this.stopped) return;
       for (let attempt = 1; ; attempt += 1) {
         try { await work(); return; } catch (error) {
@@ -148,11 +154,16 @@ class Session {
     const rawJid = message.key.remoteJid;
     const id = message.key.id;
     if (rawJid && id && isAlertGroupJid(rawJid)) {
+      const platform = this.account.help_groups[rawJid];
+      if (platform && !historical && !recovered) {
+        log.info({ account: this.account.id, platform, fromMe: Boolean(message.key.fromMe),
+          hasContent: Boolean(message.message) }, 'WhatsApp help group message received');
+      }
       if (historical || recovered || message.key.fromMe) return;
       if (this.account.alert_group_jids.includes(rawJid)) {
         await this.consumeAlertGroupReply(socket, message, rawJid, id);
-      } else if (this.account.help_groups[rawJid]) {
-        await this.consumeHelpGroupQuestion(socket, message, rawJid, id, this.account.help_groups[rawJid]);
+      } else if (platform) {
+        await this.consumeHelpGroupQuestion(socket, message, rawJid, id, platform);
       }
       return;
     }
@@ -226,6 +237,13 @@ class Session {
     const addressedBot = self.some(user => user && mentions.some(target => jidNormalizedUser(user) === jidNormalizedUser(target)));
     const caption = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
     if (!publicGroupText(caption)) return;
+    let state = this.helpDiscussions.get(jid);
+    if (!state || state.platform !== platform) {
+      state = { platform, discussion: new GroupDiscussion(platform) };
+      this.helpDiscussions.set(jid, state);
+    }
+    const turn = { id, member: message.key.participantAlt ?? message.key.participant ?? id,
+      text: body, seenAt: Date.now() };
     let text: string | undefined;
     if (imageMessage && (addressedBot || caption)) {
       const image = await this.readImage(imageMessage);
@@ -235,11 +253,17 @@ class Session {
     } else if (audioMessage) {
       const audio = await this.readMedia(audioMessage, 'audio');
       const heard = audio && await transcribe(audio, config.GOOGLE_SPEECH_CREDENTIALS ? 'sw' : 'en');
-      if (heard) text = groupHelp(heard.text, platform, addressedBot);
+      if (heard) {
+        turn.text = heard.text;
+        text = groupHelp(heard.text, platform, addressedBot);
+      }
     } else {
       text = groupHelp(body, platform, addressedBot);
     }
-    if (!text) return;
+    const quotedId = (content?.extendedTextMessage ?? imageMessage ?? audioMessage)?.contextInfo?.stanzaId ?? undefined;
+    if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
+    state.discussion.record(turn);
+    if (!text || this.stopped || this.socket !== socket) return;
 
     const { rowCount } = await db.query(`INSERT INTO whatsapp_group_answers (account_id,group_jid,inbound_id)
       SELECT id,$2,$3 FROM accounts
@@ -250,9 +274,11 @@ class Session {
     try {
       const sent = await socket.sendMessage(jid, { text }, imageMessage || audioMessage ? undefined : { quoted: message });
       if (sent?.key.id) {
+        state.discussion.record({ id: sent.key.id, member: 'bot', text, seenAt: Date.now(), bot: true });
         await db.query(`UPDATE whatsapp_group_answers SET sent_at=now(),kind=$4
           WHERE account_id=$1 AND group_jid=$2 AND inbound_id=$3`,
         [this.account.id, jid, id, imageMessage ? 'image' : audioMessage ? 'audio' : 'text']);
+        log.info({ account: this.account.id, platform }, 'WhatsApp help group reply sent');
       }
     } catch (error) {
       // A transport failure can occur after delivery, so keep the claim to avoid duplicate replies.
@@ -547,7 +573,7 @@ class Session {
           if (recovered) recoveredInbound += 1;
         }
         if (recovered) recoveredMessages.push(message);
-        else this.onEvent(() => this.consume(socket, message, historical));
+        else this.onEvent(() => this.consume(socket, message, historical), Boolean(jid && this.account.help_groups[jid]));
       }
       // Index staff messages in the same catch-up batch before considering a delayed reply.
       for (const message of recoveredMessages) this.onEvent(() => this.consume(socket, message, false, true));
@@ -694,7 +720,7 @@ class Session {
     this.stopped = true;
     this.open = false;
     this.socket?.end(undefined);
-    await Promise.allSettled([this.pendingSend, this.eventChain, ...this.historyJobs]);
+    await Promise.allSettled([this.pendingSend, this.eventChain, this.helpGroupChain, ...this.historyJobs]);
   }
 }
 

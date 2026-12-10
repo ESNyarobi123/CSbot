@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 process.env.DATABASE_URL ??= 'postgres://localhost/test';
-const { groupHelp, groupImageHelp } = await import('../dist/group-help.js');
+const { GroupDiscussion, groupHelp, groupImageHelp } = await import('../dist/group-help.js');
 
 test('customer group answers use the configured platform and its actual voucher steps', () => {
   assert.match(groupHelp('Nawezaje kutengeneza vocha?', 'wotefy', false), /Generate vouchers/);
@@ -29,4 +29,42 @@ test('screenshots use only verified support categories and never repeat image te
   assert.equal(groupImageHelp(screen, '', 'lubfy'), undefined);
   assert.equal(groupImageHelp({ ...screen, confidence: 0.2 }, '', 'wotefy'), undefined);
   assert.equal(groupImageHelp({ ...screen, kind: 'receipt', screenProblem: undefined }, '', 'wotefy'), undefined);
+});
+
+test('group discussion handles a brief follow-up using the selected platform and quoted context', async () => {
+  const group = new GroupDiscussion('lubfy');
+  group.record({ id: '1', member: 'member-private-id', text: 'Najaribu kutengeneza vocha', seenAt: 1000 });
+  group.record({ id: '2', member: 'bot', text: 'Chagua kifurushi kwenye fomu ya vocha', seenAt: 1500, bot: true });
+  const reply = await group.suggest({ id: '3', member: 'member-private-id', text: 'Hapo nimekwama, hakipo', seenAt: 2000 }, '2', false,
+    async ({ prompt, schema }) => {
+      const context = JSON.parse(prompt);
+      assert.equal(context.recent[1].quoted, true);
+      assert.equal(context.recent[0].speaker, context.latest.speaker);
+      assert.doesNotMatch(prompt, /member-private-id/);
+      return schema.parse({ topic: 'voucher_creation_package', language: 'sw', confidence: 0.94 });
+    });
+  assert.match(reply, /LubFy.*Packages/);
+});
+
+test('group discussion skips private content, stale context and low-confidence contributions', async () => {
+  const group = new GroupDiscussion('wotefy');
+  group.record({ id: '1', member: 'a', text: 'Nahitaji vocha', seenAt: 1000 });
+  group.record({ id: '2', member: 'b', text: 'Token yangu ni 1234', seenAt: 2000 });
+  const none = async () => assert.fail('The classifier should not be called');
+  assert.equal(await group.suggest({ id: '3', member: 'a', text: 'Portal haifunguki, email yangu ni a@example.com', seenAt: 4000 }, undefined, false, none), undefined);
+  assert.equal(await group.suggest({ id: '4', member: 'b', text: 'Sawa', seenAt: 500000 }, undefined, false, none), undefined);
+  assert.equal(await group.suggest({ id: '5', member: 'b', text: 'Nimekwama kwenye portal', seenAt: 501000 }, undefined, false,
+    async ({ prompt }) => {
+      assert.doesNotMatch(prompt, /1234|Nahitaji vocha/);
+      return { topic: 'portal_error', language: 'sw', confidence: 0.5 };
+    }), undefined);
+});
+
+test('proactive contributions do not repeat the same advice during an active discussion', async () => {
+  const group = new GroupDiscussion('wotefy');
+  const choose = async () => ({ topic: 'voucher_creation', language: 'sw', confidence: 0.95 });
+  const first = await group.suggest({ id: '1', member: 'a', text: 'Nataka kutengeneza vocha', seenAt: 1000 }, undefined, false, choose);
+  assert.match(first, /Generate vouchers/);
+  group.record({ id: '2', member: 'bot', text: first, seenAt: 2000, bot: true });
+  assert.equal(await group.suggest({ id: '3', member: 'b', text: 'Vocha bado', seenAt: 15000 }, undefined, false, choose), undefined);
 });
