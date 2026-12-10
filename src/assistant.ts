@@ -1089,6 +1089,12 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const location = !onlyDetect && !quote.survey && replyToLocationQuestion(newest, history.at(-1));
     if (location) return { body: say(`Asante. Nimeelewa kuwa uko ${location}.`, `Thanks. I understand you’re in ${location}.`),
       memory: { ...quote, language, replyStatus: 'answered' } };
+    if (!onlyDetect && !history.length && /^(?:hii|hiki|hiyo|hicho|this one|that one)[.!? ]*$/i.test(newest.trim())) {
+      return { body: say(
+        'Unamaanisha bidhaa au ujumbe gani? Unaweza kutuma jina, picha au kiungo hapa.',
+        'Which product or message do you mean? You can share its name, a photo, or a link here.'),
+        memory: { ...quote, language, replyStatus: 'answered' } };
+    }
     const reaction = conversationalReaction(newest);
     if (!onlyDetect && /^(?:nimeongeza email kwenye ombi lako la msaada[. ]+timu tayari ina maelezo ya tatizo|i added the email to your support request[. ]+the team already has the issue details)[.! ]*$/i.test(newest.trim())) {
       return { body: say(
