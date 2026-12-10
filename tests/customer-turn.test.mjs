@@ -3734,3 +3734,10 @@ test('a prospective agent is guided through platform selection and application',
   const next = await say('LubFy',start.memory);
   assert.match(next.body, /LubFy.*(?:application|ombi)/i);
 });
+
+test('asking whether an already submitted payment completed starts verification', async () => {
+  const outcome = await say('Nataka nifahamu kuwa malipo yamekamilika au mana nimesha lipa', {system:'lubfy'});
+  assert.match(outcome.body, /historia ya malipo.*kabla ya kulipa tena/s);
+  assert.equal(outcome.memory.system,'lubfy');
+  assert.equal(outcome.memory.dashboardQuestion,'pending_payment_details');
+});

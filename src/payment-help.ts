@@ -110,8 +110,14 @@ export function pendingStatusScreen(text: string, memory: Conversation['memory']
 
 const confirmsSubscriptionPayment = /\b(?:nime(?:sha)?|nili)\s*lip(?:a|ia)\b/i;
 
+function asksIfPaymentCompleted(text: string) {
+  return confirmsSubscriptionPayment.test(text) && /\bmalipo\b/i.test(text) &&
+    /\b(?:nataka (?:nifaham[uie]|nijue)|je|nawezaje|naangaliaje)\b.{0,80}\b(?:yamekamilika|yamefanikiwa|yameingia)\b/i.test(text);
+}
+
 export function asksAboutPendingFunds(text: string, choosingType = false) {
   if (choosingType && paymentTypeAnswer.test(text.trim())) return true;
+  if (asksIfPaymentCompleted(text)) return true;
   const symptom = symptomOf(text);
   return pendingFunds.test(text) && !symptom &&
     (transaction.test(text) || confirmsSubscriptionPayment.test(text) || /\b(?:hela|ela|money|funds)\b/i.test(text));
@@ -123,6 +129,9 @@ export function reportsPendingWithdrawal(text: string) {
 }
 
 export function pendingFundsHelp(text: string, system: ReturnType<typeof systemFrom>, say: Say) {
+  if (asksIfPaymentCompleted(text)) return { withdrawal: false, body: say(
+    'Fungua historia ya malipo kwenye akaunti yako na uchague muamala huo. Niambie hali inayoonekana pamoja na tarehe na kiasi ili timu iweze kuufuatilia. Kama pesa imekatwa, subiri muamala uhakikiwe kabla ya kulipa tena.',
+    'Open your payment history and select the transaction. Share the status shown, date and amount so the team can trace it. If you were charged, wait for verification before paying again.') };
   const payout = withdrawal.test(text);
   const payment = confirmsSubscriptionPayment.test(text) || /\b(?:malipo|payments?|muamala wa kulipa|transfer|nililipa|nimelipa|niliyolipa|paid)\b/i.test(text);
   if (!payout && !payment) return { needsType: true, body: say(
