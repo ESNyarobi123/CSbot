@@ -3649,3 +3649,8 @@ test('an unspecified approval wait asks which screen without claiming a status',
   assert.match(outcome.body, /akaunti mpya, malipo, au kifaa/);
   assert.equal(outcome.handoff, undefined);
 });
+
+test('a LubFy RADIUS question explains hotspot authorization', async () => {
+  const outcome = await say('Radius unajuwa kwenye lubfy');
+  assert.match(outcome.body, /RADIUS.*vocha.*router/s);
+});

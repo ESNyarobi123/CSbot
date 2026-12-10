@@ -1466,6 +1466,14 @@ async function answer(
         'Where are you seeing the approval request? Is it for a new account, a payment, or a device in WoteFy or LubFy? Share the page name or the message on screen.'),
         memory: { ...memory, language } };
     }
+    if (!photo && /\bradius\b/i.test(newest) && (systemFrom(newest) || memory.systemInUse || memory.system) === 'lubfy' &&
+        !/\b(?:mita|meters?|km|umbali|coverage|signal|bei|price)\b/i.test(newest) &&
+        /\b(?:unaju(?:a|wa)|nini|inafanya kazi gani|what|explain|know)\b/i.test(newest)) {
+      return { body: say(
+        'Kwenye LubFy, RADIUS husaidia kuthibitisha ufikiaji wa hotspot na kuruhusu mteja kupata intaneti baada ya vocha au malipo kukubaliwa. Unataka kuelewa kazi yake, au unahitaji kuiweka kwenye router yako?',
+        'In LubFy, RADIUS helps authenticate hotspot access and authorize internet use after a voucher or payment is accepted. Are you asking how it works, or how to configure it on your router?'),
+        memory: { ...memory, language } };
+    }
     const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
     const reportedSafety = hardwareHazardOf(newest);
