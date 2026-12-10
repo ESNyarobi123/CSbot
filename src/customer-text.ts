@@ -23,11 +23,23 @@ export function namesNewDevice(text: string) {
     || /\b(?:cudy|omada|mikrotik|ruijie|reyee|cambium|unifi|ubiquiti|comfast)\b/i.test(stripped);
 }
 
+const platformAliases = { wotefy: /\b(?:wote[ -]?fl?y|ss[ -]?domada)\b/i, lubfy: /\blub[ -]?[iy]?fy\b/i };
+
+export function withoutSystemNames(text: string, removeLocationPrefix = false) {
+  const prefix = removeLocationPrefix ? '(?:\\b(?:kwenye|katika|on|in)\\s+)?' : '';
+  return systemName.options.reduce((value, name) => value.replace(new RegExp(prefix + platformAliases[name].source, 'gi'), ' '), text);
+}
+
 export const systemFrom = (text: string) => {
-  const aliases = { wotefy: /\b(?:wote[ -]?fl?y|ss[ -]?domada)\b/i, lubfy: /\blub[ -]?i?fy\b/i };
-  const systems = systemName.options.filter(name => aliases[name].test(text));
+  const systems = systemName.options.filter(name => platformAliases[name].test(text));
   return systems.length === 1 ? systems[0] : '';
 };
+
+export function platformSelection(text: string) {
+  if (!systemFrom(text)) return false;
+  const rest = withoutSystemNames(text).trim().replace(/^[.,! ]+|[.,! ]+$/g, '').replace(/\s+/g, ' ');
+  return /^(?:(?:ni|ndi(?:y)?o|kwa|kwenye|katika|on|in|it['’]s|it is|i use|(?:nimekuambia )?(?:mimi )?natumia|linatokea kwenye|inatokea kwenye|happens (?:on|in))\s*)?(?:mfumo wa)?(?:\s*(?:mkuu|kaka|boss|ndugu))?$/i.test(rest);
+}
 
 export const systemLabel = (system: string) => system === 'wotefy' ? 'WoteFy' : system === 'lubfy' ? 'LubFy' : '';
 

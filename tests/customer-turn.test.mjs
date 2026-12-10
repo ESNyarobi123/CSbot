@@ -3893,3 +3893,16 @@ test('a completed guest payment moves to connectivity even when Wi-Fi associatio
   assert.equal(inCase.memory.support?.paymentStatus,'Completed');
   assert.equal(inCase.handoff,undefined);
 });
+
+test('colloquial LubFy confirmations stop the platform question without replacing the original problem', async () => {
+  for (const text of ['Linatokea kwenye lubyfy','Nimekuambia mimi natumia mfumo wa lubyfy']) {
+    const problem = 'Portal haifunguki kwenye simu';
+    const result = await say(text,{support:{waitingFor:'system',problem}});
+    assert.equal(result.memory.support?.system,'lubfy');
+    assert.equal(result.memory.support?.problem,problem);
+    assert.match(result.body,/LubFy.*browser/s);
+    assert.doesNotMatch(result.body,/WoteFy au LubFy/);
+  }
+  const redirect = await say('Lubyfy mkuu',{dashboardQuestion:'voucher_creation_platform'});
+  assert.match(redirect.body,/LubFy.*Add voucher/);
+});

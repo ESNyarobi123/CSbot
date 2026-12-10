@@ -1,4 +1,4 @@
-import { emailOf, emailPattern, smallTalkOnly, supportQuestion, symptomOf, systemFrom, systemLabel, wifiConnectedWithoutInternet } from './customer-text.js';
+import { emailOf, emailPattern, platformSelection, smallTalkOnly, supportQuestion, symptomOf, systemFrom, systemLabel, wifiConnectedWithoutInternet, withoutSystemNames } from './customer-text.js';
 import type { Conversation } from './store.js';
 
 type Intake = NonNullable<Conversation['memory']['support']>;
@@ -18,9 +18,7 @@ export function supportIntroductionOnly(text: string) {
   return !rest || unfinished || smallTalkOnly(rest) || supportSystemAnswer(rest);
 }
 
-export function supportSystemAnswer(text: string) {
-  return /^(?:(?:ni|ndi(?:y)?o(?: mfumo wa)?|kwa|kwenye|natumia|it['’]s|it is|on|i use)\s+)?(?:wote[ -]?fl?y|ss[ -]?domada|lub[ -]?i?fy)(?:\s+(?:mkuu|kaka|boss|ndugu))?[. !]*$/i.test(text.trim());
-}
+export const supportSystemAnswer = platformSelection;
 
 export function requestsOmadaRecovery(text: string) {
   if (!/\b(?:eap(?:[ -]?\d+)?|omada)\b/i.test(text) ||
@@ -36,15 +34,14 @@ export function supportIntake(text: string, support: Intake, say: Say): { suppor
   if (email) next.email = email;
   const detectedSystem = systemFrom(text);
   if (detectedSystem) next.system = detectedSystem;
-  const rest = text.replace(emailPattern, ' ')
-    .replace(/\b(?:(?:kwenye|katika|on|in)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b/gi, ' ')
+  const rest = withoutSystemNames(text.replace(emailPattern, ' '), true)
     .replace(/[\s.,!?;:]+/g, ' ').trim();
   const repeatsEmail = sameAccountEmail.test(text.trim());
   if (repeatsEmail) next.sameEmail = true;
   const vague = (input: string) => vagueReport.test(input.trim()
     .replace(/\s+(?:kwenye|katika|kwa|with|on|in|wa|ya)(?=(?:\s+(?:mkuu|kaka|boss|bro|dada|tafadhali))*$)/i, ''));
   if (next.problem && (vague(next.problem) || /^(?:[mn]ipo|niko)\s+\S+/i.test(next.problem))) delete next.problem;
-  const contextOnly = !rest || vague(rest) || smallTalkOnly(rest) || repeatsEmail || (rest.length < 40 && noSystemName.test(rest) && !symptomOf(rest)) ||
+  const contextOnly = supportSystemAnswer(text) || !rest || vague(rest) || smallTalkOnly(rest) || repeatsEmail || (rest.length < 40 && noSystemName.test(rest) && !symptomOf(rest)) ||
     /^(?:ndio|ndiyo|sawa|ok|okay|yes|no|hapana|ndo|[mn]ipo .+|niko .+|(?:email|imeli|barua pepe)(?:\s+ya(?:ngu|ko|\s+akaunti))?)$/i.test(rest);
   if (multipleDevices.test(rest)) {
     next.waitingFor = 'device';

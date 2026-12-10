@@ -1,4 +1,4 @@
-import { supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
+import { platformSelection, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
 
 export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'agent_application', 'speed_change', 'guest_speed_scope', 'client_speed_limit', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
@@ -53,7 +53,7 @@ const packageChange = /\b(?:kubadi(?:r[il]?|li(?:sha)?)|badili(?:sha)?|change|ed
 const packageObject = /\b(?:vifurushi|kifurushi|packages?|passes|plans?|mpango|subscription)\b/i;
 const customerPackages = /\b(?:wateja|wageni|portal|hotspot|day pass|vocha|voucher|customers?|guests?)\b/i;
 const accountPlan = /\b(?:subscription|mpango wa (?:mfumo|akaunti)|plan (?:yangu|yetu|ya (?:mfumo|akaunti|mwezi|wote[ -]?fy|lub[ -]?fy))|(?:my|our) plan|(?:monthly|account|platform|reseller) plan)\b/i;
-const platformAnswer = /^(?:(?:ni|kwa|kwenye|natumia|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i;
+
 const mailboxAnswer = /^(?:(?:ni|ya|kwa|my|the)\s+)*(?:gmail|outlook|yahoo(?: mail)?|email|inbox|barua pepe)(?:\s+yangu)?[.! ]*$/i;
 const namedMailbox = /\b(?:gmail|outlook|yahoo(?: mail)?|email inbox|akaunti ya barua pepe)\b/i;
 const passwordRequest = /\b(?:password|paswed|nenosiri|nywila)\b/i;
@@ -157,9 +157,9 @@ function speedTopic(text: string, pending?: DashboardQuestion): DashboardTopic |
     return 'speed_change';
   }
   const reply = text.trim().replace(/[.!?]+$/, '').trim();
-  if (pending === 'client_speed_platform' && platformAnswer.test(reply)) return 'client_speed_limit';
+  if (pending === 'client_speed_platform' && platformSelection(reply)) return 'client_speed_limit';
   if (pending !== 'speed_scope' && pending !== 'guest_speed_scope') return;
-  if (pending === 'guest_speed_scope' && platformAnswer.test(reply)) return 'guest_speed_scope';
+  if (pending === 'guest_speed_scope' && platformSelection(reply)) return 'guest_speed_scope';
   if (/^(?:(?:ni|ya|kwa|for|the)\s+)*(?:mmoja|mteja (?:mmoja|huyo|huyu)|kifaa kimoja|huyo|one(?: (?:guest|user|customer|device))?|just one)(?:\s+(?:tu|mkuu|kaka|boss))*$/i.test(reply)) return 'client_speed_limit';
   if (/^(?:(?:ni|ya|kwa|for|the)\s+)*(?:vocha|kifurushi(?: cha (?:wateja|mteja))?|vifurushi(?: vya wateja)?|(?:kila )?(?:mteja|wateja)|wateja wote|(?:(?:each|every) )?(?:guests?|customers?|users?)|(?:guest )?packages?)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'package_speed';
   if (/^(?:(?:ni|ya|kwa|for|the|kasi ya)\s+)*(?:site nzima|eneo zima|intaneti yote|(?:whole |entire )?(?:site|network)|(?:my )?internet(?: line)?)(?:\s+(?:mkuu|kaka|boss))?$/i.test(reply)) return 'connection_speed';
@@ -225,10 +225,10 @@ export function guestAccessFollowUp(text: string, previousReply: string, say: Sa
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false, followsRenewal = false): DashboardTopic | undefined {
   const trims = text.trim();
-  if (pending === 'password_scope' && (platformAnswer.test(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
-  if ((pending === 'agent_application_platform' && platformAnswer.test(trims)) ||
+  if (pending === 'password_scope' && (platformSelection(trims) || mailboxAnswer.test(trims) || whereToStart.test(trims))) return 'account_password';
+  if ((pending === 'agent_application_platform' && platformSelection(trims)) ||
       /\b(?:(?:become|be|apply as|sign up as) (?:your |an? )?agent|(?:kuwa|kujiunga kama|kujisajili kama) (?:agent|wakala))\b/i.test(text)) return 'agent_application';
-  if (pending === 'referral_platform' && platformAnswer.test(trims)) return 'agent_referral';
+  if (pending === 'referral_platform' && platformSelection(trims)) return 'agent_referral';
   if (/\b(?:referral|agent code|invite link|signup link|link (?:ya|yangu ya) kualika)\b/i.test(text) &&
       /\b(?:wapi|naipata(?:je)?|naikuta(?:je)?|naiona(?:je)?|nakili(?:je)?|where|find|locate|copy)\b/i.test(text) &&
       !/\b(?:commission|kamisheni|asilimia|percent|how much|kiasi gani|withdrawal|kutoa pesa)\b/i.test(text)) return 'agent_referral';
@@ -237,7 +237,7 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
       !/\b(?:router|switch|ssid|wi-?fi|access point|controller|nywila ya mteja|password ya mteja|someone else|mtu mwingine)\b/i.test(text)) return 'account_password';
   const speed = speedTopic(text, pending);
   if (speed) return speed;
-  if ((pending === 'voucher_creation_platform' && platformAnswer.test(trims)) ||
+  if ((pending === 'voucher_creation_platform' && platformSelection(trims)) ||
       (voucherCreationRequested(text) && !symptomOf(text) &&
         !/\b(?:bei|price|gharama|cost|invoice|proforma|buy|kununua|checkout)\b/i.test(text))) return 'voucher_creation';
   if (pending === 'voucher_creation_package' &&
@@ -248,28 +248,28 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   const networkAccess = /\b(?:wi[ -]?fi|hotspot|voucher|vocha|shared access|mac address|guest access)\b/i.test(text);
   const sharing = /\b(?:scan\w*|qr|(?:ku)?shar\w*|(?:ku)?shirik\w*|kwa mtu mwingine|kwa watu wengine|tether\w*)\b/i.test(text);
   const device = /\b(?:mteja|wateja|mtu|watu|simu|kifaa|customers?|guests?|phones?|devices?|mac)\b/i.test(text);
-  if ((pending === 'guest_access_platform' && platformAnswer.test(trims)) ||
+  if ((pending === 'guest_access_platform' && platformSelection(trims)) ||
       (managesAccess && networkAccess && (sharing || device))) return 'guest_access_control';
   if (supportQuestion(text)) return;
   const siteCount = /\bhow many (?:registered |existing )?(?:sites?|hotspots?) (?:do (?:i|we) have|have (?:i|we) (?:added|registered)|are (?:registered |listed )?(?:in|on|under) (?:my|our) account)\b/i.test(text) ||
     /\b(?:nina|niko na|tuna|tuko na|nimesajili|tumesajili) (?:jumla ya )?(?:sites?|saites?|maeneo|hotspots?) (?:ngapi|mangapi)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu) (?:ni |ziko |yapo |zipo )?(?:ngapi|mangapi)\b/i.test(text);
   const mySites = /\b(?:my|our) (?:sites|hotspots)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu)\b/i.test(text);
   const findSites = /\b(?:where (?:can|do) (?:i|we) (?:find|see|view|check)|(?:show|list) (?:me )?)\b|\b(?:naangalia|ninaangalia|naona|naziona|nayaona|nazipata|nayapata|naweza kuona)\b.{0,30}\bwapi\b|\b(?:orodha ya|nionyeshe)\b/i.test(text);
-  if ((pending === 'site_inventory_platform' && platformAnswer.test(trims)) || siteCount || (mySites && findSites)) return 'site_inventory';
+  if ((pending === 'site_inventory_platform' && platformSelection(trims)) || siteCount || (mySites && findSites)) return 'site_inventory';
   const asksAvailability = /\b(?:kinapatikana|vinapatikana|kilipo|kipo|vipo|available|availability|do you (?:have|offer))\b/i.test(text);
   const pricedVoucher = /\b(?:kifurushi|vifurushi|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
     /\b\d[\d,.]*\s*(?:tzs|shillings?|shilingi)?\s+(?:kifurushi|vocha|vouchers?|guest (?:pass|package))\b/i.test(text);
   if (asksAvailability && pricedVoucher && !accountPlan.test(text)) return 'voucher_availability';
-  if ((pending === 'renewal_timing_platform' && platformAnswer.test(trims)) || renewalTiming(text, followsRenewal ||
+  if ((pending === 'renewal_timing_platform' && platformSelection(trims)) || renewalTiming(text, followsRenewal ||
       pending === 'renewal_platform' || pending === 'renewal_timing_platform')) return 'subscription_renewal_timing';
-  if ((pending === 'renewal_platform' && platformAnswer.test(trims)) || subscriptionRenewal(text)) return 'subscription_renewal';
+  if ((pending === 'renewal_platform' && platformSelection(trims)) || subscriptionRenewal(text)) return 'subscription_renewal';
   const ip = ipAddress.test(text) || /\bserver (?:name|address|host)\b/i.test(text);
   const asksAddress = /\b(?:naomba|nahitaji|nataka|nipe|gani|ipi|wapi|naipataje|which|what|where|how|share|send|current)\b/i.test(text) ||
     /^\s*(?:i\.?p\.?|inform (?:url|host))(?:\s+(?:add?ress|ya (?:router|kifaa|controller|wan|wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)|for (?:wote[ -]?fy|lub[ -]?fy)))?[.!? ]*$/i.test(text);
   const addressAnswer = pending === 'network_address' &&
     /^(?:(?:ni|ya|kwa|the|my|my own)\s+)*(?:omada controller|controller|inform url|router(?: yangu)?|kifaa|ap|device|wan|public ip)[.! ]*$/i.test(text.trim());
   if (pending === 'network_address' && /^(?:(?:ni|ya|the)\s+)?url(?:\s+(?:mkuu|please))?[.!? ]*$/i.test(text.trim())) return 'controller_address';
-  if (pending === 'controller_platform' && platformAnswer.test(text.trim())) return 'controller_address';
+  if (pending === 'controller_platform' && platformSelection(text.trim())) return 'controller_address';
   if (((ip && (asksAddress || wanAddress.test(text) && /\bje\b/i.test(text))) || addressAnswer) &&
       !changesAddress.test(text) && !/\b(?:bei|price|buy|nunua|invoice|proforma|connect|install)\b/i.test(text)) {
     if (/\b(?:controller|inform (?:url|host))\b/i.test(text)) return 'controller_address';
