@@ -3780,3 +3780,27 @@ test('a request to explain the payment check preserves the verification step', a
     assert.equal(t.memory.dashboardQuestion,step);
   }
 });
+
+test('clarifying that payment came from the wallet keeps the balance review open', async () => {
+  const t=await say('Mitandao ya simu.kupitia salio la kwenye acaunt yang ya kwenye mfumo',
+    {system:'lubfy',dashboardQuestion:'pending_balance_details'});
+  assert.match(t.body,/ulilipia kupitia salio la wallet/);
+  assert.equal(t.memory.dashboardQuestion,'pending_balance_details');
+});
+
+test('a wallet dispute stays in payment review through channel, missing receipt and acknowledgement turns', async () => {
+  let turn = await say('Naomba msaada tarehe 26 nililipia mfumo kutoa hela kwenye walet nilikuwa nasalio la tsh 31400 nikalipa 15000 baada ya hapo nikakta salio lote hamna .msaada', {});
+  assert.equal(turn.memory.dashboardQuestion, 'pending_balance_details');
+  for (const message of [
+    'Mitandao ya simu.kupitia salio la kwenye acaunt yang ya kwenye mfumo',
+    'Sikupokea ujumbe wowote hata wa kuthibitisha kama nimelipia mfumo hakna mpaka leo',
+    'Ndio mkuu',
+  ]) {
+    turn = await say(message, turn.memory);
+    assert.equal(turn.memory.dashboardQuestion, 'pending_balance_details');
+    assert.match(turn.body, /historia ya miamala ya wallet/);
+    assert.doesNotMatch(turn.body, /WoteFy au LubFy/);
+  }
+  turn = await say('26/11/2026 TZS 15000', turn.memory);
+  assert.equal(turn.supportAlert, 'payment_review');
+});

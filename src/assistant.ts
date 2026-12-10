@@ -1105,9 +1105,11 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const commissionPending = quote.commissionCheck || offeredCommissionCheck([...history].reverse()
       .find(line => line.direction === 'outbound')?.body ?? '');
     const openSupport = quote.support || quote.handoffPending && quote.lastSupport;
+    const paymentReviewPending = quote.dashboardQuestion === 'pending_payment_details' ||
+      quote.dashboardQuestion === 'pending_balance_details';
     const otherPending = quote.awaitingService || quote.installationQuote?.awaiting || quote.documentRequest ||
       quote.coverageExtension || quote.dashboardQuestion || quote.omadaBandChoicePending || quote.eap225MeshLabel || commissionPending;
-    if (!onlyDetect && (reaction === 'hesitation' || reaction === 'receipt' && openSupport && !otherPending)) {
+    if (!onlyDetect && (reaction === 'hesitation' && !paymentReviewPending || reaction === 'receipt' && openSupport && !otherPending)) {
       const body = openSupport
         ? say('Sawa. Ukipata taarifa zaidi kuhusu tatizo, unaweza kuendelea hapa.', 'Okay. If you have more details about the issue, you can continue here.')
         : say('Nipo hapa ukitaka tuendelee.', 'I’m here if you’d like to continue.');
@@ -1127,7 +1129,7 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const acknowledgement = isFarewell(newest) || smallTalkOnly(newest) &&
       (/^(?:a[h]?sante|shukran|thank you|thanks|thx|poa|safi|nzuri)\b/i.test(newest.trim()) ||
         !conversation.memory.awaitingService && !conversation.memory.support && !conversation.memory.survey &&
-        !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting && !quote.coverageExtension && !quote.omadaBandChoicePending && !commissionPending);
+        !conversation.memory.documentRequest && !conversation.memory.installationQuote?.awaiting && !quote.coverageExtension && !quote.omadaBandChoicePending && !commissionPending && !paymentReviewPending);
     const offTopic = unrelatedChat(newest);
     const preferredName = !onlyDetect && !offTopic ? introducedName(newest) : undefined;
     if (preferredName) return { body: say(`Karibu, ${preferredName}! Nikusaidie nini?`, `Welcome, ${preferredName}! How can I help?`),
@@ -1501,6 +1503,25 @@ async function answer(
         'Namaanisha muamala ule ulioripoti. Fungua historia ya miamala, chagua muamala huo, kisha niandikie tarehe, kiasi na hali iliyoandikwa. Ukiwa huoni muamala, niambie pia.',
         'I mean the transaction you reported. Open your transaction history, select that transaction, and share the date, amount and status shown. Tell me if you can’t find it.'),
         memory: { ...memory, language, dashboardQuestion: pendingDashboard } };
+    }
+    const walletMethod = /\b(?:kupitia|kwa|using|from)\s+(?:salio|wallet|walet|pochi|(?:my|the) balance)\b/i.test(newest);
+    const missingConfirmation = /\b(?:si(?:ja|ku)pata|si(?:ja|ku)pokea|haija(?:fika|ingia)|hakuna|hakna|didn.t receive|haven.t received|no)\b.{0,65}\b(?:ujumbe|sms|risiti|confirmation|receipt)\b/i.test(newest);
+    const paymentAcknowledgement = /^(?:ndio|ndiyo|sawa|yes|okay|ok)(?:\s+(?:mkuu|kaka|boss|thanks|asante))?[.! ]*$/i.test(newest.trim());
+    if (!photo && checkingPayment && !paymentDetailsForReview(newest, pendingDashboard) &&
+        !/\b(?:bei|invoice|oda|order|how|jinsi|namna|nawezaje)\b/i.test(newest) &&
+        (missingConfirmation || paymentAcknowledgement || pendingDashboard === 'pending_balance_details' && walletMethod)) {
+      const wallet = pendingDashboard === 'pending_balance_details';
+      const acknowledgement = missingConfirmation
+        ? say('Nimeelewa kuwa hukupata ujumbe wa kuthibitisha malipo. ', 'I understand that you did not receive a payment confirmation. ')
+        : walletMethod
+          ? say('Nimeelewa, ulilipia kupitia salio la wallet kwenye mfumo. ', 'I understand that you paid from your platform wallet balance. ')
+          : '';
+      const next = wallet
+        ? say('Fungua historia ya miamala ya wallet, kisha nitumie tarehe, kiasi na hali iliyoandikwa. Ukiwa huoni muamala, niambie.',
+          'Open your wallet transaction history and share the date, amount and status shown. Tell me if the transaction is missing.')
+        : say('Fungua historia ya malipo, kisha nitumie tarehe, kiasi na hali ya muamala kama zinavyoonekana. Ukiwa huoni muamala, niambie.',
+          'Open your payment history and share the transaction date, amount and status as shown. Tell me if the transaction is missing.');
+      return { body: acknowledgement + next, memory: { ...memory, language, dashboardQuestion: pendingDashboard } };
     }
     const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
