@@ -1484,6 +1484,13 @@ async function answer(
         'Our technical team will receive the report for review. Once you’re in a safe place, you can share the site name here.'),
         memory: { ...memory, language }, handoff: true, supportAlert: 'hardware_safety' };
     }
+    if (!photo && /\b(?:nipe|nitumie|naomba)\s+namba(?: yako| yenu| ya mawasiliano)?\b.{0,28}\b(?:ni(?:ku|wa)?pige|tuongee)\b|^ya mawasiliano[.! ]*$/i.test(newest.trim()) &&
+        (!/^ya mawasiliano/i.test(newest.trim()) || recentCustomerRequest(history)?.match(/\bnamba\b/i))) {
+      return { body: say(
+        'Unaweza kuendelea na timu yetu hapa kwenye WhatsApp. Ukiweza, tuma voice note au andika kwa kifupi kinachokwama ili timu ianze kukusaidia.',
+        'You can reach our team here on WhatsApp. Send a voice note or briefly describe what’s going wrong so the team can help.'),
+        memory: { ...memory, language }, handoff: !openIssue || undefined };
+    }
     if (!photo && reportsUnansweredSupportCall(newest)) {
       const body = openIssue?.problem || memory.support?.problem
         ? say('Naelewa simu yako haikupokelewa. Tuendelee hapa WhatsApp. Maelezo ya tatizo uliloripoti yapo kwenye chat hii.',

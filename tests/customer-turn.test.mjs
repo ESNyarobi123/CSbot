@@ -3631,3 +3631,15 @@ test('a guest who paid twice without service is routed to the payment check', as
     assert.equal(outcome.memory.support.waitingFor, 'check');
   }
 });
+
+test('a request to call support reaches the team without inventing a phone number', async () => {
+  const request = 'Nipe namba yako nikupige tuongee nina changamoto kubwa';
+  for (const [body, history] of [[request, []], ['Ya mawasiliano', [
+    {direction:'inbound',body:request}, {direction:'outbound',body:'Unaweza kufafanua?'},
+  ]]]) {
+    const outcome = await say(body, {}, history);
+    assert.match(outcome.body, /timu.*WhatsApp/);
+    assert.equal(outcome.handoff, true);
+    assert.doesNotMatch(outcome.body, /\d{7,}/);
+  }
+});
