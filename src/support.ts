@@ -19,7 +19,7 @@ export function supportIntroductionOnly(text: string) {
 }
 
 export function supportSystemAnswer(text: string) {
-  return /^(?:(?:ni|kwa|kwenye|natumia|it['’]s|it is|on|i use)\s+)?(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss|ndugu))?[. !]*$/i.test(text.trim());
+  return /^(?:(?:ni|ndi(?:y)?o(?: mfumo wa)?|kwa|kwenye|natumia|it['’]s|it is|on|i use)\s+)?(?:wote[ -]?fl?y|ss[ -]?domada|lub[ -]?i?fy)(?:\s+(?:mkuu|kaka|boss|ndugu))?[. !]*$/i.test(text.trim());
 }
 
 export function requestsOmadaRecovery(text: string) {

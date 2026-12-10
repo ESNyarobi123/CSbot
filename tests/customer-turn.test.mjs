@@ -3763,3 +3763,11 @@ test('payment instructions during verification do not restart checkout', async (
   assert.match(t.body,/historia ya malipo.*kabla ya kujaribu kulipa tena/s);
   assert.equal(t.memory.dashboardQuestion,'pending_payment_details');
 });
+
+test('a colloquial platform confirmation continues the device check', async () => {
+  for (const body of ['Wotefly','Ndio mfumo wa wotefly']) {
+    const result = await say(body,{support:{waitingFor:'system',problem:'Kifaa cha Omada kipo pending'}});
+    assert.match(result.body,/Omada Controller/);
+    assert.equal(result.memory.support.system,'wotefy');
+  }
+});
