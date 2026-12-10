@@ -1556,6 +1556,21 @@ async function answer(
         'In LubFy, RADIUS helps authenticate hotspot access and authorize internet use after a voucher or payment is accepted. Are you asking how it works, or how to configure it on your router?'),
         memory: { ...memory, language } };
     }
+    const smsCampaign = /\b(?:bulk[ -]?sms|sms\s+(?:nyingi|kwa wingi)|(?:sms|message) campaigns?|sender[ -]?id|broadcast[ -]?sms)\b/i.test(newest);
+    const smsPlatformQuestion = history.at(-1)?.direction === 'outbound' &&
+      /^(?:Unataka kutumia kampeni za SMS kwenye WoteFy au LubFy\?|Which platform is the SMS campaign for, WoteFy or LubFy\?)$/i.test(history.at(-1)?.body.trim() ?? '');
+    if (!photo && (smsCampaign || smsPlatformQuestion && supportSystemAnswer(newest))) {
+      const system = systemFrom(newest) || (!newSite && (memory.systemInUse || memory.system));
+      const body = system === 'wotefy' ? say(
+        'WoteFy ina *Customer SMS* chini ya *Notifications* kwa reseller aliyewezeshwa kampeni hizo. Ujumbe hutumwa kwa Sender ID ya mtoa huduma aliyeunganishwa na WoteFy. Ili kutumia Sender ID yako, admin anahitaji kuthibitisha kama mtoa huduma aliyeidhinisha hiyo ID anaweza kuunganishwa.',
+        'WoteFy has *Customer SMS* under *Notifications* for resellers whose plan enables campaigns. Messages use the sender ID configured for the connected provider. To use your own sender ID, an admin needs to confirm whether the provider that approved it can be connected.')
+        : system === 'lubfy' ? say(
+          'Kwa LubFy, sijathibitisha kuwa kuna sehemu ya kutuma bulk SMS au kuunganisha Sender ID yako kutoka kwa mtoa huduma mwingine. Kama tayari una Sender ID iliyoidhinishwa, unaweza kuuliza mtoa huduma wako kuhusu kutuma kampeni kupitia mfumo wake wa SMS.',
+          'For LubFy, I haven’t verified a bulk SMS feature or a way to connect your own sender ID from another provider. If your sender ID is already approved, ask that provider whether you can send the campaign through its SMS platform.')
+          : say('Unataka kutumia kampeni za SMS kwenye WoteFy au LubFy?',
+            'Which platform is the SMS campaign for, WoteFy or LubFy?');
+      return { body, memory: { ...conversation.memory, language } };
+    }
     const portalContactRequest = /\b(?:namba|phone number)\b/i.test(newest) &&
       /\b(?:mt?awasiliano|simu|contact|support)\b/i.test(newest) &&
       /\b(?:mteja anapo jiunga|anapojiunga|portal|zi display|zionekane|show|display)\b/i.test(newest);

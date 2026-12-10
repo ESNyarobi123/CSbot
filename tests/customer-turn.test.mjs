@@ -3842,3 +3842,15 @@ test('a new LubFy bill blocking dashboard access stays in subscription review th
   assert.match(recovered.body,/tayari ulilipia/);
   assert.doesNotMatch(recovered.body,/Cudy|UAM/);
 });
+
+test('bulk SMS and own sender ID are answered from the named platform rather than unrelated Wi-Fi capabilities', async () => {
+  const lubfy = await say('Muna bulk sms kama meseji nina sender id yangu kutoka meseji naweza itimia kwenye lubfy', {});
+  assert.match(lubfy.body, /LubFy.*sijathibitisha.*Sender ID/);
+  assert.doesNotMatch(lubfy.body, /MikroTik|Cambium|Cudy/);
+  const current = await say('Naweza kutumia sender ID yangu kutuma bulk SMS?', {systemInUse:'wotefy'});
+  assert.match(current.body, /Customer SMS.*Notifications.*admin/);
+  const question = await say('Mna bulk SMS?', {});
+  assert.match(question.body, /WoteFy au LubFy/);
+  const choice = await say('WoteFy mkuu',question.memory,[{direction:'outbound',body:question.body}]);
+  assert.match(choice.body, /Customer SMS.*Sender ID/);
+});
