@@ -21,15 +21,19 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   const text = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
   const problemReport = /\b(?:haifunguki|haiji|haionekani|haiconnect|haifanyi kazi|not working|doesn.t open)\b/i.test(text);
-  if (!question && !addressedBot && !problemReport) return;
+  const requestingAction = /\b(?:nataka|nahitaji|ningependa|i (?:want|need) to|we (?:want|need) to)\b/i.test(text);
+  const resolved = /\b(?:nimefanikiwa|nimeshatatua|imetatuliwa|tayari (?:inafanya kazi|imefunguka)|(?:it.s|it is) working now|already (?:fixed|resolved))\b/i.test(text);
+  if (resolved && !question && !addressedBot) return;
   if (!publicGroupText(text)) return;
   const statedSystem = systemFrom(text);
   if (statedSystem && statedSystem !== platform) return;
   const say = (sw: string, en: string) => messageLanguage(text) === 'en' ? en : sw;
   const topic = dashboardTopic(text);
-  if (topic && publicTopics.has(topic)) return dashboardHelp(topic, platform, say, text);
+  if (topic && publicTopics.has(topic) && (question || addressedBot || problemReport || requestingAction)) {
+    return dashboardHelp(topic, platform, say, text);
+  }
   const symptom = symptomOf(text);
-  if (symptom === 'redirect' || symptom === 'device_pending' || symptom === 'wifi_join' ||
+  if (symptom === 'voucher_creation' || symptom === 'redirect' || symptom === 'device_pending' || symptom === 'wifi_join' ||
       symptom === 'intermittent_connection' || symptom === 'wifi_no_internet') {
     return firstSupportStep({ system: platform, problem: text }, say);
   }
@@ -47,7 +51,7 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
 
 type GroupTurn = { id: string; member: string; text: string; seenAt: number; bot?: boolean };
 const contextAge = 8 * 60_000;
-const discussionLookupInterval = 12_000;
+const discussionLookupInterval = 2_000;
 const discussionRepeatInterval = 90_000;
 
 const discussionTopics = {
@@ -78,7 +82,7 @@ function discussionText(value: string) {
 
 export class GroupDiscussion {
   private turns: GroupTurn[] = [];
-  private lastLookup?: number;
+  private lastLookup = new Map<string, number>();
   private lastContribution?: { text: string; seenAt: number };
 
   constructor(private readonly platform: GroupPlatform) {}
@@ -97,10 +101,11 @@ export class GroupDiscussion {
     if (!text || (systemFrom(text) && systemFrom(text) !== this.platform)) return;
     const recent = this.turns.filter(line => line.seenAt >= turn.seenAt - contextAge && line.id !== turn.id);
     if (!addressedBot && !networkDiscussion.test(text) && !recent.some(line => networkDiscussion.test(line.text))) return;
-    const directed = addressedBot || recent.some(line => line.bot && line.id === quotedId);
-    const interval = directed ? 2_000 : discussionLookupInterval;
-    if (this.lastLookup !== undefined && turn.seenAt - this.lastLookup < interval) return;
-    this.lastLookup = turn.seenAt;
+    for (const [member, time] of this.lastLookup) {
+      if (turn.seenAt - time >= discussionLookupInterval) this.lastLookup.delete(member);
+    }
+    if (!quotedId && this.lastLookup.has(turn.member)) return;
+    this.lastLookup.set(turn.member, turn.seenAt);
     const members = [...new Set([...recent.map(line => line.member), turn.member])];
     const label = (member: string) => 'member ' + (members.indexOf(member) + 1);
     const result = await decide({

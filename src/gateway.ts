@@ -147,7 +147,7 @@ class Session {
     });
   }
 
-  private async consume(socket: Socket, message: WAMessage, historical: boolean, recovered = false) {
+  private async consume(socket: Socket, message: WAMessage, historical: boolean, recovered = false, receivedAt = Date.now()) {
     const actual = socket.user?.id && phoneOf(jidNormalizedUser(socket.user.id));
     // Before a QR link completes the account has no number yet; consume adopts it on connect.
     if (this.account.phone && actual !== this.account.phone) return;
@@ -163,7 +163,7 @@ class Session {
       if (this.account.alert_group_jids.includes(rawJid)) {
         await this.consumeAlertGroupReply(socket, message, rawJid, id);
       } else if (platform) {
-        await this.consumeHelpGroupQuestion(socket, message, rawJid, id, platform);
+        await this.consumeHelpGroupQuestion(socket, message, rawJid, id, platform, receivedAt);
       }
       return;
     }
@@ -225,9 +225,11 @@ class Session {
     await socket.readMessages([message.key]).catch(() => undefined);
   }
 
-  private async consumeHelpGroupQuestion(socket: Socket, message: WAMessage, jid: string, id: string, platform: GroupPlatform) {
-    const elapsed = Date.now() - Number(message.messageTimestamp) * 1000;
-    if (!Number.isFinite(elapsed) || elapsed < -30_000 || elapsed > 120_000) return;
+  private async consumeHelpGroupQuestion(socket: Socket, message: WAMessage, jid: string, id: string, platform: GroupPlatform, receivedAt: number) {
+    const elapsed = receivedAt - Number(message.messageTimestamp) * 1000;
+    const skip = (reason: string) => log.info({ account: this.account.id, platform, reason },
+      'WhatsApp help group message skipped');
+    if (!Number.isFinite(elapsed) || elapsed < -30_000 || elapsed > 300_000) return skip('timestamp_outside_live_window');
     const content = normalizeMessageContent(message.message);
     const imageMessage = content?.imageMessage;
     const audioMessage = content?.audioMessage;
@@ -236,7 +238,7 @@ class Session {
     const self = [socket.user?.id, socket.user?.lid, socket.user?.phoneNumber];
     const addressedBot = self.some(user => user && mentions.some(target => jidNormalizedUser(user) === jidNormalizedUser(target)));
     const caption = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
-    if (!publicGroupText(caption)) return;
+    if (!publicGroupText(caption)) return skip('private_content');
     let state = this.helpDiscussions.get(jid);
     if (!state || state.platform !== platform) {
       state = { platform, discussion: new GroupDiscussion(platform) };
@@ -263,14 +265,15 @@ class Session {
     const quotedId = (content?.extendedTextMessage ?? imageMessage ?? audioMessage)?.contextInfo?.stanzaId ?? undefined;
     if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
     state.discussion.record(turn);
-    if (!text || this.stopped || this.socket !== socket) return;
+    if (!text) return skip(turn.text ? 'no_supported_contribution' : 'no_readable_content');
+    if (this.stopped || this.socket !== socket || Date.now() - receivedAt > 120_000) return skip('processing_window_closed');
 
     const { rowCount } = await db.query(`INSERT INTO whatsapp_group_answers (account_id,group_jid,inbound_id)
       SELECT id,$2,$3 FROM accounts
       WHERE id=$1 AND session_version=$4 AND enabled AND help_groups->>$2=$5
         AND NOT ($2=ANY(alert_group_jids))
       ON CONFLICT DO NOTHING`, [this.account.id, jid, id, this.account.session_version, platform]);
-    if (!rowCount) return;
+    if (!rowCount) return skip('already_claimed_or_group_disabled');
     try {
       const sent = await socket.sendMessage(jid, { text }, imageMessage || audioMessage ? undefined : { quoted: message });
       if (sent?.key.id) {
@@ -573,7 +576,7 @@ class Session {
           if (recovered) recoveredInbound += 1;
         }
         if (recovered) recoveredMessages.push(message);
-        else this.onEvent(() => this.consume(socket, message, historical), Boolean(jid && this.account.help_groups[jid]));
+        else this.onEvent(() => this.consume(socket, message, historical, false, receivedAt), Boolean(jid && this.account.help_groups[jid]));
       }
       // Index staff messages in the same catch-up batch before considering a delayed reply.
       for (const message of recoveredMessages) this.onEvent(() => this.consume(socket, message, false, true));

@@ -68,3 +68,20 @@ test('proactive contributions do not repeat the same advice during an active dis
   group.record({ id: '2', member: 'bot', text: first, seenAt: 2000, bot: true });
   assert.equal(await group.suggest({ id: '3', member: 'b', text: 'Vocha bado', seenAt: 15000 }, undefined, false, choose), undefined);
 });
+
+test('clear action requests and symptom reports work without punctuation, a mention or the model', () => {
+  assert.match(groupHelp('Nataka kutengeneza vocha', 'wotefy', false), /Generate vouchers/);
+  assert.match(groupHelp('Nahitaji kutengeneza vocha', 'lubfy', false), /Add voucher/);
+  assert.match(groupHelp('Kifaa kiko pending', 'wotefy', false), /Omada Controller/);
+  assert.equal(groupHelp('Kifaa kiko pending lakini tayari imefunguka', 'lubfy', false), undefined);
+});
+
+test('one member’s model lookup cannot suppress another member’s immediate follow-up', async () => {
+  const group = new GroupDiscussion('wotefy');
+  const first = { id: '1', member: 'a', text: 'Nipo kwenye fomu ya vocha', seenAt: 1000 };
+  await group.suggest(first, undefined, false, async () => ({ topic: 'none', language: 'sw', confidence: 1 }));
+  group.record(first);
+  const answer = await group.suggest({id: '2', member: 'b', text: 'Kifurushi changu hakipo kwenye hiyo fomu', seenAt: 1100}, undefined, false,
+    async () => ({ topic: 'voucher_creation_package', language: 'sw', confidence: 0.95 }));
+  assert.match(answer, /Packages/);
+});
