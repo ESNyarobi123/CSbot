@@ -1494,6 +1494,14 @@ async function answer(
             : 'Is that portal in WoteFy or LubFy?')),
         memory: { ...memory, language } };
     }
+    const checkingPayment = pendingDashboard === 'pending_payment_details' || pendingDashboard === 'pending_balance_details';
+    if (!photo && checkingPayment &&
+        /^(?:(?:ndio|ndiyo|yes)[, ]+)?(?:nitatzo gani(?: mkuu)?|ni tatizo gani(?: mkuu)?|(?:sija|sja)kuelewa(?: mkuu)?(?: una(?:manisha|maanisha) (?:nn|nini))?|(?:i )?(?:don.t understand|what do you mean))[.!? ]*$/i.test(newest.trim())) {
+      return { body: say(
+        'Namaanisha muamala ule ulioripoti. Fungua historia ya miamala, chagua muamala huo, kisha niandikie tarehe, kiasi na hali iliyoandikwa. Ukiwa huoni muamala, niambie pia.',
+        'I mean the transaction you reported. Open your transaction history, select that transaction, and share the date, amount and status shown. Tell me if you can’t find it.'),
+        memory: { ...memory, language, dashboardQuestion: pendingDashboard } };
+    }
     const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
     const reportedSafety = hardwareHazardOf(newest);

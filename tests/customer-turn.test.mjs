@@ -3771,3 +3771,12 @@ test('a colloquial platform confirmation continues the device check', async () =
     assert.equal(result.memory.support.system,'wotefy');
   }
 });
+
+test('a request to explain the payment check preserves the verification step', async () => {
+  for(const [body,step] of [['Ndiyo  nitatzo gani mkuu','pending_payment_details'],
+    ['Sjakuelewa mkuu unamanisha nn','pending_balance_details']]){
+    const t=await say(body,{system:'lubfy',dashboardQuestion:step});
+    assert.match(t.body,/tarehe, kiasi na hali/);
+    assert.equal(t.memory.dashboardQuestion,step);
+  }
+});
