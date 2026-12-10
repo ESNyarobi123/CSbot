@@ -465,7 +465,7 @@ class Session {
       auth: auth.state, browser: Browsers.macOS('Chrome'), logger: log.child({}, { level: 'silent' }),
       emitOwnEvents: false, markOnlineOnConnect: false, syncFullHistory: config.SYNC_FULL_HISTORY,
       connectTimeoutMs: 20000, defaultQueryTimeoutMs: 10000, qrTimeout: qrLifetimeMs,
-      // Only configured alert groups enter the authorized quote handler.
+      // Only configured group traffic is admitted; ordinary Inbox traffic is unchanged.
       shouldIgnoreJid: jid => !this.account.alert_group_jids.includes(jid) && !this.account.help_groups[jid] && isIgnoredJid(jid),
     });
     let hadConnected = false;
@@ -558,6 +558,14 @@ class Session {
         }
       });
     });
+    // Compare the carrier frame with the decoded event to distinguish delivery from decoding.
+    socket.ws.on('CB:message', (node: { attrs?: { from?: string; offline?: string } }) => {
+      if (this.socket !== socket || this.stopped) return;
+      const jid = node.attrs?.from;
+      const platform = jid && this.account.help_groups[jid];
+      if (platform) log.info({ account: this.account.id, platform, offline: Boolean(node.attrs?.offline) },
+        'WhatsApp help group transport received');
+    });
     socket.ev.on('messages.upsert', event => {
       if (this.socket !== socket || this.stopped) return;
       const receivedAt = Date.now();
@@ -570,6 +578,13 @@ class Session {
         const historical = classification === 'history';
         const recovered = classification === 'recovered';
         const jid = message.key.remoteJid;
+        const platform = jid && this.account.help_groups[jid];
+        if (platform) {
+          log.info({ account: this.account.id, platform, upsert: event.type, classification,
+            fromMe: Boolean(message.key.fromMe), hasContent: Boolean(message.message),
+            ciphertext: message.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT },
+          'WhatsApp help group transport decoded');
+        }
         if (!historical && !message.key.fromMe && message.message && jid &&
             !isIgnoredJid(jid) && (isPnUser(jid) || isLidUser(jid))) {
           recentInbound += 1;
