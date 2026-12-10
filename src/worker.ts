@@ -229,7 +229,9 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       // A number that asked to be left alone stays silent unless it asks to come
       // back. Opt-out beats every sales branch, or the number gets reported.
       const consent = latestConsent(pending);
-      const resume = consent === 'resume';
+      const freshRequest = optedOut && eligible && pending.some(message =>
+        message.kind === 'text' && (asksNewCommercialQuestion(message.body) || supportIntroductionOnly(message.body)));
+      const resume = consent === 'resume' || (consent !== 'stop' && freshRequest);
       if (consent === 'stop') {
         await client.query('DELETE FROM commercial_retries WHERE conversation_id=$1', [conversationId]);
         await setCustomerOptedOut(client, conversation.account_id, conversation.customer_jid, true);
@@ -237,7 +239,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         await client.query(`UPDATE outbound SET state='canceled',reason='customer_opt_out'
           WHERE conversation_id=$1 AND origin IN ('bot','handoff') AND state IN ('queued','sending')`, [conversationId]);
         if (!optedOut && (awaitingAgent || (canAssist && pending.some(message => message.auto_reply)))) await enqueue(client, { accountId: conversation.account_id, conversationId, jid: recipient(conversation),
-          origin: awaitingAgent ? 'handoff' : 'bot', body: 'Sawa, sitakutumia ujumbe tena. Ukitaka nianze tena, andika "anza".' });
+          origin: awaitingAgent ? 'handoff' : 'bot', body: 'Sawa, sitakutumia ujumbe tena. Ukihitaji msaada tena, tuma swali lako au andika "anza".' });
         await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
         return;
       }

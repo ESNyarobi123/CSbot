@@ -37,7 +37,7 @@ export function adminSupportAction(message: string, group = false): AdminSupport
 // A price, availability or photo request is a new commercial question, even
 // when the customer omits the question mark while answering a support case.
 export function asksNewCommercialQuestion(text: string) {
-  return /\b(?:bei|price|gharama|cost)\s+(?:ya|za|yake|gani|ngapi|of|for)\b|\b(?:how much|do you have|in stock|ipo stock|stock ipo)\b|\b(?:naomba|nataka|nahitaji|i want to)\s+(?:kununua|kuagiza|buy|order|picha|photos?)\b|\b(?:naomba|nitumie|nioneshe|nionyeshe|send|show)\s+(?:the\s+|a\s+)?(?:picha|photos?|images?)\b/i.test(text);
+  return /^(?:[\p{L}\p{N}-]+[ \t]+){1,5}(?:bei|gharama) (?:gani|ngapi)[.?! ]*$/iu.test(text.trim()) || /\b(?:bei|price|gharama|cost)\s+(?:ya|za|yake|gani|ngapi|of|for)\b|\b(?:how much|do you have|in stock|ipo stock|stock ipo)\b|\b(?:naomba|nataka|nahitaji|i want to)\s+(?:kununua|kuagiza|buy|order|picha|photos?)\b|\b(?:naomba|nitumie|nioneshe|nionyeshe|send|show)\s+(?:the\s+|a\s+)?(?:picha|photos?|images?)\b/i.test(text);
 }
 
 export async function understandAdminSupportReply(message: string, group = false): Promise<AdminSupportAction | undefined> {
