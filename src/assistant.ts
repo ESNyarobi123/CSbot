@@ -1457,6 +1457,19 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const portugueseAccess = /\b(?:internet|wi[ -]?fi)\b/i.test(newest) &&
+      /\b(?:como (?:eu )?(?:posso|p[oô]r|faço|partilhar|compartilhar|vender)|(?:quero|pretendo|gostaria de) (?:partilhar|compartilhar|vender)|me explica)\b/i.test(newest) &&
+      /\b(?:partilhar|compartilhar|vender|receber (?:o )?dinheiro)\b/i.test(newest);
+    if (!photo && portugueseAccess && !/\b(?:n[aã]o (?:consigo|funciona|conecta)|erro|falha|reembolso|cancelar)\b/i.test(newest)) {
+      const system = systemFrom(newest) || (!newSite && (memory.systemInUse || memory.support?.system || memory.system || memory.lastSupport?.system));
+      const sharing = 'Ligue um ponto de acesso à sua ligação de internet e configure a rede Wi-Fi que os clientes vão usar.';
+      const paid = 'Para vender o acesso, configure o portal e crie um pacote ou voucher. O cliente liga-se à sua rede, abre o portal e escolhe um pacote ou introduz o voucher. Depois da confirmação, usa a internet pelo tempo ou volume de dados do pacote.';
+      const wantsPayment = /\b(?:vender|receber (?:o )?dinheiro)\b/i.test(newest);
+      const next = system ? `No ${systemLabel(system)}, o primeiro passo depende do equipamento que já tem. Já tem um router ou ponto de acesso instalado?`
+        : 'Já tem um router ou ponto de acesso instalado, e pretende usar WoteFy ou LubFy?';
+      return { body: [sharing, wantsPayment ? paid : 'Se quiser cobrar pelo acesso, pode usar um portal com pacotes ou vouchers.', next].join(' '),
+        memory: { ...conversation.memory, ...(system && { system }) } };
+    }
     const billingSystem = systemFrom(newest) || (!newSite && (memory.systemInUse || memory.system));
     const newBill = /\b(?:new\s+(?:bill|invoice)|(?:bill|bili|ankara)\s+mpya|(?:bill|bili|ankara)\b.{0,35}\btena|(?:bill|bili|ankara)\b.{0,30}\b(?:renew|kulipa tena))\b/i;
     const accessBlocked = /\b(?:haufunguki|haifunguki|sifungui|siingii|haiingii|inakataa|inagoma|can.t (?:open|log in|sign in|access)|(?:won.t|doesn.t) open|blocked)\b/i;

@@ -3906,3 +3906,17 @@ test('colloquial LubFy confirmations stop the platform question without replacin
   const redirect = await say('Lubyfy mkuu',{dashboardQuestion:'voucher_creation_platform'});
   assert.match(redirect.body,/LubFy.*Add voucher/);
 });
+
+test('Portuguese Wi-Fi sharing and sales questions get practical onboarding even during an existing case', async () => {
+  const memory = {language:'en',handoffPending:true,lastSupport:{system:'lubfy',problem:'How to share internet'}};
+  for (const text of ['Eu quero vender a minha internet','Me explica como posso partilhar a internet e receber o dinheiro']) {
+    const reply = await say(text,memory);
+    assert.match(reply.body,/configur[e].*portal.*pacote ou voucher.*No LubFy/s);
+    assert.match(reply.body,/router ou ponto de acesso/);
+    assert.equal(reply.handoff,undefined);
+    assert.equal(reply.memory.language,'en');
+  }
+  const sharing = await say('A parte que eu não entendi é como eu posso partilhar a internet',memory);
+  assert.match(sharing.body,/Ligue um ponto de acesso/);
+  assert.doesNotMatch(sharing.body,/I want to answer/);
+});
