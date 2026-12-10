@@ -3612,3 +3612,13 @@ test('an Omada device that is ipo pending starts the WoteFy status check', async
   assert.match(outcome.body, /Omada.*Pending|Pending.*Omada/s);
   assert.doesNotMatch(outcome.body, /server\.ssdomada\.site/i);
 });
+
+test('a catalog recheck after a missing photo stays on the quoted product', async () => {
+  const outcome = await say('Ukiangalia kwenye product zenu uioni kweli',
+    { product: { id: 'cudy', name: 'CUDY AC1200 AP1300' }, facts: { equipment: 'Cudy' } }, [
+      { direction: 'inbound', body: 'naomba picha ya cudy 1300 na bei' },
+      { direction: 'outbound', body: 'CUDY AC1200 AP1300 — TZS 250,000\nPicha yake haipatikani kwa sasa.' },
+    ]);
+  assert.match(outcome.body, /picha ya CUDY AC1200 AP1300/i);
+  assert.doesNotMatch(outcome.body, /ndani au ya nje/);
+});

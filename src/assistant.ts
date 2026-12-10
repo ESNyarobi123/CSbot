@@ -1449,6 +1449,17 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const recentMissingPhoto = history.slice(-4).some(line => line.direction === 'outbound' &&
+      /picha yake haipatikani kwa sasa|the product photo is currently unavailable/i.test(line.body));
+    if (!photo && !newSite && memory.product && recentMissingPhoto &&
+        /\b(?:ukiangalia|check|look)\b.{0,45}\b(?:products?|bidhaa|catalog|katalogi)\b|^(?:duu )?(?:mbona )?(?:uja|huja)nielewa(?: sasa)?[.!? ]*$/i.test(newest.trim())) {
+      const product = memory.product;
+      const local = await uploadedPhoto(client, product.name);
+      return { body: local ? say(`Hii ndiyo picha ya ${product.name}.`, `Here’s the photo of ${product.name}.`)
+        : say(`Unaulizia picha ya ${product.name}. Kwa sasa sijaipata kwenye katalogi yetu.`,
+          `You’re asking for a photo of ${product.name}. I haven’t found one in our catalog.`),
+        imageUrl: local?.imageUrl, memory: { ...memory, language } };
+    }
     const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
     const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
     const reportedSafety = hardwareHazardOf(newest);
