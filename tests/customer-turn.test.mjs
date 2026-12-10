@@ -3593,3 +3593,13 @@ test('asking what caused an open issue keeps the existing case', async () => {
     assert.equal(outcome.handoff, undefined);
   }
 });
+
+test('an unfinished support introduction asks what happened without assuming a payment issue', async () => {
+  for (const fragment of ['nna', 'nina', 'I have']) {
+    const outcome = await say('Hi SSDomada support, I need help with:' + fragment);
+    assert.match(outcome.body, /what’s happening|kinachotokea/);
+    assert.doesNotMatch(outcome.body, /payment|malipo/i);
+    assert.equal(outcome.memory.support.system, 'wotefy');
+    assert.equal(outcome.handoff, undefined);
+  }
+});

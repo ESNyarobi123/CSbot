@@ -13,7 +13,9 @@ export function supportIntroductionOnly(text: string) {
   const intro = /^(?:(?:hi|hello|hey|habari|mambo)(?:\s+[\p{L}\p{N}_-]{2,24}(?=[,.!]))?[,.! ]+)?(?:(?:(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\s+)?support[,.! ]+)?(?:i\s+(?:need|would like)\s+(?:help|assistance)(?:\s+with)?|(?:nahitaji|naomba)\s+msaada(?:\s+kuhusu\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy))?)\b/iu.exec(text.trim());
   if (!intro) return false;
   const rest = text.trim().slice(intro[0].length).replace(/^[\s:,.!?–—-]+/, '');
-  return !rest || smallTalkOnly(rest) || supportSystemAnswer(rest);
+  // A dangling subject or first-person verb does not describe what went wrong.
+  const unfinished = /^(?:n+ina|n+a|mimi|i|i am|i have)[. ,…-]*$/i.test(rest);
+  return !rest || unfinished || smallTalkOnly(rest) || supportSystemAnswer(rest);
 }
 
 export function supportSystemAnswer(text: string) {
