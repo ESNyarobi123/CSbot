@@ -3747,3 +3747,12 @@ test('missing confirmation after a subscription payment keeps the review open', 
   assert.match(result.body,/historia ya malipo.*kabla ya kulipa tena/s);
   assert.equal(result.memory.dashboardQuestion,'pending_payment_details');
 });
+
+test('a missing wallet balance after payment is carried into a follow-up', async () => {
+  const report = 'Naomba msaada tarehe 26 nililipia mfumo kutoa hela kwenye walet nilikuwa nasalio la tsh 31400 nikalipa 15000 baada ya hapo nikakta salio lote hamna';
+  for(const [body,history] of [[report,[]],['Kwann sasa nahiyo pesa imeenda wapi',[{direction:'inbound',body:report}]]]){
+    const result=await say(body,{},history);
+    assert.match(result.body,/historia ya miamala ya wallet/);
+    assert.equal(result.memory.dashboardQuestion,'pending_balance_details');
+  }
+});

@@ -1693,6 +1693,17 @@ async function answer(
       const observed = reportedBalanceComparison(newest);
       const platformAnswer = supportSystemAnswer(newest);
       const balanceFollowUp = balanceComparisonFollowUp(newest);
+      const walletDebitedAfterPayment = (text: string) =>
+        /\b(?:salio|wallet|walet|pochi)\b/i.test(text) &&
+        /\b(?:nikalipa|nililipia|nimelipa|paid)\b/i.test(text) &&
+        /\b(?:salio lote|salio zima|entire balance|whole balance)\b/i.test(text);
+      if (walletDebitedAfterPayment(newest) || balanceFollowUp &&
+          history.slice(-12).some(line => line.direction === 'inbound' && walletDebitedAfterPayment(line.body))) {
+        return { body: say(
+          'Unaulizia salio la wallet lililokatwa baada ya kulipia mfumo. Ili timu ifuatilie pesa hizo, fungua historia ya miamala ya wallet na tuma tarehe, kiasi na hali ya muamala kama zinavyoonekana. Subiri uhakiki kabla ya kulipa tena.',
+          'You’re asking about the wallet balance deducted after paying for the platform. To help support trace it, open the wallet transaction history and share the date, amount and status shown. Wait for verification before paying again.'),
+          memory: { ...memory, language, dashboardQuestion: 'pending_balance_details' } };
+      }
       let historicalComparison;
       if (!prior?.comparison && balanceFollowUp) {
         for (const line of history.filter(line => line.direction === 'inbound').slice(-3).reverse()) {
