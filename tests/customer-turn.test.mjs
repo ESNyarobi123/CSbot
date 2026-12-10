@@ -3854,3 +3854,14 @@ test('bulk SMS and own sender ID are answered from the named platform rather tha
   const choice = await say('WoteFy mkuu',question.memory,[{direction:'outbound',body:question.body}]);
   assert.match(choice.body, /Customer SMS.*Sender ID/);
 });
+
+test('changing a voucher offer uses its stated price and duration and distinguishes package edits from issuing codes', async () => {
+  const original = 'Nataka unielekeze kubadilisha vocha mpya za 500 Kwa masaa 12';
+  for (const system of ['wotefy','lubfy']) {
+    const result = await say(original,{system});
+    assert.match(result.body,/Packages.*bei 500.*dakika 720.*Vouchers/s);
+    assert.match(result.body,system==='lubfy' ? /Adjust/ : /Edit package/);
+  }
+  const english = await say('I want to edit vouchers at TZS 1000 for 24 hours', {system:'lubfy',language:'en'});
+  assert.match(english.body,/Packages.*1000.*1440 minutes.*Vouchers/s);
+});

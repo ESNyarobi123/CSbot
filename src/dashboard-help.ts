@@ -196,6 +196,15 @@ function requestedDuration(text: string) {
   }
 }
 
+function voucherOfferEdit(text: string) {
+  if (!packageChange.test(text) || !/\b(?:vocha|vouchers?)\b/i.test(text) ||
+      /\b(?:code|msimbo|namba ya vocha|imetumika|redeemed)\b/i.test(text)) return;
+  const change = requestedDuration(text);
+  const price = /\b(?:vocha|vouchers?)\s+(?:mpya\s+)?(?:(?:ya|za|at|for)\s+)?(?:TZS|TSH|sh)\.?\s*(\d{1,8}(?:,\d{3})*)\b/i.exec(text)?.[1] ??
+    /\b(?:vocha|vouchers?)\s+(?:mpya\s+)?(?:ya|za)\s+(\d{1,8}(?:,\d{3})*)\b/i.exec(text)?.[1];
+  if (change && price) return { price, ...change };
+}
+
 function discoveryLocation(text: string) {
   const place = /^(?:(?:eneo langu|site yangu|hotspot yangu)\s+(?:iko|liko|ipo|lipo)|my (?:site|hotspot) is (?:in|at))\s+([\p{L}][\p{L}'’ -]{1,69})[.! ]*$/iu.exec(text.trim())?.[1].trim();
   return place && place.split(/\s+/).length <= 5 &&
@@ -282,6 +291,7 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   if (arrivals.test(text) && /\b(?:kuwapa taarifa|kuwajulisha|wajue|notify|inform|let (?:new )?(?:customers|guests|visitors) know)\b/i.test(text) &&
       wifiService.test(text)) return 'site_discovery';
   if (isDiscovery && discoveryLocation(text)) return 'site_discovery';
+  if (voucherOfferEdit(text)) return 'portal_packages';
   if (packageChange.test(text) && packageObject.test(text)) {
     if (customerPackages.test(text)) return 'portal_packages';
     if (accountPlan.test(text)) return 'subscription_change';
@@ -465,6 +475,13 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
   if (topic === 'portal_packages') {
     const pencil = say('alama ya penseli', 'the pencil icon');
     const edit = system === 'lubfy' ? '*Adjust*' : system === 'wotefy' ? `${pencil} (*Edit package*)` : pencil;
+    const voucherEdit = voucherOfferEdit(text);
+    if (voucherEdit) {
+      const { price, minutes } = voucherEdit;
+      return say(
+        `Bei na muda wa vocha huwekwa kwenye kifurushi. Fungua *Packages*, chagua kifurushi husika na bonyeza ${edit}. Weka bei ${price} na muda wa dakika ${minutes}, kisha hifadhi. Ukitaka vocha mpya, fungua *Vouchers* na uchague kifurushi hicho unapozitengeneza.`,
+        `Voucher price and duration are set on the package. Open *Packages*, select the package and click ${edit}. Enter the price ${price} and duration of ${minutes} minutes, then save. To generate new vouchers, open *Vouchers* and select that package.`);
+    }
     const change = requestedDuration(text);
     if (change) {
       const { minutes, targetClause } = change;
