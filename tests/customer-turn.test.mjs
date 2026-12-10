@@ -3879,3 +3879,17 @@ test('slow guest checkout reports go straight to a diagnostic question on the pa
   const report = await say('Malipo kwa njia ya mtandao mbona hayako sawa',{system:'wotefy'});
   assert.match(report.body,/malipo.*ujumbe|message.*pay/i);
 });
+
+test('a completed guest payment moves to connectivity even when Wi-Fi association is still unknown', async () => {
+  const initial = await say('Mteja amelipia muhamala lakini bado hapati huduma na muhamala umekamilika', {system:'wotefy'});
+  assert.equal(initial.memory.support?.paymentStatus,'Completed');
+  assert.match(initial.body,/Completed.*inaunganishwa kwenye Wi-Fi/s);
+  assert.doesNotMatch(initial.body,/yanasubiri au yamekamilika/);
+  const previous = await say('Kwa mara ya pili sasa anafanya malipo lakin hapat Huduma.',{system:'lubfy'});
+  const completed = await say('Completed mkuu',previous.memory);
+  assert.equal(completed.memory.support?.paymentStatus,'Completed');
+  assert.match(completed.body,/Completed.*kuunganishwa/s);
+  const inCase = await say('Muamala umekamilika',{handoffPending:true,lastSupport:{problem:'Mteja anafanya malipo lakin hapat Huduma',system:'wotefy'}});
+  assert.equal(inCase.memory.support?.paymentStatus,'Completed');
+  assert.equal(inCase.handoff,undefined);
+});

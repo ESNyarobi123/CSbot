@@ -224,7 +224,11 @@ export function paidAccessStillMissing(text: string) {
 }
 
 export function voucherPaymentStatus(text: string) {
-  return /^(?:(?:muamala|malipo|hali|naona|inaonyesha|yanaonyesha|status|it shows|it says|payment(?: is)?)[\s:]+)*(pending|completed|successful|failed|declined|imekamilika|yamekamilika|inasubiri|yanasubiri|imefeli|imekataliwa)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1];
+  const value = text.trim();
+  const short = /^(?:(?:muamala|malipo|hali|naona|inaonyesha|yanaonyesha|status|it shows|it says|payment(?: is)?)[\s:]+)*(pending|completed|successful|failed|declined|imekamilika|yamekamilika|inasubiri|yanasubiri|imefeli|imekataliwa)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.exec(value)?.[1];
+  if (short) return short;
+  if (/[?？]|\b(?:je|kama|ikiwa|iwapo|if|whether|should|huenda|labda|sijui)\b/i.test(value)) return;
+  return /\b(?:mu[h]?amala|malipo|transaction|payment)\s+(?:(?:huo|hayo|is|was|shows?|unaonyesha|inaonyesha|yanaonyesha)\s+)*(pending|completed|successful|failed|declined|umekamilika|imekamilika|yamekamilika|inasubiri|yanasubiri|imefeli|imekataliwa)\b/i.exec(value)?.[1];
 }
 
 export function voucherCheckoutObservation(text: string, memory: Conversation['memory']) {

@@ -3759,7 +3759,8 @@ async function answer(
   const pastSymptom = symptomOf(memory.lastSupport?.problem ?? '');
   const existingObservation = !newSite && !memory.support && memory.handoffPending && !memory.supportUpdate &&
     (pastSymptom === 'unexpected_guest_access' && guestAccessObservation(newest) ||
-      pastSymptom === 'paid_access_rejoin' && paidRejoinObservation(newest)) ? memory.lastSupport : undefined;
+      pastSymptom === 'paid_access_rejoin' && paidRejoinObservation(newest) ||
+      pastSymptom === 'access_payment' && (voucherPaymentStatus(newest) || supportSystemAnswer(newest))) ? memory.lastSupport : undefined;
   const supportActive = (!monthly || paymentAccessIssue) && !shoppingNow && !['human', 'payment_reported', 'ready_to_pay'].includes(decision.intent) && (decision.intent !== 'plan' || Boolean(reportedSymptom) || (awaitingSupport && Boolean(systemFrom(newest))))
     && (decision.intent === 'support' || supportQuestion(newest) || awaitingSupport || Boolean(recoveredReport || existingObservation));
   if (monthly && !paymentAccessIssue) delete memory.support;
@@ -3810,20 +3811,29 @@ async function answer(
     }
     const sameCheck = intakeState.waitingFor === 'check' &&
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
+    const transactionStatus = !photo && (currentSymptom === 'access_payment' || sameCheck && previousSymptom === 'access_payment') &&
+      voucherPaymentStatus(newest)?.toLowerCase();
+    if (transactionStatus) {
+      const completed = /^(?:completed|successful|[ui]mekamilika|yamekamilika)$/.test(transactionStatus);
+      const problem = currentSymptom === 'access_payment' ? newest.slice(0, 500) : intakeState.problem;
+      const instruction = completed ? (wifiConnectedWithoutInternet(problem ?? '') ? connectivityScopeCheck(say) : say(
+        'Muamala unaonyesha *Completed*. Kwenye simu ya mteja, je simu inaunganishwa kwenye Wi-Fi lakini haina intaneti, au inashindwa kuunganishwa kabisa?',
+        'The transaction shows *Completed*. Does the customer’s phone join the Wi-Fi but have no internet, or does it fail to connect to the Wi-Fi at all?'))
+        : say('Niandikie tarehe na kiasi cha muamala ili timu iufuatilie. Kama pesa imekatwa, subiri ukaguzi kabla ya kulipa tena.',
+          'Send the transaction date and amount so the team can trace it. If you were charged, wait for the check before paying again.');
+      if (!completed) memory.dashboardQuestion = 'pending_payment_details';
+      memory.support = { ...intakeState, problem, system: explicitSystem || intakeState.system || memory.system,
+        waitingFor: 'check', paymentStatus: completed ? 'Completed' : transactionStatus, checkInstruction: instruction };
+      if (completed && sameCheck && currentSymptom !== 'access_payment' && !memory.handoffPending &&
+          !wifiConnectedWithoutInternet(problem ?? '')) {
+        const { waitingFor: _waiting, checkInstruction: _instruction, ...details } = memory.support;
+        memory.lastSupport = { ...details, checkResult: newest.slice(0, 280) };
+        return result(instruction, { handoff: true, supportAlert: 'handoff' });
+      }
+      return result(instruction);
+    }
     if (sameCheck) {
       if (!photo && intakeState.checkInstruction && asksNextSupportStep(newest)) return result(intakeState.checkInstruction);
-      const transactionStatus = !photo && previousSymptom === 'access_payment' && wifiConnectedWithoutInternet(intakeState.problem ?? '') &&
-        voucherPaymentStatus(newest)?.toLowerCase();
-      if (transactionStatus) {
-        const completed = /^(?:completed|successful|imekamilika|yamekamilika)$/.test(transactionStatus);
-        const instruction = completed
-          ? connectivityScopeCheck(say)
-          : say('Niandikie tarehe na kiasi cha muamala ili timu iufuatilie. Kama pesa imekatwa, subiri ukaguzi kabla ya kulipa tena.',
-            'Send the transaction date and amount so the team can trace it. If you were charged, wait for the check before paying again.');
-        if (!completed) memory.dashboardQuestion = 'pending_payment_details';
-        memory.support = { ...intakeState, paymentStatus: completed ? 'Completed' : transactionStatus, checkInstruction: instruction };
-        return result(instruction);
-      }
       if (!photo && (previousSymptom === 'wifi_no_internet' || intakeState.paymentStatus === 'Completed' && previousSymptom === 'access_payment')) {
         const instruction = connectivityScopeAnswer(newest, say);
         if (instruction) {
