@@ -3710,3 +3710,12 @@ test('displaying contact information on the guest portal gets a platform-specifi
   const known = await say('Katika hapo pia nataka namba za simu zi display', {system:'lubfy'});
   assert.match(known.body, /LubFy.*unapohariri portal/);
 });
+
+test('a customer who has not received help gets the status of the existing case', async () => {
+  const result = await say('Bado sijahudumiwa', {
+    handoffPending:true, lastSupport:{problem:'Portal haifunguki',system:'wotefy'},
+  });
+  assert.match(result.body, /timu|kesi/i);
+  assert.equal(result.memory.lastSupport.problem, 'Portal haifunguki');
+  assert.equal(result.handoff, undefined);
+});

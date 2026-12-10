@@ -173,7 +173,7 @@ export function supportResponseTime(text: string, memory: Conversation['memory']
 export function supportFeedbackLanguage(text: string): 'sw' | 'en' | undefined {
   const line = text.trim().replace(/\s+/g, ' ');
   const swahili = line.replace(/(?:\s+(?:mkuu|kaka|boss|tafadhali|hapa|bado))*[.!? ]*$/i, '');
-  if (/^(?:(?:mbona|mbn|kwanini|kwa nini|bado)\s+)*(?:(?:si(?:ja)?(?:pata|pew[ia]|ona)|hamjatoa|hamnipi)\s+(?:feedback|mrejesho|majibu|jibu|taarifa)|hamja(?:ni)?jibu|hamnijibu|(?:ni?li(?:sha)?|nimesha)(?:wa|ku)?(?:ambia|eleza|ripoti)(?:\s+kuhusu)?\s+(?:(?:hii|hiyo|ile|hili)\s+)?(?:tatizo|shida|kesi|issue|ishu)(?:\s+(?:yangu|hii|hilo|hiyo))?)$/i.test(swahili)) return 'sw';
+  if (/^(?:(?:mbona|mbn|kwanini|kwa nini|bado)\s+)*(?:(?:si(?:ja)?(?:pata|pew[ia]|ona)|hamjatoa|hamnipi)\s+(?:feedback|mrejesho|majibu|jibu|taarifa)|sijahudumiwa|hamja(?:ni)?jibu|hamnijibu|(?:ni?li(?:sha)?|nimesha)(?:wa|ku)?(?:ambia|eleza|ripoti)(?:\s+kuhusu)?\s+(?:(?:hii|hiyo|ile|hili)\s+)?(?:tatizo|shida|kesi|issue|ishu)(?:\s+(?:yangu|hii|hilo|hiyo))?)$/i.test(swahili)) return 'sw';
   if (/^(?:(?:still\s+)?(?:no (?:feedback|update|reply)(?: yet)?|(?:i )?haven.t (?:heard back|received (?:a |any )?(?:reply|feedback|update))(?: yet)?)|(?:i )?already (?:reported|explained|told you about) (?:the |this |my )?(?:issue|problem|case))[.!? ]*$/i.test(line)) return 'en';
 }
 
