@@ -3741,3 +3741,9 @@ test('asking whether an already submitted payment completed starts verification'
   assert.equal(outcome.memory.system,'lubfy');
   assert.equal(outcome.memory.dashboardQuestion,'pending_payment_details');
 });
+
+test('missing confirmation after a subscription payment keeps the review open', async () => {
+  const result = await say('Sikupokea ujumbe wowote hata wa kuthibitisha kama nimelipia mfumo hakna mpaka leo', {system:'lubfy'});
+  assert.match(result.body,/historia ya malipo.*kabla ya kulipa tena/s);
+  assert.equal(result.memory.dashboardQuestion,'pending_payment_details');
+});
