@@ -3692,3 +3692,14 @@ test('a missing voucher button distinguishes the dashboard from the guest app', 
   assert.match(result.body, /dashboard ya msimamizi.*kuingiza vocha/s);
   assert.equal(result.memory.dashboardQuestion, 'voucher_creation_package');
 });
+
+test('unclear guest joining failures start a diagnostic rather than selling a system', async () => {
+  for (const report of [
+    'Habari wateja wangu wanashindwa kijiunga automatic Nini Cha kufanya',
+    'Wateja wakiingia kwenye mfumo wa wotefy ili kulipia mfumo hauwaconnect',
+  ]) {
+    const result = await say(report, {system:'wotefy'});
+    assert.match(result.body, /Wi-Fi.*dashboard/i);
+    assert.equal(result.memory.support.waitingFor,'check');
+  }
+});

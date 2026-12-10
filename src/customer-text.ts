@@ -172,6 +172,10 @@ export function symptomOf(text: string) {
     if (wifiRejoin.test(line) && wifiNetwork.test(line)) return 'wifi_rejoin';
     if (joinsWifi.test(line)) return 'wifi_join';
   }
+  const guestJoinFailure = /\b(?:wateja|mteja|wageni|mgeni|guests?|customers?)\b/i.test(line) &&
+    /\b(?:wanashindwa (?:ku|ki)jiunga|hauwa?connect|haiwa?connect|(?:can.t|cannot) (?:join|connect))\b/i.test(line) &&
+    /\b(?:automatic|automatically|kiotomatiki|kulipia|portal|vocha|voucher|wi-?fi)\b/i.test(line);
+  if (guestJoinFailure) return 'voucher_stage_unknown';
   const guestConnection = /\b(?:ku(?:mu)?ung(?:a|anisha) (?:mtu|mteja|simu)|connect(?:ing)? (?:a |the |my )?(?:guest|customer|(?:their )?phone))\b/i.test(line);
   const connectionReport = referencesSupportScreenshot(line) ||
     /\b(?:ujumbe (?:huu|huo|kama huu)|this (?:message|error|screenshot))\b/i.test(line);
