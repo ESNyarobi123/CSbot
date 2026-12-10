@@ -3865,3 +3865,17 @@ test('changing a voucher offer uses its stated price and duration and distinguis
   const english = await say('I want to edit vouchers at TZS 1000 for 24 hours', {system:'lubfy',language:'en'});
   assert.match(english.body,/Packages.*1000.*1440 minutes.*Vouchers/s);
 });
+
+test('slow guest checkout reports go straight to a diagnostic question on the payment prompt', async () => {
+  for (const [system, text] of [
+    ['wotefy', 'Yan wateja wakilipia kwa njia ya mtandao inakataa inakua inaroad muda mrefu bila mafanikio'],
+    ['lubfy', 'Wateja wakilipa vocha ukurasa unazunguka sana'],
+    ['lubfy', 'Customers are paying for a voucher and the page keeps spinning'],
+  ]) {
+    const answer = await say(text,{system});
+    assert.equal(answer.memory.support.waitingFor,'check');
+    assert.match(answer.body,/ombi la kuthibitisha malipo.*simu|payment prompt.*phone/);
+  }
+  const report = await say('Malipo kwa njia ya mtandao mbona hayako sawa',{system:'wotefy'});
+  assert.match(report.body,/malipo.*ujumbe|message.*pay/i);
+});

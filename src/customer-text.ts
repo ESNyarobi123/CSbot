@@ -151,7 +151,12 @@ export function symptomOf(text: string) {
   if ((hotspotCheckout.test(line) || clientCurrency.test(line) && checkoutAmount.test(line)) && unableToPay.test(line)) {
     return 'guest_checkout_failure';
   }
-  if (/\b(?:malipo|payments?|checkout)\b.{0,24}\b(?:yanakwama|yanagoma|yamekwama|hayakamiliki|yanakataliwa|fail(?:s|ed|ing)?|(?:gets?|is) stuck|won.t go through|declined)\b/i.test(line)) return 'checkout_failure';
+  const guestPaying = /\b(?:mteja|wateja|mgeni|wageni|customers?|guests?|vifurushi|kifurushi|vocha|vouchers?|hotspot|portal)\b/i.test(line) &&
+    /\b(?:malipo|(?:wa|a|ni|tu)kilip(?:a|ia)|kulip(?:a|ia)|payments?|pay(?:ing|s)?|checkout)\b/i.test(line);
+  const stuckLoading = /\b(?:ina(?:load|road)|ina\s+(?:load|road)|loading|spinner|spinning|[iu]nazunguka|inachukua (?:muda|mda) mrefu|(?:takes?|taking) too long)\b/i.test(line) &&
+    !/\b(?:haichelewi|inapita vizuri|works fine|loads normally|already fixed|imetatuliwa)\b/i.test(line);
+  if (guestPaying && stuckLoading) return 'guest_checkout_failure';
+  if (/\b(?:malipo|payments?|checkout)\b[^.!?]{0,40}\b(?:yanakwama|yanagoma|yamekwama|hayakamiliki|yanakataliwa|hayako sawa|hayafanyi kazi|fail(?:s|ed|ing)?|(?:gets?|is) stuck|won.t go through|declined)\b/i.test(line)) return 'checkout_failure';
   if (/\b(?:kununua|anununua|atanunua|buy(?:ing)?|purchas\w*)\b.{0,36}\b(?:kifurushi|vifu(?:ru)?shi|vocha|voucher|packages?)\b/i.test(line) &&
       /\b(?:(?:ina|kina|vina)\s*sumbua|kinakataa|inakataliwa|inakataa|kinagoma|anakosa intaneti|haunganishwi|fails?|can.t connect|doesn.t connect|gets? stuck|declined)\b/i.test(line)) return 'voucher_purchase';
   if (trialFailure.test(line) && failure.test(line)) return 'trial';

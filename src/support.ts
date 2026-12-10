@@ -662,15 +662,17 @@ export function firstSupportStep(
   if (symptom === 'guest_checkout_failure') return say(
     'Kwenye simu iliyoathirika, angalia kinachotokea baada ya mteja kuchagua kifurushi na kuanza malipo. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Je, ombi la kuthibitisha malipo linafika kwenye simu?',
     'On the affected phone, check what happens after the customer selects a package and starts checkout. If they were charged, wait for the transaction to be checked before paying again. Does the payment prompt reach the phone?');
+  if (symptom === 'checkout_failure') return say(
+    (support.system ? `Kwenye ${systemLabel(support.system)}, ukianza malipo, ` : 'Ukianza malipo, ') +
+      'ni ujumbe gani unaoonekana, au ukurasa unaendelea kupakia? Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena.',
+    (support.system ? `On ${systemLabel(support.system)}, when you start paying, ` : 'When you start paying, ') +
+      'what message appears, or does the page keep loading? If you were charged, wait for the transaction to be checked before paying again.');
   if (!support.system) return;
   if (symptom === 'device_pending') return support.system === 'wotefy' ? say(
     'Kwenye WoteFy, *Pending* kwenye orodha ya vifaa inahusu kuunganishwa kwa kifaa na Controller. Fungua *Devices* kwenye site husika ya Omada Controller. Kifaa hicho kinaonekana kwenye orodha? Kinaonyesha hali gani hapo?',
     'In WoteFy, *Pending* in the device list refers to device enrollment with the controller. Open *Devices* for the affected site in Omada Controller. Is the device listed, and what status does it show there?') : say(
     'Kwenye LubFy, fungua site husika na angalia hali ya kifaa kwenye orodha ya vifaa. Ni modeli gani ya kifaa kilicho *Pending*?',
     'In LubFy, open the affected site and check the device status in its device list. What model is the device showing *Pending*?');
-  if (symptom === 'checkout_failure') return say(
-    `Kwenye ${systemLabel(support.system)}, angalia ujumbe unaotokea baada ya kuchagua kifurushi na kujaribu kulipa. Kama pesa imekatwa, subiri uthibitisho kabla ya kulipa tena. Ni ujumbe gani unaoonekana?`,
-    `On ${systemLabel(support.system)}, check the message after choosing a package and trying to pay. If money was deducted, wait for confirmation before paying again. What message do you see?`);
   if (symptom === 'device_enrollment') return say(
     `Kwenye ${systemLabel(support.system)}, hakikisha umechagua site unayotaka kuongeza kifaa. Kifaa kinaonekana kwenye orodha ya site hiyo, au unapata ujumbe unapojaribu kukiongeza?`,
     `In ${systemLabel(support.system)}, check that you selected the site where you want to add the device. Is it already listed there, or do you get an error when you try to add it?`);
