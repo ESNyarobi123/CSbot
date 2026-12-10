@@ -3756,3 +3756,10 @@ test('a missing wallet balance after payment is carried into a follow-up', async
     assert.equal(result.memory.dashboardQuestion,'pending_balance_details');
   }
 });
+
+test('payment instructions during verification do not restart checkout', async () => {
+  const t=await say('Au nielekeze jinsi ya kulipia mana nimeambiwa nilipiee elfu 15000',
+    {system:'lubfy',dashboardQuestion:'pending_payment_details'});
+  assert.match(t.body,/historia ya malipo.*kabla ya kujaribu kulipa tena/s);
+  assert.equal(t.memory.dashboardQuestion,'pending_payment_details');
+});

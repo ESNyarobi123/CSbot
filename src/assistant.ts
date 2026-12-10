@@ -2059,6 +2059,14 @@ async function answer(
         'In the portal, check that the number entered is the one used for payment. I’ve asked our team to check why the payment prompt is not reaching the phone for this package. If you see an error, send the text here.'),
       memory: { ...memory, language }, handoff: true, supportAlert: 'handoff' };
     }
+    if (!photo && pendingDashboard === 'pending_payment_details' &&
+        /\b(?:(?:jinsi|namna) ya ku(?:lipia|lipa)|na(?:lipaje|wezaje kulipia?)|how (?:to|do i|can i) pay)\b/i.test(newest) &&
+        !/\b(?:invoice|proforma|oda|order|router|kifaa|for a different|nyingine)\b/i.test(newest)) {
+      return { body: say(
+        'Kwa malipo uliyosema tayari umefanya, angalia hali yake kwenye historia ya malipo kabla ya kujaribu kulipa tena. Ikiwa bado yanaonyesha Pending au pesa imekatwa, tuma tarehe na kiasi cha muamala ili timu iweze kuufuatilia.',
+        'Check the status of the payment you reported in your payment history before trying again. If it still shows Pending or you were charged, share the date and amount so the team can trace it.'),
+        memory: { ...memory, language, dashboardQuestion: pendingDashboard } };
+    }
     if (withdrawalStatus || asksAboutPendingFunds(newest, pendingDashboard === 'pending_payment_type')) {
       const system = systemFrom(newest) || priorWithdrawalSystem || (withdrawalStatus && pendingDashboard === 'pending_withdrawal_details' ? memory.system : undefined) ||
         memory.systemInUse || memory.support?.system || memory.system ||
