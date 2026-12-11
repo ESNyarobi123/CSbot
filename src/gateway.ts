@@ -233,8 +233,13 @@ class Session {
     const content = normalizeMessageContent(message.message);
     const imageMessage = content?.imageMessage;
     const audioMessage = content?.audioMessage;
-    const body = content?.conversation ?? content?.extendedTextMessage?.text ?? imageMessage?.caption ?? '';
-    const context = (content?.extendedTextMessage ?? imageMessage ?? audioMessage)?.contextInfo;
+    if (!content || content.protocolMessage || content.reactionMessage || content.senderKeyDistributionMessage) {
+      return skip('non_conversation_event');
+    }
+    const body = whatsappMessageText(content) ?? '';
+    const context = (content.extendedTextMessage ?? imageMessage ?? audioMessage ?? content.videoMessage ??
+      content.documentMessage ?? content.buttonsResponseMessage ?? content.templateButtonReplyMessage ??
+      content.listResponseMessage ?? content.interactiveResponseMessage)?.contextInfo;
     const self = [socket.user?.id, socket.user?.lid, socket.user?.phoneNumber,
       this.account.phone ? this.account.phone + '@s.whatsapp.net' : undefined];
     const isSelf = (target: string) => self.some(user => user && jidNormalizedUser(user) === jidNormalizedUser(target));
@@ -276,7 +281,8 @@ class Session {
     }
     if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
     state.discussion.record(turn);
-    if (!text) return skip(turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution' : 'no_readable_content');
+    if (!text) return skip(turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution'
+      : audioMessage ? 'voice_not_transcribed' : imageMessage ? 'image_without_supported_topic' : 'no_readable_content');
     if (this.stopped || this.socket !== socket || Date.now() - receivedAt > 120_000) return skip('processing_window_closed');
 
     const { rowCount } = await db.query(`INSERT INTO whatsapp_group_answers (account_id,group_jid,inbound_id)
