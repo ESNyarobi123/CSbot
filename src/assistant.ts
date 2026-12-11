@@ -1721,6 +1721,12 @@ async function answer(
         } } };
       }
     }
+    if (/^(?:web\s?page (?:is )?not available|(?:this )?site can.t be reached)[.! ]*$/i.test(newest.trim())) {
+      return { body: say(
+        'Nimepata ujumbe wa hitilafu. Unaonekana unapofungua portal ya Wi-Fi, au baada ya kuchagua kifurushi na kwenda kwenye malipo?',
+        'I have the error message. Does it appear when opening the Wi-Fi portal, or after selecting a package and opening checkout?'),
+      memory: { ...memory, language } };
+    }
     const languageChoice = !photo && languagePreference(newest);
     if (languageChoice) {
       const body = languageChoice === 'sw' ? 'Sawa, tunaweza kuendelea kwa Kiswahili.' : 'Of course, we can continue in English.';

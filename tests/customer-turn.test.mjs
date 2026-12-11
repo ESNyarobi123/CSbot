@@ -4074,3 +4074,12 @@ test('a guest payment described in casual Kiswahili reaches the portal status ch
   assert.match(turn.body, /status ya muamala kwenye portal au dashboard/);
   assert.equal(turn.memory.support.waitingFor, 'check');
 });
+
+test('a browser error supplied after a screenshot gets a specific stage question', async () => {
+  const support = { system: 'wotefy', waitingFor: 'problem' };
+  const turn = await say('Web page not available', { language: 'en', support }, [
+    { direction: 'outbound', body: 'I received the image. Tell me the page title or the message shown.' },
+  ]);
+  assert.match(turn.body, /Wi-Fi portal.*checkout/);
+  assert.deepEqual(turn.memory.support, support);
+});
