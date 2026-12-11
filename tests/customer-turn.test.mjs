@@ -4092,3 +4092,11 @@ test('missing customer payments in Wallet stay separate from pending withdrawals
     assert.equal(turn.memory.dashboardQuestion, 'pending_balance_details');
   }
 });
+
+test('a customer considering a migration can request a guest portal example', async () => {
+  const r = await say('Mfumo wangu unaisha tarehe 14 nataka kuhamia kwenu unaweza kunitumia mfano wa captive portal yenu',
+    { language: 'sw', systemInUse: 'lubfy' });
+  assert.match(r.body, /mfano wa portal ya wageni.*LubFy/);
+  assert.equal(r.notify, true);
+  assert.equal(r.alertTitle, 'Ombi la mfano wa portal ya wageni');
+});

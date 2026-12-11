@@ -1727,6 +1727,20 @@ async function answer(
         'I have the error message. Does it appear when opening the Wi-Fi portal, or after selecting a package and opening checkout?'),
       memory: { ...memory, language } };
     }
+    if (!photo && /\b(?:captive portal|portal ya (?:wageni|wi-?fi)|guest (?:wi-?fi )?portal)\b/i.test(newest) &&
+        /\b(?:mfano|demo|sample|example|preview|hakikisho)\b/i.test(newest) && !symptomOf(newest)) {
+      const system = systemFrom(newest) || memory.systemInUse || memory.system;
+      const platform = system === 'wotefy' ? 'WoteFy' : system === 'lubfy' ? 'LubFy' : '';
+      return {
+        body: say(
+          'Nimepeleka ombi la mfano wa portal ya wageni kwa timu ili ikutumie mfano unaofaa.' +
+            (platform ? ` Nimeweka ${platform} kwenye ombi.` : ' Ungependa kuona mfano wa WoteFy au LubFy?'),
+          'I’ve asked the team to share a suitable guest portal example.' +
+            (platform ? ` I’ve included ${platform} in the request.` : ' Would you like an example from WoteFy or LubFy?')),
+        memory: { ...memory, language, documentSummary: (platform ? platform + ' · ' + newest : newest).slice(0, 500) },
+        notify: true, alertTitle: 'Ombi la mfano wa portal ya wageni',
+      };
+    }
     const languageChoice = !photo && languagePreference(newest);
     if (languageChoice) {
       const body = languageChoice === 'sw' ? 'Sawa, tunaweza kuendelea kwa Kiswahili.' : 'Of course, we can continue in English.';
