@@ -286,14 +286,16 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   const named = (writtenModel && familyOf(writtenModel)) || familyOf(text.replace(withoutMikroTik, ' '));
   const directQuestion = Boolean(system && named) &&
     /\b(?:naweza (?:ku)?unganisha|inaweza (?:ku)?unganishwa|can (?:i|we) connect|can it connect|does it connect)\b/i.test(text);
-  const explicit = setupRequest.test(text) || addingDevice.test(text) || directQuestion;
+  const setupText = text.replace(/^(?:hi|hello)[ ,]+(?:(?:ssdomada|wotefy|lubfy) )?support[, ]+i need help with:\s*/i, '');
+  const deviceConfiguration = Boolean(named && writtenModel && /\b(?:configuration|setup|usanidi)\b/i.test(setupText));
+  const explicit = setupRequest.test(setupText) || addingDevice.test(setupText) || directQuestion || deviceConfiguration;
   const asksAdoptionSteps = /\b(?:jinsi ya|namna ya|hatua za|how (?:to|do i|can i|should i))\s+(?:ku[ -]?)?(?:re[ -]?)?adopt\b/i.test(text);
   if (named === 'omada' && asksAdoptionSteps && !pricing.test(text) && !supportQuestion(text)) return omadaAdoptionHelp(say);
   const writtenFirmware = firmwareOf(text);
   const portalAnswer = memory.setup?.waitingForCudyPortal &&
     /^(?:ndiyo|ndio|yes|ipo|ninaiona|naiona|i see it|it.s there|hapana|no|haipo|sioni|siioni|i don.t see it)(?:\s+(?:(?:hiyo |the )?external portal server|mkuu|boss))?[.!? ]*$/i.exec(text.trim())?.[0];
   const followUp = memory.setup && text.trim().split(/\s+/).length <= 7 && (system || named || writtenModel || writtenFirmware || portalAnswer);
-  if ((!explicit && !followUp) || pricing.test(text) || supportQuestion(text) || emailOf(text)) return;
+  if ((!explicit && !followUp) || pricing.test(text) || supportQuestion(setupText) || emailOf(text)) return;
   if (!named && /\b(?:ofisi|majengo|nyumba|offices|buildings|houses)\b/i.test(text) &&
       /\b(?:mbili|tatu|two|three|km|kilomet\w*|point.to.point)\b/i.test(text)) return;
 

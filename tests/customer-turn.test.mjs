@@ -4027,3 +4027,14 @@ test('a casual thank-you after a plan answer closes the turn naturally', async (
     assert.equal(result.handoff, undefined);
   }
 });
+
+test('a named device configuration from the support entry point is handled as setup', async () => {
+  const memory = { language: 'en', systemInUse: 'wotefy', support: {
+    system: 'wotefy', waitingFor: 'check', problem: 'Payment pending in the portal',
+  } };
+  const turn = await say('Hi SSDomada support, I need help with: cudy configuration Ap1300', memory);
+  assert.match(turn.body, /Omada Controller/);
+  assert.doesNotMatch(turn.body, /payment|transaction/i);
+  assert.equal(turn.memory.setup.family, 'cudy');
+  assert.equal(turn.memory.setup.model.toLowerCase(), 'ap1300');
+});
