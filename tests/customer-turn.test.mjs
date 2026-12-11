@@ -3970,3 +3970,13 @@ test('an explicit named stock question can be answered while a technical case re
   assert.doesNotMatch(result.body,/Hatua za mwanzo kwenye LubFy|Portal haifunguki/);
   assert.deepEqual(result.memory.support,support);
 });
+
+test('a reseller asking to give a guest temporary free Wi-Fi gets single-voucher guidance', async () => {
+  const first = await say('Naombakuuliza kuna namana naweza kumpa moja ya mteja wangu free wifi',{});
+  assert.match(first.body,/vocha ya kumpa mgeni.*WoteFy au LubFy/);
+  const second = await say('Lubyfy mkuu',first.memory,[{direction:'outbound',body:first.body}]);
+  assert.match(second.body,/Add voucher → Single.*muda.*msimbo/s);
+  const known = await say('Ndio namna ya kumpa mteja wangu access ya free kwa wuda fulani',{systemInUse:'wotefy'});
+  assert.match(known.body,/Generate vouchers.*vocha moja/);
+  assert.equal(known.handoff,undefined);
+});

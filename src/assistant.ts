@@ -1569,6 +1569,22 @@ async function answer(
         'In LubFy, RADIUS helps authenticate hotspot access and authorize internet use after a voucher or payment is accepted. Are you asking how it works, or how to configure it on your router?'),
         memory: { ...memory, language } };
     }
+    const guestGift = /\b(?:free (?:wi[ -]?fi|(?:internet )?access)|access ya free|(?:intaneti|wi[ -]?fi|vocha) (?:ya )?bure|(?:bila malipo|bure) kwa (?:muda|saa|dakika))\b/i.test(newest) &&
+      /\b(?:kumpa|kuwapa|mpatie|mpe|give|offer|provide|allow)\b/i.test(newest) &&
+      /\b(?:mteja|wateja|mgeni|wageni|customer|guest|client)\b/i.test(newest);
+    const selectingGuestGiftSystem = history.at(-1)?.direction === 'outbound' && supportSystemAnswer(newest) &&
+      /vocha ya kumpa mgeni|voucher for a guest/i.test(history.at(-1)?.body ?? '');
+    if (!photo && (guestGift || selectingGuestGiftSystem)) {
+      const system = systemFrom(newest) || (!newSite && (memory.systemInUse || memory.support?.system || memory.system));
+      const nextMemory = { ...conversation.memory, language, ...(system && { system }) };
+      if (!system) return { body: say(
+        'Kwa vocha ya kumpa mgeni mmoja, unatumia WoteFy au LubFy? Nitakuelekeza sehemu ya kuchagua muda na kutengeneza vocha moja.',
+        'For a voucher for a guest, are you using WoteFy or LubFy? I can show you where to choose the duration and create a single voucher.'), memory: nextMemory };
+      const route = system === 'wotefy' ? '*Vouchers → Generate vouchers*' : '*Vouchers → Add voucher → Single*';
+      return { body: say(
+        `Kwa mgeni mmoja, fungua ${route}. Chagua kifurushi chenye muda unaotaka kisha tengeneza vocha moja. Mpe mteja msimbo wa kuingiza kwenye portal badala ya kupitia hatua ya kununua kifurushi. Je, tayari una kifurushi chenye muda huo?`,
+        `For one guest, open ${route}. Select a package with the duration you want and create one voucher. Give the guest the code to enter on the portal instead of going through package checkout. Do you already have a package for that duration?`), memory: nextMemory };
+    }
     const smsCampaign = /\b(?:bulk[ -]?sms|sms\s+(?:nyingi|kwa wingi)|(?:sms|message) campaigns?|sender[ -]?id|broadcast[ -]?sms)\b/i.test(newest);
     const smsPlatformQuestion = history.at(-1)?.direction === 'outbound' &&
       /^(?:Unataka kutumia kampeni za SMS kwenye WoteFy au LubFy\?|Which platform is the SMS campaign for, WoteFy or LubFy\?)$/i.test(history.at(-1)?.body.trim() ?? '');
