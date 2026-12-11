@@ -3937,3 +3937,14 @@ test('Wi-Fi that falls short of the expected radius starts a coverage check with
   assert.match(follow.body,/signal coverage.*spot you want to cover/);
   assert.match(follow.memory.support.problem,/50m/);
 });
+
+test('voucher navigation distinguishes the mobile reseller app from the customer portal', async () => {
+  const start = 'Nimeingia kwenye app ya vocha Sasa sijaona sehemu ya kupata vouchers';
+  assert.match((await say(start,{system:'wotefy'})).body,/Account → Vouchers.*ruhusa/s);
+  assert.match((await say(start,{system:'lubfy'})).body,/Sales → Vouchers/);
+  const choice = await say('Ni kwenye app ya simu',{dashboardQuestion:'voucher_creation_package',dashboardPackageSystem:'wotefy'});
+  assert.match(choice.body,/Account → Vouchers/);
+  const customer = await say('Portal ya mteja',{dashboardQuestion:'voucher_creation_package',dashboardPackageSystem:'lubfy'});
+  assert.match(customer.body,/ukurasa wa mteja.*akaunti ya msimamizi/s);
+  assert.doesNotMatch(customer.body,/Sales → Vouchers/);
+});

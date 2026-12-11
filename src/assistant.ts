@@ -2437,12 +2437,33 @@ async function answer(
     }
     const missingVoucherMenu = /\b(?:sija(?:liona|ona|iona)|sioni|haionekani|liko upande gani|can.t find|don.t see)\b/i.test(newest) &&
       /\b(?:vocha|vouchers?)\b/i.test(newest);
-    if (!photo && missingVoucherMenu && (pendingDashboard === 'voucher_creation_package' ||
-        history.slice(-6).some(line => line.direction === 'outbound' && /Generate vouchers|Add voucher/i.test(line.body)))) {
+    const recentVoucherInstructions = history.slice(-6).reverse().find(line => line.direction === 'outbound' &&
+      /Generate vouchers|Add voucher|dashboard ya msimamizi.*kuingiza vocha/i.test(line.body));
+    const voucherNavigationPending = pendingDashboard === 'voucher_creation_package' || recentVoucherInstructions;
+    const mentionsApp = /\b(?:app|application|programu)\b/i.test(newest);
+    const guestScreen = /\b(?:portal ya mteja|ukurasa wa mteja|(?:ku)?ingiza (?:msimbo wa )?vocha|guest (?:portal|app)|enter (?:a )?voucher)\b/i.test(newest);
+    const appAnswer = /^(?:(?:ni|nipo|niko|kwenye|katika|ipo|i am|i'm|in|on|the)\s+)*(?:app(?: (?:ya simu|ya vocha|ya reseller))?|mobile app|portal ya mteja|guest portal)[.! ]*$/i.test(newest.trim());
+    if (!photo && (missingVoucherMenu && (voucherNavigationPending || mentionsApp) || voucherNavigationPending && appAnswer)) {
+      const system = systemFrom(newest) || packageSystem || memory.systemInUse || memory.system ||
+        (recentVoucherInstructions && systemFrom(recentVoucherInstructions.body));
+      const next = { ...memory, language, dashboardQuestion: 'voucher_creation_package' as const,
+        dashboardPackageSystem: system || undefined };
+      if (guestScreen) return { body: say(
+        'Huo ni ukurasa wa mteja wa kutumia vocha. Ili kuzitengeneza, ingia kwa akaunti ya msimamizi wa site kisha fungua *Vouchers*.',
+        'That is the page customers use to redeem vouchers. To create them, sign in as the site administrator and open *Vouchers*.'),
+        memory: next };
+      if (mentionsApp && system === 'wotefy') return { body: say(
+        'Kwenye app ya WoteFy ya reseller, fungua *Account → Vouchers* ili kutengeneza vocha. Kama *Vouchers* haionekani chini ya *Account*, hakiki kama mpango wako umeruhusu vocha na akaunti yako ina ruhusa ya kuona menyu hiyo. Je, unaona sehemu ya *Account* kwenye app?',
+        'In the WoteFy reseller app, open *Account → Vouchers* to create vouchers. If *Vouchers* is missing under *Account*, check whether your plan enables vouchers and your user has permission to see the menu. Can you see *Account* in the app?'),
+        memory: next };
+      if (mentionsApp && system === 'lubfy') return { body: say(
+        'Kwenye app ya LubFy ya reseller, fungua *Sales → Vouchers*. Ikiwa unaona sehemu ya kuingiza msimbo wa vocha tu, niandikie kichwa cha ukurasa nikuongoze kwenye sehemu ya msimamizi.',
+        'In the LubFy reseller app, open *Sales → Vouchers*. If you only see a voucher code entry field, tell me the page title so I can guide you to the reseller screen.'),
+        memory: next };
       return { body: say(
-        'Uko kwenye dashboard ya msimamizi au kwenye app au ukurasa ambao mteja hutumia kuingiza vocha? Sehemu ya kutengeneza vocha iko kwenye dashboard ya msimamizi. Ukiwa tayari kwenye dashboard na huioni, niandikie menyu unazoziona au tuma picha ukiwa umeficha taarifa za akaunti.',
-        'Are you in the administrator dashboard or on the app or page where a customer enters a voucher? Voucher creation is in the administrator dashboard. If you’re already there and can’t see it, tell me which menu items you see or share a screenshot with account details hidden.'),
-        memory: { ...memory, language, dashboardQuestion: 'voucher_creation_package', dashboardPackageSystem: packageSystem } };
+        'Uko kwenye dashboard ya msimamizi au kwenye app au ukurasa ambao mteja hutumia kuingiza vocha? Ili kutengeneza vocha unahitaji akaunti ya msimamizi. Ukiwa tayari humo, niandikie menyu unazoziona au tuma picha ukiwa umeficha taarifa za akaunti.',
+        'Are you in the administrator dashboard or on the app or page where a customer enters a voucher? To create vouchers, you need a reseller account. If you’re already signed in, tell me which menu items you see or share a screenshot with account details hidden.'),
+        memory: next };
     }
     const accessFollowUp = !photo && !newSite && lastReply?.direction === 'outbound'
       ? guestAccessFollowUp(newest, lastReply.body, say) : undefined;
