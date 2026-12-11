@@ -78,6 +78,25 @@ test('direct mentions can confirm the bot is available without a classifier call
   assert.equal(await lubfy.suggest({ id: '5', member: 'a', text: '', seenAt: 5000 }, undefined, true, noClassifier), undefined);
 });
 
+test('group members can call the bot without a WhatsApp mention', async () => {
+  const group = new GroupDiscussion('lubfy');
+  const noClassifier = async () => assert.fail('A clear availability check should be answered without the classifier');
+  const tell = (id, text, seenAt, decide = noClassifier, quotedId) =>
+    group.suggest({ id, member: id, text, seenAt }, quotedId, false, decide);
+  const welcome = 'Nipo. Nikusaidie nini kuhusu LubFy?';
+  assert.equal(await tell('1', 'Upo?', 1000), welcome);
+  group.record({ id: 'answer', member: 'bot', text: welcome, seenAt: 1100, bot: true });
+  assert.equal(await tell('2', 'Upo?', 2000), undefined);
+  assert.equal(await tell('2b', 'Bot upo?', 3000), welcome);
+  assert.equal(await tell('3', 'CSbot, habari?', 100000), welcome);
+  assert.equal(await tell('4', 'Are you online, bot?', 101000), 'I’m here. How can I help you with LubFy?');
+
+  const noAnswer = async () => undefined;
+  assert.equal(await tell('5', 'Habari', 102000, noAnswer), undefined);
+  assert.equal(await tell('6', '@1234567890 Upo?', 103000, noAnswer), undefined);
+  assert.equal(await tell('7', 'Upo?', 104000, noAnswer, 'other-member-message'), undefined);
+});
+
 test('clear support requests get a clarification when the classifier has no usable answer', async () => {
   const noAnswer = async () => undefined;
   const none = async () => ({ topic: 'none', language: 'sw', confidence: 1 });

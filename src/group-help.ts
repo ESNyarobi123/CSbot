@@ -112,7 +112,8 @@ const clarifications = {
   ask_goal: ['Unataka Wi-Fi hiyo itumike wapi na kwa matumizi gani?', 'Where will the Wi-Fi be used, and what do you want it to do?'],
 } as const;
 
-const contactCheck = /^(?:upo(?: hapa| online)?|uko (?:hapa|online|salama|poa)|are you (?:there|online)|(?:are )?you there|(?:hi+|hey+|hello+|mambo+|vipi|niaje|habari(?: yako)?|hujambo|shikamoo))$/i;
+const presenceCheck = /^(?:upo(?: hapa| online)?|uko (?:hapa|online)|are you (?:there|online)|you there)$/i;
+const greetingCheck = /^(?:uko (?:salama|poa)|hi+|hey+|hello+|mambo+|vipi|niaje|habari(?: yako)?|hujambo|shikamoo)$/i;
 const helpRequest = /\b(?:naomba (?:msaada|kusaidiwa)|nahitaji msaada|nisaidie(?:ni)?|(?:i|we) need help|(?:can|could) you help(?: me)?|please help(?: me)?)\b/i;
 const supportTopic = /\b(?:lub[ -]?fy|wote[ -]?fy|wi[ -]?fi|hotspot|portal|vocha|vouchers?|dashboard|routers?|mikrotik|omada|comfast|kifurushi|vifurushi|access points?)\b/i;
 const supportProblem = /\b(?:nimeshindwa|nashindwa|nimekwama|nakwama|(?:nina|kuna|napata) (?:tatizo|shida)|haifanyi kazi|not working|(?:i(?:'m| am)|we(?:'re| are)) stuck|(?:i|we) (?:can.t|cannot))\b/i;
@@ -170,11 +171,22 @@ export class GroupDiscussion {
     const replyToBot = Boolean(botQuote);
     const directReply = addressedBot || replyToBot;
     const mentionOnly = /^\s*@\d+[?!. ]*\s*$/.test(turn.text);
-    if ((addressedBot && mentionOnly) || (directReply && text && contactCheck.test(normalizedSmallTalk(text).replace(/[?!. ]+$/, '')))) {
+    const contact = text ? normalizedSmallTalk(text).replace(/[?!. ]+$/, '') : '';
+    const withoutBotName = contact.replace(/^(?:csbot|bot)(?:[\s,:]+|$)|[\s,]+(?:csbot|bot)$/gi, '');
+    const namedCheck = contact !== withoutBotName &&
+      (!withoutBotName || presenceCheck.test(withoutBotName) || greetingCheck.test(withoutBotName));
+    const mentionsMember = /(?:^|\s)@\d+\b/.test(turn.text);
+    const plainCheck = !mentionsMember && !quotedId && presenceCheck.test(contact);
+    const directCheck = (!mentionsMember && namedCheck) || (directReply &&
+      ((addressedBot && mentionOnly) || presenceCheck.test(contact) || greetingCheck.test(contact) || namedCheck));
+    if (directCheck || plainCheck) {
       const brand = this.platform === 'lubfy' ? 'LubFy' : 'WoteFy';
-      return text && messageLanguage(text) === 'en'
+      const response = messageLanguage(withoutBotName) === 'en' || withoutBotName === 'you there'
         ? `I’m here. How can I help you with ${brand}?`
         : `Nipo. Nikusaidie nini kuhusu ${brand}?`;
+      if (!directCheck && this.lastContribution?.text === response &&
+          turn.seenAt - this.lastContribution.seenAt < discussionRepeatInterval) return;
+      return response;
     }
     if (!text) return;
     if (botQuote && /(?:Generate vouchers|Add voucher)/i.test(botQuote.text) &&
