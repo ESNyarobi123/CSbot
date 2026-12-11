@@ -1856,6 +1856,14 @@ async function answer(
       return { body: instruction, memory: { ...memory, language, dashboardQuestion: 'pending_payment_details',
         support: { system, problem: newest.slice(0, 500), waitingFor: 'check', checkInstruction: instruction } } };
     }
+    if (!photo && /\b(?:wallet|walet|pochi)\b/i.test(newest) &&
+        /\b(?:pesa za wateja|malipo ya wateja|portal (?:inapokea|inapkea)|(?:guest|customer) payments?)\b/i.test(newest) &&
+        /\b(?:sizioni|sizion|sioni|hazionekani|haionekani|missing|not showing|don.t see)\b/i.test(newest)) {
+      return { body: say(
+        'Nimeelewa. Malipo ya mteja hayaonekani kwenye Wallet. Fungua historia ya malipo ya site husika na uangalie muamala mmoja. Niambie tarehe, kiasi na hali yake, au kama hauonekani kwenye historia pia.',
+        'I understand the customer payment is missing from Wallet. Check one transaction in the affected site’s payment history. Share its date, amount and status, or tell me if it is missing there too.'),
+        memory: { ...memory, language, dashboardQuestion: 'pending_balance_details' } };
+    }
     const unexpectedPayment = reportsUnauthorizedPayment(newest);
     if (!newSite && !unexpectedPayment && !quotationWords.test(newest)) {
       const prior = pendingPaymentHelp?.kind === 'balance' ? pendingPaymentHelp : undefined;

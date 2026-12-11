@@ -4083,3 +4083,12 @@ test('a browser error supplied after a screenshot gets a specific stage question
   assert.match(turn.body, /Wi-Fi portal.*checkout/);
   assert.deepEqual(turn.memory.support, support);
 });
+
+test('missing customer payments in Wallet stay separate from pending withdrawals', async () => {
+  for (const text of ['Kwasasa Pending hazipo ila pesa za wateja sizion kwa wallet',
+    'Habar PORTAL INAPKEA ELA ILA SIZION KWENY WALET WALA PAYMENT NOTIFICATION']) {
+    const turn = await say(text, { language: 'sw', system: 'wotefy', dashboardQuestion: 'pending_withdrawal_details' });
+    assert.match(turn.body, /historia ya malipo ya site.*tarehe, kiasi na hali/i);
+    assert.equal(turn.memory.dashboardQuestion, 'pending_balance_details');
+  }
+});
