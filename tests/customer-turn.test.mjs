@@ -3987,3 +3987,14 @@ test('a reseller asking to give a guest temporary free Wi-Fi gets single-voucher
   assert.match(known.body,/Generate vouchers.*vocha moja/);
   assert.equal(known.handoff,undefined);
 });
+
+
+test('a hotspot purchase with a deducted balance and no connection follows the payment status flow', async () => {
+  const report = 'Kuna mteja amenunua kifurushi ili ajiunge lakini salio limekatwa hajajiunga shida nini';
+  const initial = await say(report);
+  assert.match(initial.body, /status ya muamala kwenye portal au dashboard/);
+  assert.equal(initial.memory.support.waitingFor, 'check');
+  assert.equal(initial.handoff, undefined);
+  const next = await say('Pending', initial.memory);
+  assert.match(next.body, /tarehe na kiasi/);
+});
