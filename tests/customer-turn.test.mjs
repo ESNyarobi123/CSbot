@@ -2101,6 +2101,13 @@ test('a customer who asks to speak Kiswahili switches an English chat immediatel
   assert.match(turn.body, /kuendelea kwa Kiswahili/);
   assert.match((await say('Unaweza kuongea kiswahili', { language: 'en' })).body, /Kiswahili/);
   const support = {system:'wotefy',waitingFor:'problem'};
+  for (const phrase of ["I'm speaking swahili please", 'Tunaweza kuzungumza kiswahili?', 'I am writing in Kiswahili']) {
+    const switched = await say(phrase, { language: 'en', support });
+    assert.equal(switched.memory.preferredLanguage, 'sw');
+    assert.deepEqual(switched.memory.support, support);
+    assert.equal(switched.handoff, undefined);
+    assert.match(switched.body, /kuendelea kwa Kiswahili/);
+  }
   const chosen = await say('Kiswahil uhakika', {language:'en', support});
   assert.equal(chosen.memory.preferredLanguage,'sw');
   assert.deepEqual(chosen.memory.support,support);
