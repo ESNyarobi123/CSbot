@@ -4018,3 +4018,12 @@ test('an earlier explicit language request missing from memory still applies to 
   assert.equal(turn.memory.preferredLanguage, 'sw');
   assert.match(turn.body, /Unamaanisha subscription/);
 });
+
+test('a casual thank-you after a plan answer closes the turn naturally', async () => {
+  const history = [{ direction: 'outbound', body: 'Currently available plans for LubFy.' }];
+  for (const text of ['Oky thanks', 'Okay, thank you']) {
+    const result = await say(text, { language: 'en', system: 'lubfy' }, history);
+    assert.match(result.body, /you’re welcome/i);
+    assert.equal(result.handoff, undefined);
+  }
+});

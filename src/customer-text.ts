@@ -386,7 +386,7 @@ export function normalizedSmallTalk(text: string) {
     .replace(/\bmamb\b/g, 'mambo').replace(/\b(?:vp|vpp|vip)\b/g, 'vipi')
     .replace(/\b(?:pow|powa)\b/g, 'poa').replace(/\b(?:usku|usik)\b/g, 'usiku')
     .replace(/\b(?:kiongozi|bosi|kamanda|tajiri|mheshimiwa)\b/g, 'mkuu')
-    .replace(/\bkwema\b/g, 'salama').replace(/\bhellow\b/g, 'hello');
+    .replace(/\boky\b/g, 'okay').replace(/\bkwema\b/g, 'salama').replace(/\bhellow\b/g, 'hello');
 }
 
 export function conversationalReaction(text: string) {
@@ -415,7 +415,7 @@ export function smallTalkReply(text: string, say: (sw: string, en: string) => st
     if (/^(?:uko|mko)\s+(?:poa|safi|salama|vizuri)(?:\s+(?:je|mkuu|kaka))?[.!? ]*$/i.test(lower.trim())) {
       return say('Niko poa, asante! Nikusaidie nini leo?', 'I’m well, thanks! How can I help today?');
     }
-    if (/^(a[h]?sante|shukran|thank you|thanks|thx)\b/.test(lower.trim())) {
+    if (/^(?:(?:ok(?:ay)?|sawa|poa)[, ]+)?(?:a[h]?sante|shukran|thank you|thanks|thx)\b/.test(lower.trim())) {
       return say('Karibu sana!', 'You’re welcome!');
     }
     if (/\bshikamoo\b/.test(lower)) {
