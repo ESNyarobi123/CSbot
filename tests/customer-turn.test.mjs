@@ -4038,3 +4038,14 @@ test('a named device configuration from the support entry point is handled as se
   assert.equal(turn.memory.setup.family, 'cudy');
   assert.equal(turn.memory.setup.model.toLowerCase(), 'ap1300');
 });
+
+test('a pasted withdrawal card supplies the requested date and amount without including the fee or reserved amount', async () => {
+  const initial = await say('Nimewithdraw lakini bado pesa iko pending', { language: 'sw', system: 'wotefy' });
+  const card = 'TZS 24,000\n\nFee TZS 3,000 · reserved TZS 27,000\n\nPending review\n\n2026-12-11 09:05';
+  const turn = await say(card, initial.memory);
+  assert.equal(turn.handoff, true);
+  assert.match(turn.memory.lastSupport.checkResult, /Tarehe 2026-12-11 · Kiasi TZS 24,000 · Hali Pending review/);
+  assert.doesNotMatch(turn.memory.lastSupport.checkResult, /27,000|3,000/);
+  const follow = await say('Imekaa pending muda mrefu', { ...turn.memory, handoffPending: true });
+  assert.doesNotMatch(follow.body, /nini hasa kinachotokea/);
+});

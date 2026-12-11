@@ -54,7 +54,7 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (/^(?:(?:ndi(?:y)?o|yes|sawa|yes indeed)[,. ]+)?(?:(?:pesa|hela|fedha|salio) (?:ili|ime|zime|li|lime)katwa|nimekatwa|(?:the )?(?:money|funds|balance) (?:was|were|has been) deducted)(?:\s+(?:tayari|kwenye wallet|already|from my wallet))?[.! ]*$/i.test(followUp)) return 'debit_confirmed';
   if (/^(?:hakuna sms(?: yeyote| yoyote)?|sijapata (?:sms|ujumbe)(?: wowote)?|no sms(?: at all)?|i (?:didn.t|haven.t) (?:get|receive) (?:an? )?sms)[.! ]*$/i.test(followUp)) return 'no_receipt';
   if (/^(?:(?:na)?tak[ai]?\s+(?:itoke|ifike|zi(?:toke|fike))\s+(?:halk|haraka|sasa|mapema|leo)|(?:i need|i want) (?:it|the funds|the money) (?:now|today|urgently|as soon as possible))[.! ]*$/i.test(text.trim())) return 'urgent';
-  const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|imeonyesha|inaandika|imeandika|ipo|iko|bado|it says|it shows|it is|i see|still)\s+)*(pending|completed|imekamilika)(?:\s+(?:(?:ni )?mu?da mrefu(?: sasa)?|(?:for )?a long time|naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
+  const status = /^(?:(?:ujumbe (?:upo|ni)|naona|inaonyesha|imeonyesha|inaandika|imeandika|ipo|iko|bado|imekaa|it says|it shows|it is|i see|still)\s+)*(pending|completed|imekamilika)(?:\s+(?:(?:ni )?mu?da mrefu(?: sasa)?|(?:for )?a long time|naona|mkuu|kaka|boss))?[.! ]*$/i.exec(text.trim())?.[1].toLowerCase();
   if (status) return status === 'pending' ? 'pending_status' : 'completed_status';
   if (supportSystemAnswer(text)) return 'report';
   if (photo && (/^\s*(?:\[WhatsApp (?:image|album)\]\s*)+$/i.test(text) ||
@@ -171,6 +171,20 @@ export function paymentDetailsForReview(text: string, question?: string) {
   if (question !== 'pending_withdrawal_details' && question !== 'pending_payment_details' && question !== 'pending_balance_details') return;
   const details = paymentDisputeDetails(text);
   if (/\bTarehe\b.*\bKiasi\b/.test(details)) return details;
+  if (question === 'pending_withdrawal_details') {
+    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const amount = /^(?:TZS|TSH|USD|KES|UGX)\s+\d+(?:,\d{3})*(?:\.\d{1,2})?$/i;
+    const date = /^(\d{4}-\d{2}-\d{2})[ T]\d{2}:\d{2}$/;
+    const dates = lines.flatMap(line => date.exec(line)?.[1] ?? []);
+    if (amount.test(lines[0] ?? '') && lines.filter(line => amount.test(line)).length === 1 &&
+        lines.some(line => /^fee\b.*\breserved\b/i.test(line)) &&
+        lines.filter(line => /^pending review$/i.test(line)).length === 1 && dates.length === 1) {
+      const timestamp = Date.parse(dates[0]);
+      if (Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === dates[0]) {
+        return `Tarehe ${dates[0]} · Kiasi ${lines[0]} · Hali Pending review`;
+      }
+    }
+  }
   const shortReply = /^\s*(?:(?:tarehe|date)\s*:?\s+)?(\d{4}-\d{2}-\d{2}|\d{1,2}[ ./-](?:\d{1,2}|[a-z]{3,9})[ ./-]\d{2,4})[, ]+(?:(?:kiasi|amount)\s*:?\s+)?((?:TZS|TSH|USD|KES|UGX)\s*\d[\d,.]*|\d[\d,.]*\s*(?:TZS|TSH|USD|KES|UGX))\s*[.!]?\s*$/i.exec(text);
   if (shortReply) return `Tarehe ${shortReply[1]} · Kiasi ${shortReply[2].replace(/[.!]+$/, '')}`;
 }
