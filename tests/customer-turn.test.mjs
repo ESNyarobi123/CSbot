@@ -4008,3 +4008,13 @@ test('a withdrawal history question in a screenshot caption uses the prior suppo
   assert.equal(turn.memory.dashboardQuestion, 'pending_withdrawal_details');
   assert.equal(turn.handoff, undefined);
 });
+
+test('an earlier explicit language request missing from memory still applies to the next question', async () => {
+  const history = [
+    { direction: 'inbound', body: "I'm speaking swahili please" },
+    { direction: 'outbound', body: 'Your support request has been received.' },
+  ];
+  const turn = await say('I need package of stuff in my account', { language: 'en', system: 'lubfy' }, history);
+  assert.equal(turn.memory.preferredLanguage, 'sw');
+  assert.match(turn.body, /Unamaanisha subscription/);
+});

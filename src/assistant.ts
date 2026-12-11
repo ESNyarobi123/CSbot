@@ -349,7 +349,7 @@ Use site_selection if the newest message asks where to start selling Wi-Fi or de
 Use support when the customer says their system or device has a problem, even if the first report is vague. While supportStep is active, an observation or error message usually answers the pending support question. Clearly stated new sales questions and requests for a person can change the topic.
 Return the device identity as query only when the customer supplied it. For a reference to the remembered product, leave the query empty.
 plan requires the customer to specify the kind: subscription for operator software, wifi for end-user internet, bundle for equipment + services.
-Use ambiguous_package if kind is unclear. Do not invent a site name. Distinguish asking how payments work from explicitly asking to pay for their purchase.
+Use ambiguous_package if kind is unclear. Naming a platform or saying the package is for their account does not establish the kind. Carry a known kind forward only when the newest message clearly follows an earlier package discussion. Do not invent a site name. Distinguish asking how payments work from explicitly asking to pay for their purchase.
 Use payment_reported when a customer tells Connect Solution they paid for their own purchase and ready_to_pay for explicit intent to pay. A successful checkout test on the operator's own hotspot is a diagnostic result (dashboard_help, sales_demand), even if the operator performed the test themselves. Use human for requests to speak to staff.
 If memory.hasCompleteOrder is true and the customer clearly requests a printable or shareable document for this same order, use document_preview even if they never name the document type. Asking about price, changing items, or requesting delivery to someone else is not document_preview.
 Not everyone who writes here is buying. A greeting or small talk ("mambo", "vipi", "poa", "hi") is answered in the same friendly register with no pitch and no equipment question; only what they say next decides whether they are a customer.
@@ -1403,6 +1403,11 @@ async function answer(
     delete memory.alternativePhotos;
     delete memory.priceNegotiation;
     history = [];
+  }
+  if (!onlyDetect && !memory.preferredLanguage) {
+    const preference = history.slice(-12).reverse().filter(line => line.direction === 'inbound')
+      .map(line => languagePreference(line.body)).find(Boolean);
+    if (preference) memory.preferredLanguage = preference;
   }
   const pendingDashboard = memory.dashboardQuestion ?? (!onlyDetect && !photo ? passwordScopeFromHistory(history) : undefined);
   const pendingExpansion = memory.omadaExpansion;
