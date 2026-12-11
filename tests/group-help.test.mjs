@@ -163,3 +163,10 @@ test('a delayed voucher reply retains the quoted instructions after a reconnect'
     assert.match(reply, platform === 'wotefy' ? /Packages.*Vouchers/ : /LubFy.*Packages/);
   }
 });
+
+test('a phone joining Wi-Fi without internet gets a connectivity check in either group', () => {
+  for (const system of ['wotefy', 'lubfy']) {
+    const reply = groupHelp('Inajiunga vizuri ila hakuna internet', system, true);
+    assert.match(reply, /simu.*(?:moja|nyingine)/i);
+  }
+});

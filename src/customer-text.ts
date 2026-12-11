@@ -86,6 +86,7 @@ const fundsLeft = /\b(?:hela|pesa|fedha)\s+(?:inaenda|imeenda|zimeenda|ina(?:kat
 export function wifiConnectedWithoutInternet(text: string) {
   return /\b(?:connected[,. ]+(?:(?:but )?no|without) internet(?: access)?|connects? (?:to (?:the )?wi-?fi )?(?:but (?:has )?no|without) internet|(?:i|zi|wa)?meunganishwa (?:kwenye wi[ -]?fi )?(?:lakini )?(?:bila|hakuna|haina|hazina) (?:intaneti|mtandao)|(?:ina|wana)connect (?:kwenye wi[ -]?fi )?(?:ila|lakini) ha(?:i|wa)pat(?:i)? (?:internet|intaneti|mtandao))\b/i.test(text) ||
     /\b(?:wi[ -]?fi?|waif) (?:inafunguka|inaungana|ina(?:jiunga|connect))\s+(?:ila|lakini)\s+(?:h?aisomi|h?aitumiki|h?aifanyi kazi|h?aipati (?:intaneti|internet))\b/i.test(text) ||
+    /\b(?:ina|zina|una|wana)(?:jiunga|unganishwa)(?: vizuri)?(?: kwenye wi[ -]?fi)? (?:ila|lakini) (?:hakuna|haina|hazina) (?:intaneti|internet)\b/i.test(text) ||
     /\b(?:watu|wateja|simu)\b[^.!?]{0,24}\b(?:nilio\s*waunga|niliowaunganisha|wameunganishwa)\b[^.!?]{0,16}\b(?:intan[ea]ti?|internet)\s+h?aifanyi\b/i.test(text);
 }
 
