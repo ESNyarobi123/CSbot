@@ -3781,10 +3781,10 @@ async function answer(
     return result(guide ? [guide.content, guide.source_url].filter(Boolean).join('\n') : say('Timu inaweza kukusaidia kuanza usajili kwenye ' + system + '.', 'Our team can help you register for ' + system + '.'), guide ? {} : { handoff: true });
   }
   const shoppingText = photo ? newest.replace(/\[WhatsApp (?:image|album)\]/gi, '') : newest;
-  const shoppingNow = (purchaseWords.test(shoppingText) || (memory.product && cableWords.test(newest) && !coverageQuestion(newest)) ||
+  const shoppingNow = (stockModel || purchaseWords.test(shoppingText) || (memory.product && cableWords.test(newest) && !coverageQuestion(newest)) ||
     (deviceQuery(newest) && /\b(?:nahitaji|nataka|need|buy)\b/i.test(newest))) && !supportQuestion(newest)
     && !emailOf(newest) && (!systemFrom(newest) || namesNewDevice(newest) || Boolean(deviceQuery(newest)));
-  if (shoppingNow && memory.support) delete memory.support;
+  if (shoppingNow && memory.support && !stockModel) delete memory.support;
   const lateEmail = emailOf(newest);
   if (!onlyDetect && lateEmail && memory.handoffPending && memory.lastSupport?.problem && !memory.lastSupport.email &&
       memory.supportUpdate?.status !== 'resolved' &&

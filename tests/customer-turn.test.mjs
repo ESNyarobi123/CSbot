@@ -3961,3 +3961,12 @@ test('extending the existing access point recovers the original request after a 
   assert.ok(resumed.memory.coverageExtension);
   assert.match(resumed.body,/access point.*how far/is);
 });
+
+test('an explicit named stock question can be answered while a technical case remains open', async () => {
+  const support = { system:'lubfy', problem:'Portal haifunguki', waitingFor:'check' };
+  const productOptions = [{id:'ruijie-demo',name:'Ruijie 6262 ax3000',price:'485000'}];
+  const result = await say('Mna Ap ya Ruijie 6262 ax3000?', {support,productOptions});
+  assert.match(result.body,/Ruijie.*6262|bei.*bidhaa|katalogi|stock/i);
+  assert.doesNotMatch(result.body,/Hatua za mwanzo kwenye LubFy|Portal haifunguki/);
+  assert.deepEqual(result.memory.support,support);
+});
