@@ -173,6 +173,8 @@ export function symptomOf(text: string) {
   if (/\b(?:kununua|anununua|atanunua|buy(?:ing)?|purchas\w*)\b.{0,36}\b(?:kifurushi|vifu(?:ru)?shi|vocha|voucher|packages?)\b/i.test(line) &&
       /\b(?:(?:ina|kina|vina)\s*sumbua|kinakataa|inakataliwa|inakataa|kinagoma|anakosa intaneti|haunganishwi|fails?|can.t connect|doesn.t connect|gets? stuck|declined)\b/i.test(line)) return 'voucher_purchase';
   if (trialFailure.test(line) && failure.test(line)) return 'trial';
+  if (/\b(?:wanatolewa|anatolewa|tunatolewa|natolewa)\b.{0,42}\b(?:mfumo|portal|wi-?fi|mtandao)\b/i.test(line) &&
+      /\b(?:kabla ya muda|muda haujaisha|muda wao haujaisha)\b/i.test(line)) return 'voucher_session';
   if (/\b(?:vouchers?|vocha)\b/i.test(line) &&
       /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:dai|omba).{0,18}tena|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
   if (/\b(?:mtandao|intaneti|wi-?fi|internet|connection)\b.{0,24}\b(?:unayumba|inayumba|hautulii|haitulii|is unstable|keeps fluctuating)\b/i.test(line)) return 'intermittent_connection';

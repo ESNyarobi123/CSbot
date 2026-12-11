@@ -4060,3 +4060,10 @@ test('a guest who paid twice and cannot connect is asked about both payment reco
   assert.match(reviewed.memory.lastSupport.checkResult, /2026-12-11.*2026-12-12/);
   assert.match(reviewed.memory.lastSupport.problem, /mara mbili/);
 });
+
+test('an address to the assistant does not hide a report of guests losing access early', async () => {
+  const turn = await say('Akili mnemba upo hapa kutisaidia watu wanalalami wanatolewa kwenye mfumo kabla ya muda wao',
+    { language: 'sw', systemInUse: 'wotefy' });
+  assert.doesNotMatch(turn.body, /Mimi ni CSbot/);
+  assert.match(turn.body, /muda.*(?:kifurushi|vocha)/s);
+});
