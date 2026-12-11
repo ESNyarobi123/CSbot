@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
-import { messageLanguage, symptomOf, systemFrom } from './customer-text.js';
+import { messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { dashboardHelp, dashboardTopic } from './dashboard-help.js';
 import { firstSupportStep } from './support.js';
 
@@ -11,6 +11,7 @@ const publicTopics = new Set([
   'qr', 'portal_qr', 'join_wifi_qr', 'voucher_creation', 'voucher_availability',
   'portal_packages', 'package_change', 'package_speed', 'speed_change',
 ]);
+const resolved = /\b(?:nimefanikiwa|nimeshatatua|imetatuliwa|tayari (?:inafanya kazi|imefunguka)|(?:it.s|it is) working now|already (?:fixed|resolved))\b/i;
 
 export function publicGroupText(text: string) {
   return !/\b(?:otp|pin|password|nenosiri|secret|token|wallet|salio|withdraw\w*|muamala|invoice|nimelipa|nimeshalipa)\b/i.test(text) &&
@@ -22,8 +23,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
   const problemReport = /\b(?:haifunguki|haiji|haionekani|haiconnect|haifanyi kazi|not working|doesn.t open)\b/i.test(text);
   const requestingAction = /\b(?:nataka|nahitaji|ningependa|i (?:want|need) to|we (?:want|need) to)\b/i.test(text);
-  const resolved = /\b(?:nimefanikiwa|nimeshatatua|imetatuliwa|tayari (?:inafanya kazi|imefunguka)|(?:it.s|it is) working now|already (?:fixed|resolved))\b/i.test(text);
-  if (resolved && !question && !addressedBot) return;
+  if (resolved.test(text) && !question && !addressedBot) return;
   if (!publicGroupText(text)) return;
   const statedSystem = systemFrom(text);
   if (statedSystem && statedSystem !== platform) return;
@@ -112,6 +112,22 @@ const clarifications = {
   ask_goal: ['Unataka Wi-Fi hiyo itumike wapi na kwa matumizi gani?', 'Where will the Wi-Fi be used, and what do you want it to do?'],
 } as const;
 
+const contactCheck = /^(?:upo(?: hapa| online)?|uko (?:hapa|online|salama|poa)|are you (?:there|online)|(?:are )?you there|(?:hi+|hey+|hello+|mambo+|vipi|niaje|habari(?: yako)?|hujambo|shikamoo))$/i;
+const helpRequest = /\b(?:naomba (?:msaada|kusaidiwa)|nahitaji msaada|nisaidie(?:ni)?|(?:i|we) need help|(?:can|could) you help(?: me)?|please help(?: me)?)\b/i;
+const supportTopic = /\b(?:lub[ -]?fy|wote[ -]?fy|wi[ -]?fi|hotspot|portal|vocha|vouchers?|dashboard|routers?|mikrotik|omada|comfast|kifurushi|vifurushi|access points?)\b/i;
+const supportProblem = /\b(?:nimeshindwa|nashindwa|nimekwama|nakwama|(?:nina|kuna|napata) (?:tatizo|shida)|haifanyi kazi|not working|(?:i(?:'m| am)|we(?:'re| are)) stuck|(?:i|we) (?:can.t|cannot))\b/i;
+
+function clarificationFallback(text: string, direct: boolean) {
+  if (resolved.test(text) || /\b(?:malipo|payments?|payouts?|refunds?|billing|subscriptions?)\b/i.test(text)) return;
+  const request = helpRequest.test(text);
+  const standaloneRequest = request && !text.replace(helpRequest, '').replace(/\b(?:jamani|tafadhali|please)\b|[\s,.!?]/gi, '');
+  const technicalIssue = supportTopic.test(text) && (request || supportProblem.test(text) || (direct && text.includes('?')));
+  const stuck = direct && /^(?:(?:hapo|hapa|bado)\s+)?(?:nimeshindwa|nashindwa|nimekwama|nakwama|i(?:'m| am) stuck)[?!. ]*$/i.test(text);
+  if (standaloneRequest || technicalIssue || stuck) {
+    return clarifications.ask_stage[messageLanguage(text) === 'en' ? 1 : 0];
+  }
+}
+
 function discussionText(value: string) {
   const text = value.replace(/(^|\s)@\d+\b/g, '$1').replace(/\s+/g, ' ').trim();
   if (!text || !publicGroupText(text) || /https?:\/\/|\b(?:code ya vocha|voucher code|mac address)\b/i.test(text)) return;
@@ -147,11 +163,20 @@ export class GroupDiscussion {
 
   async suggest(turn: GroupTurn, quotedId?: string, addressedBot = false, decide = deepseekJson) {
     const text = discussionText(turn.text);
-    if (!text || (systemFrom(text) && systemFrom(text) !== this.platform)) return;
+    const statedSystem = text && systemFrom(text);
+    if (statedSystem && statedSystem !== this.platform) return;
     const recent = this.turns.filter(line => line.seenAt >= turn.seenAt - contextAge && line.id !== turn.id);
     const botQuote = recent.find(line => line.bot && line.id === quotedId);
     const replyToBot = Boolean(botQuote);
     const directReply = addressedBot || replyToBot;
+    const mentionOnly = /^\s*@\d+[?!. ]*\s*$/.test(turn.text);
+    if ((addressedBot && mentionOnly) || (directReply && text && contactCheck.test(normalizedSmallTalk(text).replace(/[?!. ]+$/, '')))) {
+      const brand = this.platform === 'lubfy' ? 'LubFy' : 'WoteFy';
+      return text && messageLanguage(text) === 'en'
+        ? `I’m here. How can I help you with ${brand}?`
+        : `Nipo. Nikusaidie nini kuhusu ${brand}?`;
+    }
+    if (!text) return;
     if (botQuote && /(?:Generate vouchers|Add voucher)/i.test(botQuote.text) &&
         dashboardTopic(text, 'voucher_creation_package') === 'voucher_creation_package') {
       const english = messageLanguage(text) === 'en' || !messageLanguage(text) && /^(?:In |Open )/i.test(botQuote.text);
@@ -184,6 +209,9 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
           ? 'Which of the two things I asked about are you seeing?'
           : 'Kati ya hizo hali nilizotaja, ni ipi unaiona?';
       }
+      const fallback = clarificationFallback(text, directReply);
+      if (fallback && fallback !== botQuote?.text && (directReply || this.lastContribution?.text !== fallback ||
+          turn.seenAt - this.lastContribution.seenAt >= discussionRepeatInterval)) return fallback;
       return;
     }
     const say = (sw: string, en: string) => result.language === 'en' ? en : sw;

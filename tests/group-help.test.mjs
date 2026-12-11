@@ -57,11 +57,44 @@ test('group discussion skips private content, stale context and low-confidence c
       assert.doesNotMatch(prompt, /Nahitaji vocha/);
       return { topic: 'none', language: 'sw', confidence: 1 };
     }), undefined);
-  assert.equal(await group.suggest({ id: '5', member: 'b', text: 'Nimekwama kwenye portal', seenAt: 503000 }, undefined, false,
+  assert.equal(await group.suggest({ id: '5', member: 'b', text: 'Labda ni portal hiyo', seenAt: 503000 }, undefined, false,
     async ({ prompt }) => {
       assert.doesNotMatch(prompt, /1234|Nahitaji vocha/);
       return { topic: 'portal_error', language: 'sw', confidence: 0.5 };
     }), undefined);
+});
+
+test('direct mentions can confirm the bot is available without a classifier call', async () => {
+  const noClassifier = async () => assert.fail('A direct ping should be answered without the classifier');
+  const lubfy = new GroupDiscussion('lubfy');
+  const wotefy = new GroupDiscussion('wotefy');
+  assert.equal(await lubfy.suggest({ id: '1', member: 'a', text: '@1234567890 Upo?', seenAt: 1000 }, undefined, true, noClassifier),
+    'Nipo. Nikusaidie nini kuhusu LubFy?');
+  assert.equal(await lubfy.suggest({ id: '2', member: 'a', text: '@1234567890', seenAt: 2000 }, undefined, true, noClassifier),
+    'Nipo. Nikusaidie nini kuhusu LubFy?');
+  assert.equal(await wotefy.suggest({ id: '3', member: 'a', text: 'Are you there? @1234567890', seenAt: 3000 }, undefined, true, noClassifier),
+    'I’m here. How can I help you with WoteFy?');
+  assert.equal(await lubfy.suggest({ id: '4', member: 'a', text: '@1234567890', seenAt: 4000 }, undefined, false, noClassifier), undefined);
+  assert.equal(await lubfy.suggest({ id: '5', member: 'a', text: '', seenAt: 5000 }, undefined, true, noClassifier), undefined);
+});
+
+test('clear support requests get a clarification when the classifier has no usable answer', async () => {
+  const noAnswer = async () => undefined;
+  const none = async () => ({ topic: 'none', language: 'sw', confidence: 1 });
+  const uncertain = async () => ({ topic: 'portal_error', language: 'en', confidence: 0.4 });
+  const group = new GroupDiscussion('lubfy');
+  const ask = (id, text, addressed, decide) => group.suggest({ id: String(id), member: String(id), text, seenAt: id * 1000 }, undefined, addressed, decide);
+  assert.match(await ask(1, 'Jamani, naomba msaada', false, noAnswer), /unakwama hatua gani/);
+  assert.match(await ask(2, 'Nimekwama kwenye portal', false, none), /unakwama hatua gani/);
+  assert.equal(await ask(3, '@1234567890 I need help with the portal', true, uncertain), 'Which step are you getting stuck on?');
+  for (const [id, text, addressed] of [
+    [4, 'Habari za jioni', false], [5, '@1234567890 Asante', true], [6, 'Hakuna shida kwenye Wi-Fi', false],
+    [7, 'Naomba msaada wa kupika', false], [8, 'Nimekwama kwenye portal ya WoteFy', true],
+    [9, 'Naomba msaada na portal, email yangu ni a@example.com', true], [10, 'Naomba msaada wa malipo ya LubFy', true],
+    [11, 'Nimekwama kwenye portal lakini nimeshatatua', false],
+  ]) {
+    assert.equal(await ask(id, text, addressed, none), undefined, text);
+  }
 });
 
 test('proactive contributions do not repeat the same advice during an active discussion', async () => {
