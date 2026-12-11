@@ -288,6 +288,19 @@ export function reportsWifiIssueAtDistance(text: string, wifiContext = false) {
     /\b(?:li(?:na|me)goma|ina(?:kata|goma|potea)|lina(?:potea|katika)|ha(?:i|li)(?:onekani|kubali|unganishwi)|drops?|disconnect\w*|disappears?|won.t connect|can.t connect|stops working)\b/i.test(text);
 }
 
+export function wifiReachReport(text: string) {
+  const network = /\b(?:wi[ -]?fi|mawimbi|signal|access point|ap)\b/i.test(text);
+  const range = /\b(?:radius|coverage|umbali|mita|meters?|metres?|\d+\s*m\b)/i.test(text);
+  const short = /\b(?:haifiki|haifikii|hayafiki|inafika (?:tu|mpaka)|(?:only|pnly) (?:reach(?:es|ing)?|covers?)|(?:isn.?t|doesn.?t|won.?t|cannot|can.?t|not) (?:(?:(?:my|our|the) )?(?:wi[ -]?fi|signal|access point|ap|it) )?(?:reaching|reach|covering|cover))\b/i.test(text);
+  return network && range && short;
+}
+
+export function wifiReachCheck(say: Say) {
+  return say(
+    'Tuanze kwa kutenganisha umbali wa mawimbi na tatizo la kuunganishwa. Wi-Fi ikifanya kazi karibu na access point, kagua sehemu unayotaka ifike. Je, jina la Wi-Fi linapotea kabisa, au linaonekana lakini simu haiunganishwi?',
+    'Let’s narrow down whether this is signal coverage or a connection problem. If Wi-Fi works near the access point, check the spot you want to cover. Does the network name disappear there, or is it still visible but the phone cannot connect?');
+}
+
 export function wifiIssueAtDistanceCheck(say: Say) {
   return say(
     'Nimeelewa, tatizo linajitokeza ukisogea mbali. Angalia orodha ya Wi-Fi ukiwa pale linapotokea. Je, jina la Wi-Fi linapotea kabisa, au bado linaonekana lakini simu inashindwa kuunganishwa?',

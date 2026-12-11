@@ -3920,3 +3920,20 @@ test('Portuguese Wi-Fi sharing and sales questions get practical onboarding even
   assert.match(sharing.body,/Ligue um ponto de acesso/);
   assert.doesNotMatch(sharing.body,/I want to answer/);
 });
+
+test('Wi-Fi that falls short of the expected radius starts a coverage check without opening the POS', async () => {
+  for (const text of ['Why isnt my wifi reaching 100m?', 'Mbona Wi-Fi yangu haifiki mita 100?']) {
+    const response = await say(text,{});
+    assert.equal(response.memory.support?.wifiDistanceCheck,true);
+    assert.doesNotMatch(response.body,/POS|katalogi|catalog/);
+    assert.match(response.body,/jina la Wi-Fi linapotea|network name disappear/);
+    const observation = await say('It disappears',response.memory);
+    assert.match(observation.body,/another phone.*wall or other obstacle|simu nyingine.*ukuta au kizuizi/);
+  }
+  const follow = await say('From the Access point',{language:'en'}, [
+    {direction:'inbound',body:'My Wi-Fi is only reaching 50m and I need it to reach 100m'},
+    {direction:'outbound',body:'Is that measured from the router?'},
+  ]);
+  assert.match(follow.body,/signal coverage.*spot you want to cover/);
+  assert.match(follow.memory.support.problem,/50m/);
+});
