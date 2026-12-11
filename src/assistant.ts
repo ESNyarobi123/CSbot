@@ -26,7 +26,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -2576,7 +2576,7 @@ async function answer(
     }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     const paymentSystem = systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '';
-    const paymentAnswer = !photo && !quotationWords.test(newest) && paymentHelp(
+    const paymentAnswer = (!photo || asksWithdrawalHistory(newest, previousReply)) && !quotationWords.test(newest) && paymentHelp(
       newest, previousReply, paymentSystem, say, pendingPaymentHelp, () => {
         const withdrawalCase = openWithdrawalCase(memory);
         const lastSystem = withdrawalCase?.system || memory.system || memory.systemInUse;

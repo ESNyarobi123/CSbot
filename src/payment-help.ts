@@ -266,6 +266,11 @@ export type PaymentHelpContext = {
 };
 
 /** Explain collection and payout from the customer's point in the payment flow. */
+export function asksWithdrawalHistory(text: string, previousReply: string) {
+  return /\b(?:historia|history)\b/i.test(text) && /\b(?:wapi|sehemu gani|menyu gani|where|which menu)\b/i.test(text)
+    && (withdrawal.test(text) || withdrawal.test(previousReply));
+}
+
 export function paymentHelp(
   text: string, previousReply: string, system: ReturnType<typeof systemFrom>, say: Say,
   pending?: PaymentHelpContext, payoutPending?: () => boolean,
@@ -277,7 +282,7 @@ export function paymentHelp(
     ({ body, pending: { kind, system }, review });
   const asksWithdrawalLocation = withdrawal.test(text) && !fundsArrival.test(text) && !fees.test(text) &&
     /\b(?:wapi|sehemu gani|menyu gani|menu gani|where (?:is|are|do i find|can i find)|which menu)\b/i.test(text);
-  if (!reportedIssue.test(text) && (asksWithdrawalLocation ||
+  if (!reportedIssue.test(text) && (asksWithdrawalLocation || asksWithdrawalHistory(text, previousReply) ||
       pending?.kind === 'withdrawal_navigation' && supportSystemAnswer(text))) {
     system ||= withdrawal.test(previousReply) ? systemFrom(previousReply) : '';
     if (!system) return answer(say('Unaitafuta sehemu ya kutoa pesa kwenye WoteFy au LubFy?',

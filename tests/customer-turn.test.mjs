@@ -3998,3 +3998,13 @@ test('a hotspot purchase with a deducted balance and no connection follows the p
   const next = await say('Pending', initial.memory);
   assert.match(next.body, /tarehe na kiasi/);
 });
+
+test('a withdrawal history question in a screenshot caption uses the prior support reply', async () => {
+  const memory = { language: 'sw', system: 'lubfy', dashboardQuestion: 'pending_withdrawal_details' };
+  const history = [{ direction: 'outbound', body: 'Fungua historia ya kutoa pesa kwenye Wallet na uchague muamala huo.' }];
+  const turn = await customerTurn(client, chat(memory), 'Hiyo historia naingia wapi?', history, false, { count: 1 });
+  assert.match(turn.body, /Payments → Withdraw/);
+  assert.match(turn.body, /Wallet → Withdraw/);
+  assert.equal(turn.memory.dashboardQuestion, 'pending_withdrawal_details');
+  assert.equal(turn.handoff, undefined);
+});
