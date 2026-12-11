@@ -159,11 +159,11 @@ class Session {
         log.info({ account: this.account.id, platform, fromMe: Boolean(message.key.fromMe),
           hasContent: Boolean(message.message) }, 'WhatsApp help group message received');
       }
-      if (historical || recovered || message.key.fromMe) return;
+      if (historical || message.key.fromMe) return;
       if (this.account.alert_group_jids.includes(rawJid)) {
-        await this.consumeAlertGroupReply(socket, message, rawJid, id);
+        if (!recovered) await this.consumeAlertGroupReply(socket, message, rawJid, id);
       } else if (platform) {
-        await this.consumeHelpGroupQuestion(socket, message, rawJid, id, platform, receivedAt);
+        await this.consumeHelpGroupQuestion(socket, message, rawJid, id, platform, receivedAt, recovered);
       }
       return;
     }
@@ -225,11 +225,11 @@ class Session {
     await socket.readMessages([message.key]).catch(() => undefined);
   }
 
-  private async consumeHelpGroupQuestion(socket: Socket, message: WAMessage, jid: string, id: string, platform: GroupPlatform, receivedAt: number) {
+  private async consumeHelpGroupQuestion(socket: Socket, message: WAMessage, jid: string, id: string, platform: GroupPlatform, receivedAt: number, recovered: boolean) {
     const elapsed = receivedAt - Number(message.messageTimestamp) * 1000;
     const skip = (reason: string) => log.info({ account: this.account.id, platform, reason },
       'WhatsApp help group message skipped');
-    if (!Number.isFinite(elapsed) || elapsed < -30_000 || elapsed > 300_000) return skip('timestamp_outside_live_window');
+    if (!Number.isFinite(elapsed) || elapsed < -30_000 || (!recovered && elapsed > 300_000)) return skip('timestamp_outside_live_window');
     const content = normalizeMessageContent(message.message);
     const imageMessage = content?.imageMessage;
     const audioMessage = content?.audioMessage;
@@ -254,6 +254,7 @@ class Session {
       if (quotedText) state.discussion.restoreBotQuote(quotedId, quotedText, receivedAt);
     }
     const replyToBot = quotedBot || state.discussion.isBotReply(quotedId, receivedAt);
+    if (recovered && !replyToBot) return skip('recovered_without_bot_quote');
     const addressedBot = replyToBot || (context?.mentionedJid?.some(isSelf) ?? false);
     const turn = { id, member: message.key.participantAlt ?? message.key.participant ?? id,
       text: body, seenAt: Date.now() };
@@ -600,8 +601,8 @@ class Session {
           recentInbound += 1;
           if (recovered) recoveredInbound += 1;
         }
-        if (recovered) recoveredMessages.push(message);
-        else this.onEvent(() => this.consume(socket, message, historical, false, receivedAt), Boolean(jid && this.account.help_groups[jid]));
+        if (recovered && !platform) recoveredMessages.push(message);
+        else this.onEvent(() => this.consume(socket, message, historical, recovered, receivedAt), Boolean(platform));
       }
       // Index staff messages in the same catch-up batch before considering a delayed reply.
       for (const message of recoveredMessages) this.onEvent(() => this.consume(socket, message, false, true));
