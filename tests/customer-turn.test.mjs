@@ -4049,3 +4049,14 @@ test('a pasted withdrawal card supplies the requested date and amount without in
   const follow = await say('Imekaa pending muda mrefu', { ...turn.memory, handoffPending: true });
   assert.doesNotMatch(follow.body, /nini hasa kinachotokea/);
 });
+
+test('a guest who paid twice and cannot connect is asked about both payment records', async () => {
+  const turn = await say('Mteja analipia mara mbili na hai mkonekt', { language: 'sw', systemInUse: 'wotefy' });
+  assert.match(turn.body, /miamala yote miwili.*tarehe na kiasi/is);
+  assert.equal(turn.memory.dashboardQuestion, 'pending_payment_details');
+  assert.equal(turn.memory.support.system, 'wotefy');
+  const reviewed = await say('Tarehe 2026-12-11 Kiasi TZS 500\nTarehe 2026-12-12 Kiasi TZS 500', turn.memory);
+  assert.equal(reviewed.handoff, true);
+  assert.match(reviewed.memory.lastSupport.checkResult, /2026-12-11.*2026-12-12/);
+  assert.match(reviewed.memory.lastSupport.problem, /mara mbili/);
+});

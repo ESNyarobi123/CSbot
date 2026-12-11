@@ -26,7 +26,7 @@ import {
 } from './customer-text.js';
 import { asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1842,6 +1842,14 @@ async function answer(
         'Let’s start with the busiest areas. How many people do you expect online at the same time?'),
       memory: { ...memory, language } };
     }
+    if (!photo && duplicatePaymentWithoutAccess(newest)) {
+      const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system;
+      const instruction = say(
+        'Nimeelewa kuwa mteja amelipa mara mbili na bado hajaunganishwa. Kwenye historia ya malipo, je miamala yote miwili inaonekana imekamilika, au mmoja bado unasubiri? Tuma tarehe na kiasi cha kila muamala ili timu ifuatilie.',
+        'I understand the guest paid twice and still cannot connect. In payment history, do both transactions show as completed, or is one still pending? Share the date and amount of each transaction so the team can trace them.');
+      return { body: instruction, memory: { ...memory, language, dashboardQuestion: 'pending_payment_details',
+        support: { system, problem: newest.slice(0, 500), waitingFor: 'check', checkInstruction: instruction } } };
+    }
     const unexpectedPayment = reportsUnauthorizedPayment(newest);
     if (!newSite && !unexpectedPayment && !quotationWords.test(newest)) {
       const prior = pendingPaymentHelp?.kind === 'balance' ? pendingPaymentHelp : undefined;
@@ -2071,7 +2079,11 @@ async function answer(
     const paymentReviewQuestion = pendingDashboard ?? (pointsToWithdrawalEvidence ||
       withdrawalStatus === 'screenshot' ||
       !newSite && !photo && previousRequest && pendingWithdrawalTurn(previousRequest) ? 'pending_withdrawal_details' : undefined);
-    const typedDetails = paymentDetailsForReview(newest, paymentReviewQuestion);
+    const reviewingDuplicate = paymentReviewQuestion === 'pending_payment_details' && memory.support?.problem &&
+      duplicatePaymentWithoutAccess(memory.support.problem);
+    const separatePayments = reviewingDuplicate ? newest.split(/\r?\n/)
+      .map(line => paymentDetailsForReview(line, paymentReviewQuestion)).filter(Boolean) : [];
+    const typedDetails = separatePayments.length === 2 ? separatePayments.join(' / ') : paymentDetailsForReview(newest, paymentReviewQuestion);
     if (!typedDetails && paymentReviewQuestion === 'pending_withdrawal_details' &&
         /\b(?:tarehe|date)\s*(?:ni\s+|is\s+)?[:=]?\s*\d{1,2}[ ./-]\d{1,2}[ ./-]\d{5,}\b/i.test(newest) &&
         /\bKiasi\b/.test(paymentDisputeDetails(newest))) {
@@ -2108,7 +2120,7 @@ async function answer(
     if (paymentDetails || imageNeedsManualReview) {
       if (paymentReviewQuestion === 'pending_payment_details') delete memory.billingAccess;
       const payout = paymentReviewQuestion === 'pending_withdrawal_details';
-      const voucher = paymentReviewQuestion === 'pending_payment_details' && (voucherCheckoutContext(newest, memory.support) ||
+      const voucher = paymentReviewQuestion === 'pending_payment_details' && (reviewingDuplicate || voucherCheckoutContext(newest, memory.support) ||
         Boolean(memory.support?.paymentStatus && symptomOf(memory.support.problem ?? '') === 'access_payment'))
         ? memory.support : undefined;
       const completedWithdrawal = payout &&

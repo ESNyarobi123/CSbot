@@ -233,6 +233,12 @@ export function voucherCheckoutContext(text: string, support: Conversation['memo
   return symptom === 'voucher_purchase' || symptom === 'guest_checkout_failure';
 }
 
+export function duplicatePaymentWithoutAccess(text: string) {
+  return /\b(?:analipia|amelipia|kalipia|amekatwa|paid|charged)\s+mara mbili\b|\b(?:paid|charged) twice\b/i.test(text) &&
+    /\b(?:hai\s*mconnect|hai\s*mkonekt|hajaunganishwa|hajajiunga|hapati (?:huduma|intaneti)|(?:can.t|cannot) (?:connect|get online)|no internet)\b/i.test(text) &&
+    !/\b(?:kama|ikiwa|if|sijui|not sure)\b/i.test(text);
+}
+
 export function paidAccessStillMissing(text: string) {
   return /^(?:(?:bado|mteja|simu yake|still|the guest|the customer|they|it)\s+)*(?:hajaunganishwa|hajaunga|haijaunganishwa|haunganishwi|hapati intaneti|(?:hasn.t|isn.t) (?:been )?connected|not connected|can.t get online|no internet)(?:\s+(?:bado|mkuu|kaka|yet))?[.! ]*$/i.test(text.trim());
 }
