@@ -4067,3 +4067,10 @@ test('an address to the assistant does not hide a report of guests losing access
   assert.doesNotMatch(turn.body, /Mimi ni CSbot/);
   assert.match(turn.body, /muda.*(?:kifurushi|vocha)/s);
 });
+
+test('a guest payment described in casual Kiswahili reaches the portal status check', async () => {
+  const turn = await say('Mteja ina mwambia kua ashalipa na wif inakua bado haijakubal huku mteja ela kashakatwa',
+    { language: 'sw', systemInUse: 'wotefy' });
+  assert.match(turn.body, /status ya muamala kwenye portal au dashboard/);
+  assert.equal(turn.memory.support.waitingFor, 'check');
+});
