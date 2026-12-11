@@ -2359,8 +2359,10 @@ async function answer(
     if (!coverageShopping && !photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
       const coverageContext = memory.coverageExtension ?? (previousRequest && !pendingDashboard
         ? extendCoverage(previousRequest, undefined, say)?.pending : undefined);
+      const asksForFullExplanation = /^(?:all of it|the whole thing|yote|eleza yote)[.! ]*$/i.test(newest.trim()) &&
+        lastReply?.direction === 'outbound' && /which part|sehemu gani|sehemu unayotaka/i.test(lastReply.body);
       const extension = !supportQuestion(newest) && !/\b(?:nunua|kuagiza|nauza|mnauza|buy|sell|order|stock)\b/i.test(newest) &&
-        extendCoverage(newest, coverageContext, say);
+        extendCoverage(asksForFullExplanation && previousRequest ? previousRequest : newest, coverageContext, say);
       if (extension) {
         if (extension.pending?.unitRange) {
           if (previousFacts.coverage_m && !newSite) memory.facts.coverage_m = previousFacts.coverage_m;

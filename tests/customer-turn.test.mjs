@@ -3948,3 +3948,16 @@ test('voucher navigation distinguishes the mobile reseller app from the customer
   assert.match(customer.body,/ukurasa wa mteja.*akaunti ya msimamizi/s);
   assert.doesNotMatch(customer.body,/Sales → Vouchers/);
 });
+
+test('extending the existing access point recovers the original request after a generic clarification', async () => {
+  const request = 'Hey\nNataka Kuongeza Urefu na kufikia eneo Lingine kutoka kwenye AccessPoint yangu inapo ishia kwa sasa. Ni Accesspoint gani naweza kuiongeza hapo?';
+  const first = await say(request,{});
+  assert.ok(first.memory.coverageExtension);
+  assert.match(first.body,/access point.*mita|access point.*how far/is);
+  const resumed = await say('All of it',{language:'en'},[
+    {direction:'inbound',body:request},
+    {direction:'outbound',body:'I want to answer your question accurately. Which part would you like me to explain?'},
+  ]);
+  assert.ok(resumed.memory.coverageExtension);
+  assert.match(resumed.body,/access point.*how far/is);
+});

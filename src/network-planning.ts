@@ -13,8 +13,8 @@ type Item = Awaited<ReturnType<typeof searchProducts>>['items'][number];
 export type CoverageExtension = { distance?: number; checking?: 'cable' | 'line_of_sight'; unitRange?: [number, number] };
 
 export function extendCoverage(text: string, pending: CoverageExtension | undefined, say: Say) {
-  const network = /\b(?:wi[ -]?fi|hotspot|signal|internet|intranet|intaneti|mtandao|coverage)\b/i;
-  const extending = /\b(?:kuongeza umbali|kuongeza (?:eneo|signal)|extend(?:ing)? (?:my |the |our )?(?:wi[ -]?fi|coverage|range|signal|network)|expand(?:ing)? (?:my |the )?coverage|boost(?:ing)? (?:my |the )?(?:wi[ -]?fi|signal))\b/i;
+  const network = /\b(?:wi[ -]?fi|hotspot|signal|internet|intranet|intaneti|mtandao|coverage|access[ -]?points?)\b/i;
+  const extending = /\b(?:kuongeza (?:umbali|urefu|eneo|signal)|kufikia eneo (?:lingine|jingine)|extend(?:ing)? (?:my |the |our )?(?:wi[ -]?fi|coverage|range|signal|network)|expand(?:ing)? (?:my |the )?coverage|boost(?:ing)? (?:my |the )?(?:wi[ -]?fi|signal))\b/i;
   const asksForReach = /\b(?:kifaa gani|AP gani|which (?:device|equipment|AP)|what (?:device|equipment|AP))\b/i.test(text) &&
     /\b(?:umbali|inaweza kwenda|inafikia|reach\w*|cover\w*)\b/i.test(text);
   const acknowledgement = /^(?:ndy|ndiyo|ndio|ndo|yes|yeah|sawa|ok(?:ay)?)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
