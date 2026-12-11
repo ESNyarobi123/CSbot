@@ -140,3 +140,26 @@ test('a brief quote reply is treated as directed and can clarify a yes/no answer
   });
   assert.match(reply,/ni ipi unaiona/);
 });
+
+test('a delayed voucher reply retains the quoted instructions after a reconnect', async () => {
+  const { classifyWhatsAppUpsert, reconnectWindow } = await import('../dist/whatsapp-upsert.js');
+  const seenAt = Date.UTC(2026, 11, 11, 10);
+  const recovery = reconnectWindow(seenAt - 15 * 60_000, seenAt);
+  const sentAt = seenAt / 1000 - 12 * 60;
+  assert.equal(classifyWhatsAppUpsert('append', false, sentAt, seenAt, recovery), 'recovered');
+
+  for (const [platform, guide] of [
+    ['wotefy', 'Kwenye WoteFy, fungua Vouchers → Generate vouchers. Chagua kifurushi.'],
+    ['lubfy', 'Kwenye LubFy, fungua Vouchers → Add voucher. Chagua kifurushi.'],
+  ]) {
+    const group = new GroupDiscussion(platform);
+    assert.equal(group.isBotReply('bot-voucher', seenAt), false);
+    group.restoreBotQuote('bot-voucher', guide, seenAt);
+    assert.equal(group.isBotReply('bot-voucher', seenAt), true);
+    const reply = await group.suggest(
+      { id: 'member-reply', member: 'a', text: 'Sioni kifurushi', seenAt }, 'bot-voucher', false,
+      async () => assert.fail('The quoted voucher instructions identify the missing step'),
+    );
+    assert.match(reply, platform === 'wotefy' ? /Packages.*Vouchers/ : /LubFy.*Packages/);
+  }
+});
