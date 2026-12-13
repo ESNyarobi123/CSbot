@@ -257,6 +257,9 @@ function fallback(text: string, memory: Conversation['memory']): Decision {
   return answer;
 }
 
+const refundStillMissing = (newest: string) => /\b(?:hamjarudisha|hawajarudisha|hayajarudishwa|haijarudishwa|refund (?:hasn.t arrived|is still missing)|haven.t received (?:my|the) refund)\b/i.test(newest) &&
+        /\b(?:malipo|pesa|hela|fedha|refund)\b/i.test(newest);
+
 export function resolveDecision(text: string, memory: Conversation['memory'], generated?: Decision): Decision {
   const detected = fallback(text, memory);
   if (!generated) return detected;
@@ -1878,6 +1881,14 @@ async function answer(
         'I understand the customer payment is missing from Wallet. Check one transaction in the affected site’s payment history. Share its date, amount and status, or tell me if it is missing there too.'),
         memory: { ...memory, language, dashboardQuestion: 'pending_balance_details' } };
     }
+    if (!photo && refundStillMissing(newest)) {
+      const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system;
+      return { body: say(
+        'Pole kwa kusubiri. Nimeelewa unaulizia malipo ambayo bado hayajarudishwa. Niandikie tarehe na kiasi cha muamala wa awali ili timu iweze kuufuatilia.',
+        'I understand you’re still waiting for a refund. Please share the date and amount of the original payment so the team can trace it.'),
+        memory: { ...memory, language, dashboardQuestion: 'pending_payment_details',
+          support: { system, problem: newest.slice(0, 500), waitingFor: 'check' } } };
+    }
     const unexpectedPayment = reportsUnauthorizedPayment(newest);
     if (!newSite && !unexpectedPayment && !quotationWords.test(newest)) {
       const prior = pendingPaymentHelp?.kind === 'balance' ? pendingPaymentHelp : undefined;
@@ -2148,7 +2159,7 @@ async function answer(
     if (paymentDetails || imageNeedsManualReview) {
       if (paymentReviewQuestion === 'pending_payment_details') delete memory.billingAccess;
       const payout = paymentReviewQuestion === 'pending_withdrawal_details';
-      const voucher = paymentReviewQuestion === 'pending_payment_details' && (reviewingDuplicate || voucherCheckoutContext(newest, memory.support) ||
+      const voucher = paymentReviewQuestion === 'pending_payment_details' && (reviewingDuplicate || refundStillMissing(memory.support?.problem ?? '') || voucherCheckoutContext(newest, memory.support) ||
         Boolean(memory.support?.paymentStatus && symptomOf(memory.support.problem ?? '') === 'access_payment'))
         ? memory.support : undefined;
       const completedWithdrawal = payout &&

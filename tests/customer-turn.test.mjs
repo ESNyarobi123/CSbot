@@ -4108,3 +4108,11 @@ test('a paid guest stuck after submitting a token is asked for the redemption er
     assert.match(turn.body, /baada ya.*bila kutuma token/s);
   }
 });
+
+test('a missing refund keeps its original issue through payment review', async () => {
+  const first = await say('Mbona malipo hamjarudisha mpaka asahiv?', { language: 'sw', systemInUse: 'wotefy' });
+  assert.match(first.body, /bado hayajarudishwa.*tarehe na kiasi/);
+  const second = await say('Tarehe 2026-12-13 Kiasi TZS 500', first.memory);
+  assert.equal(second.handoff, true);
+  assert.match(second.memory.lastSupport.problem, /hamjarudisha/);
+});
