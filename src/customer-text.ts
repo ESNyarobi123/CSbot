@@ -152,6 +152,9 @@ export function symptomOf(text: string) {
   if (/\b(?:kifaa|device|router|access point|eap)\b.{0,34}\b(?:kinaonyesha|kinaandik(?:a|ia|wa)|kiko|kipo|iko|ipo|shows?|is|stays?|(?:still )?shows)\s+(?:(?:as|hali ya)\s+)?pending\b/i.test(line)) return 'device_pending';
   if (hotspotPaymentTaken.test(line) && fundsLeft.test(line) &&
       /\b(?:haifany[ai](?: kazi)?|hazifany[ai](?: kazi)?|haingii|hawajaunganishwa|hawapati (?:intaneti|internet|wi-?fi))\b/i.test(line)) return 'access_payment';
+  if (/\b(?:akiingiza|wakiingiza|anayoingiza|after (?:entering|submitting))\b/i.test(line) &&
+      /\b(?:tokeni?s?|vocha|vouchers?)\b/i.test(line) &&
+      /\b(?:haikubali|haifunguki|inakataa|imekataliwa|invalid|rejected|doesn.t work)\b/i.test(line)) return 'voucher_redemption';
   const connectedWithoutInternet = wifiConnectedWithoutInternet(line);
   if (reportsPayment.test(line) && (connectedWithoutInternet || accessAfterPayment.test(line) ||
       (/\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&

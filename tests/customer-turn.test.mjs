@@ -4100,3 +4100,11 @@ test('a customer considering a migration can request a guest portal example', as
   assert.equal(r.notify, true);
   assert.equal(r.alertTitle, 'Ombi la mfano wa portal ya wageni');
 });
+
+test('a paid guest stuck after submitting a token is asked for the redemption error', async () => {
+  for (const text of ['Mteja amelipia mtandaon lkn akiingiza token haikubali',
+    'Wanaona vifurushi wanaenda buy wanalipa na token zinakuja lkn akiingiza ndio haifunguki']) {
+    const turn = await say(text, { language: 'sw', systemInUse: 'wotefy' });
+    assert.match(turn.body, /baada ya.*bila kutuma token/s);
+  }
+});

@@ -635,6 +635,9 @@ export function firstSupportStep(
   const symptom = symptomOf(support.problem ?? '');
   if (symptom === 'paid_access_rejoin' && support.system) return paidRejoinCheck(say);
   if (symptom === 'unexpected_guest_access' && support.system) return guestAccessCheck(say);
+  if (symptom === 'voucher_redemption') return say(
+    'Nimeelewa, mteja anapata token lakini anakwama baada ya kuiingiza. Portal inaonyesha ujumbe gani baada ya kubonyeza kuingia, au ukurasa unabaki vilevile? Tuma maandishi ya hitilafu bila kutuma token yenyewe.',
+    'I understand the guest receives a code but gets stuck after entering it. Does the portal show an error or stay on the same page after they submit it? Send the error text without sharing the code.');
   if (symptom === 'voucher_creation') return say(
     'Fungua fomu ya kutengeneza vocha na kagua kama umechagua kifurushi. Ukibonyeza kutengeneza vocha, unaona ujumbe gani au ni sehemu gani imewekewa alama ya kosa?',
     'Open the voucher form and check whether a package is selected. When you try to create the voucher, what error appears or which field is highlighted?');
