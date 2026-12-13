@@ -173,6 +173,8 @@ export function symptomOf(text: string) {
     !/\b(?:haichelewi|inapita vizuri|works fine|loads normally|already fixed|imetatuliwa)\b/i.test(line);
   if (guestPaying && stuckLoading) return 'guest_checkout_failure';
   if (/\b(?:malipo|payments?|checkout)\b[^.!?]{0,40}\b(?:yanakwama|yanagoma|yamekwama|hayakamiliki|yanakataliwa|hayako sawa|hayafanyi kazi|fail(?:s|ed|ing)?|(?:gets?|is) stuck|won.t go through|declined)\b/i.test(line)) return 'checkout_failure';
+  if (/\b(?:mfumo wa malipo|payment system)\b/i.test(line) &&
+      /\b(?:haupo sawa|hauko sawa|unasumbua|not working|is broken)\b/i.test(line)) return 'payment_issue_unspecified';
   if (/\b(?:kununua|anununua|atanunua|buy(?:ing)?|purchas\w*)\b.{0,36}\b(?:kifurushi|vifu(?:ru)?shi|vocha|voucher|packages?)\b/i.test(line) &&
       /\b(?:(?:ina|kina|vina)\s*sumbua|kinakataa|inakataliwa|inakataa|kinagoma|anakosa intaneti|haunganishwi|fails?|can.t connect|doesn.t connect|gets? stuck|declined)\b/i.test(line)) return 'voucher_purchase';
   if (trialFailure.test(line) && failure.test(line)) return 'trial';

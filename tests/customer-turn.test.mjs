@@ -4116,3 +4116,9 @@ test('a missing refund keeps its original issue through payment review', async (
   assert.equal(second.handoff, true);
   assert.match(second.memory.lastSupport.problem, /hamjarudisha/);
 });
+
+test('an unspecified payment system issue asks which payment stage failed', async () => {
+  const turn = await say('Mfumo wa malipo haupo sawa', { language: 'sw', systemInUse: 'wotefy' });
+  assert.match(turn.body, /anapojaribu kulipa.*historia ya malipo au Wallet/);
+  assert.equal(turn.memory.support.waitingFor, 'check');
+});
