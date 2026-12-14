@@ -245,7 +245,11 @@ class Session {
     const isSelf = (target: string) => self.some(user => user && jidNormalizedUser(user) === jidNormalizedUser(target));
     const quotedId = context?.remoteJid && context.remoteJid !== jid ? undefined : context?.stanzaId ?? undefined;
     const quotedParticipant = context?.participant;
-    const quotedBot = Boolean(quotedId && quotedParticipant && isSelf(quotedParticipant));
+    const quotedPhone = quotedId && quotedParticipant && !isSelf(quotedParticipant) && isLidUser(quotedParticipant)
+      ? await socket.signalRepository.lidMapping.getPNForLID(jidNormalizedUser(quotedParticipant)).catch(() => undefined)
+      : undefined;
+    const quotedBot = Boolean(quotedId && quotedParticipant &&
+      (isSelf(quotedParticipant) || (quotedPhone && isSelf(quotedPhone))));
     const caption = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
     if (!publicGroupText(caption)) return skip('private_content');
     let state = this.helpDiscussions.get(jid);
@@ -281,6 +285,7 @@ class Session {
     }
     if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
     state.discussion.record(turn);
+    if (!text && quotedId && !replyToBot) return skip('quoted_message_without_supported_contribution');
     if (!text) return skip(turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution'
       : audioMessage ? 'voice_not_transcribed' : imageMessage ? 'image_without_supported_topic' : 'no_readable_content');
     if (this.stopped || this.socket !== socket || Date.now() - receivedAt > 120_000) return skip('processing_window_closed');
