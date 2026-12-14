@@ -4122,3 +4122,10 @@ test('an unspecified payment system issue asks which payment stage failed', asyn
   assert.match(turn.body, /anapojaribu kulipa.*historia ya malipo au Wallet/);
   assert.equal(turn.memory.support.waitingFor, 'check');
 });
+
+test('deducted funds and a network connection failure use the transaction status check', async () => {
+  const turn = await say('Fedha imekatwa kwenye account yangu ila network haijaconneckti',
+    { language: 'sw', systemInUse: 'wotefy' });
+  assert.match(turn.body, /status ya muamala kwenye portal au dashboard/);
+  assert.equal(turn.memory.support.waitingFor, 'check');
+});
