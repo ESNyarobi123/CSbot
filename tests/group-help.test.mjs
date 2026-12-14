@@ -222,3 +222,14 @@ test('a phone joining Wi-Fi without internet gets a connectivity check in either
     assert.match(reply, /simu.*(?:moja|nyingine)/i);
   }
 });
+
+test('a question replying to CSbot gets a clarification even when classification is unavailable', async () => {
+  for (const platform of ['wotefy', 'lubfy']) {
+    const discussion = new GroupDiscussion(platform);
+    discussion.restoreBotQuote('bot', 'Fungua menyu ya kifurushi.', 1000);
+    const turn = { id: 'reply', member: 'guest', text: 'Hiyo naipata wapi', seenAt: 1001 };
+    assert.match(await discussion.suggest(turn, 'bot', false, async () => undefined), /hatua gani/);
+    assert.equal(await discussion.suggest({ ...turn, text: 'Asante sana' }, 'bot', false, async () => undefined), undefined);
+    assert.equal(await discussion.suggest(turn, undefined, false, async () => undefined), undefined);
+  }
+});

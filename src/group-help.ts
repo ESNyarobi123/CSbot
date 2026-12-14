@@ -124,7 +124,8 @@ function clarificationFallback(text: string, direct: boolean) {
   const standaloneRequest = request && !text.replace(helpRequest, '').replace(/\b(?:jamani|tafadhali|please)\b|[\s,.!?]/gi, '');
   const technicalIssue = supportTopic.test(text) && (request || supportProblem.test(text) || (direct && text.includes('?')));
   const stuck = direct && /^(?:(?:hapo|hapa|bado)\s+)?(?:nimeshindwa|nashindwa|nimekwama|nakwama|i(?:'m| am) stuck)[?!. ]*$/i.test(text);
-  if (standaloneRequest || technicalIssue || stuck) {
+  const directQuestion = direct && /\?|\b(?:wapi|kwanini|kwa nini|nifanyeje|nawezaje|vipi|gani|how|where|why|which)\b/i.test(text);
+  if (standaloneRequest || technicalIssue || stuck || directQuestion) {
     return clarifications.ask_stage[messageLanguage(text) === 'en' ? 1 : 0];
   }
 }
@@ -237,7 +238,10 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
     const answer = business ? say(business.sw, business.en) : clarification ? say(clarification[0], clarification[1]) : result.topic in issue
       ? firstSupportStep({ system: this.platform, problem: issue[result.topic as keyof typeof issue] }, say)
       : dashboardHelp(result.topic as Exclude<keyof typeof discussionTopics, keyof typeof issue | keyof typeof clarifications | keyof typeof businessAdvice>, this.platform, say);
-    if (answer && this.lastContribution?.text === answer && turn.seenAt - this.lastContribution.seenAt < discussionRepeatInterval) return;
+    if (answer && (answer === botQuote?.text || (!directReply && this.lastContribution?.text === answer &&
+        turn.seenAt - this.lastContribution.seenAt < discussionRepeatInterval))) {
+      return directReply ? clarificationFallback(text, true) : undefined;
+    }
     return answer;
   }
 }
