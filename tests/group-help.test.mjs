@@ -233,3 +233,18 @@ test('a question replying to CSbot gets a clarification even when classification
     assert.equal(await discussion.suggest(turn, undefined, false, async () => undefined), undefined);
   }
 });
+
+test('a reply quoting another member keeps the topic after a gateway restart', async () => {
+  const group = new GroupDiscussion('wotefy');
+  group.restoreQuote('q', 'Ninafikiria kupanga bei za vocha za hotspot.', 1000, 'guest-a');
+  const reply = await group.suggest({id:'r',member:'guest-b',text:'Tuanze na gharama zetu',seenAt:1001},
+    'q', false, async ({prompt}) => {
+      const input = JSON.parse(prompt);
+      assert.equal(input.recent[0].quoted, true);
+      assert.match(input.recent[0].text, /bei za vocha/);
+      assert.equal(input.latest.replyToBot, false);
+      assert.equal(input.latest.addressedBot, false);
+      return {topic:'wifi_pricing_costs',language:'sw',confidence:1};
+    });
+  assert.match(reply, /gharama/i);
+});

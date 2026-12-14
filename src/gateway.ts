@@ -257,10 +257,13 @@ class Session {
       state = { platform, discussion: new GroupDiscussion(platform) };
       this.helpDiscussions.set(jid, state);
     }
-    if (quotedId && quotedBot && context?.quotedMessage) {
+    if (quotedId && context?.quotedMessage) {
       const quoted = normalizeMessageContent(context.quotedMessage);
       const quotedText = quoted && whatsappMessageText(quoted);
-      if (quotedText) state.discussion.restoreBotQuote(quotedId, quotedText, receivedAt);
+      if (quotedText) {
+        if (quotedBot) state.discussion.restoreBotQuote(quotedId, quotedText, receivedAt);
+        else state.discussion.restoreQuote(quotedId, quotedText, receivedAt, quotedParticipant || quotedId);
+      }
     }
     const replyToBot = quotedBot || state.discussion.isBotReply(quotedId, receivedAt);
     if (recovered && !replyToBot) return skip('recovered_without_bot_quote');
