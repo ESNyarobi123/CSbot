@@ -248,3 +248,12 @@ test('a reply quoting another member keeps the topic after a gateway restart', a
     });
   assert.match(reply, /gharama/i);
 });
+
+test('a member reporting their own hotspot works is not asked where it fails', async () => {
+  const group = new GroupDiscussion('wotefy');
+  group.restoreQuote('q', 'Mteja kalipia lakini hajapata intaneti.', 1000, 'member-a');
+  const reply = await group.suggest({ id: 'r', member: 'member-b',
+    text: 'Jaribuni kuangalia izo wif zenu wend changamoto ikawa uko kwang ela zinaingia wateja wanajiunga vzr tu',
+    seenAt: 1001 }, 'q', false, async () => assert.fail('This member reports their own service is working'));
+  assert.equal(reply, undefined);
+});
