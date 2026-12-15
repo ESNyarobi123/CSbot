@@ -4129,3 +4129,10 @@ test('deducted funds and a network connection failure use the transaction status
   assert.match(turn.body, /status ya muamala kwenye portal au dashboard/);
   assert.equal(turn.memory.support.waitingFor, 'check');
 });
+
+test('asking how to pay for a named platform gets renewal steps', async () => {
+  for (const [system, menu] of [['wotefy', /Renew & pay/], ['lubfy', /Billing/]]) {
+    const reply = await say('Naitaji kulipia ' + system + ' nalipiaje');
+    assert.match(reply.body, menu);
+  }
+});

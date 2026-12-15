@@ -114,8 +114,8 @@ export function passwordRecoveryHelp(system: Exclude<System, ''>, stage: 'missin
 }
 
 const renewalTerms = /\b(?:renew(?:al|ing)?|reactivat\w+|kuhuisha|kuongeza muda|muda (?:wake )?umeisha|imeisha muda|expired|kuendelea kutumia)\b/i;
-const paymentSteps = /\b(?:jinsi (?:ya\s*|yakulipa)|namna (?:ya\s*)?(?:kulipa|kulipia)|nalipa(?:je| vipi)|nilipa(?:je| vipi)|hatua gani|step gani|how (?:to|do i|can i)|what (?:do i|steps?))\b/i;
-const payingPlan = /\b(?:(?:ya)?kulip(?:a|ia)|nalip(?:a|aje|ie)|nilip(?:a|aje)|pay(?:ing|ment)?)\b/i;
+const paymentSteps = /\b(?:jinsi (?:ya\s*|yakulipa)|namna (?:ya\s*)?(?:kulipa|kulipia)|nalipi?a(?:je| vipi)|nilipa(?:je| vipi)|hatua gani|step gani|how (?:to|do i|can i)|what (?:do i|steps?))\b/i;
+const payingPlan = /\b(?:(?:ya)?kulip(?:a|ia)|nalip(?:a|aje|iaje|ie)|nilip(?:a|aje)|pay(?:ing|ment)?)\b/i;
 
 function comparedRates(text: string) {
   const [configured, test] = text.split(/\s+\b(?:ila|lakini|but|while)\b\s+|,\s+/, 2);
