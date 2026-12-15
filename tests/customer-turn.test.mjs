@@ -4136,3 +4136,13 @@ test('asking how to pay for a named platform gets renewal steps', async () => {
     assert.match(reply.body, menu);
   }
 });
+
+test('a missing guest payment prompt advances the investigation', async () => {
+  for (const [system, text] of [
+    ['wotefy', 'wifi ipo vizur t ila shida ni pale unapotaka kukonnect kwanjia ya ussd ndio inagoma kuleta'],
+    ['lubfy', 'Nkinunua kifurushi inazunguka tu sehem ya paswed haiji'],
+  ]) {
+    const reply = await say(text, { language: 'sw', systemInUse: system });
+    assert.match(reply.body, /halifiki kwenye simu.*mtandao gani/);
+  }
+});

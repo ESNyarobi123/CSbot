@@ -169,6 +169,9 @@ export function symptomOf(text: string) {
   }
   const guestPaying = /\b(?:mteja|wateja|mgeni|wageni|customers?|guests?|vifurushi|kifurushi|vocha|vouchers?|hotspot|portal)\b/i.test(line) &&
     /\b(?:malipo|(?:wa|a|ni|tu)kilip(?:a|ia)|kulip(?:a|ia)|payments?|pay(?:ing|s)?|checkout)\b/i.test(line);
+  if (/\bussd\b/i.test(line) && /\b(?:inagoma kuleta|haiji|haliji|haifiki|doesn.t (?:arrive|appear))\b/i.test(line) ||
+      /\b(?:kununua|nkinunua|nikinunua|buying)\b.*\b(?:kifurushi|package)\b/i.test(line) &&
+      /\binazunguka\b.*\b(?:paswed|password|pin)\b.*\bhaiji\b/i.test(line)) return 'guest_payment_prompt_missing';
   const stuckLoading = /\b(?:ina(?:load|road)|ina\s+(?:load|road)|loading|spinner|spinning|[iu]nazunguka|inachukua (?:muda|mda) mrefu|(?:takes?|taking) too long)\b/i.test(line) &&
     !/\b(?:haichelewi|inapita vizuri|works fine|loads normally|already fixed|imetatuliwa)\b/i.test(line);
   if (guestPaying && stuckLoading) return 'guest_checkout_failure';

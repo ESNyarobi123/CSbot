@@ -675,6 +675,9 @@ export function firstSupportStep(
   if (symptom === 'guest_checkout_failure') return say(
     'Kwenye simu iliyoathirika, angalia kinachotokea baada ya mteja kuchagua kifurushi na kuanza malipo. Kama pesa imekatwa, subiri muamala ukaguliwe kabla ya kulipa tena. Je, ombi la kuthibitisha malipo linafika kwenye simu?',
     'On the affected phone, check what happens after the customer selects a package and starts checkout. If they were charged, wait for the transaction to be checked before paying again. Does the payment prompt reach the phone?');
+  if (symptom === 'guest_payment_prompt_missing') return say(
+    'Nimeelewa, ombi la kuthibitisha malipo halifiki kwenye simu. Tatizo linatokea kwenye mtandao gani wa simu, na linaathiri simu moja au wateja wengine pia?',
+    'I understand the payment confirmation prompt isn’t reaching the phone. Which mobile network is affected, and does it happen on one phone or to other guests too?');
   if (symptom === 'payment_issue_unspecified') return say(
     'Tatizo linaanza mteja anapojaribu kulipa, au mteja ameshalipa lakini muamala hauonekani kwenye historia ya malipo au Wallet?',
     'Does the problem start when a customer tries to pay, or have they paid but the transaction is missing from payment history or Wallet?');
