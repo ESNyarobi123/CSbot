@@ -4146,3 +4146,11 @@ test('a missing guest payment prompt advances the investigation', async () => {
     assert.match(reply.body, /halifiki kwenye simu.*mtandao gani/);
   }
 });
+
+test('expiry reminder and repeat payment request clarifies whose package is expiring', async () => {
+  const intro = await say('Hi SSDomada support, I need help with:');
+  const question = await say('Nilipokea message kwamba Leo ndo mda wangu unaishia ya package niliolipia. Nataka nijue nalipa tena vp', intro.memory);
+  assert.equal(question.memory.dashboardQuestion, 'renewal_scope');
+  assert.match((await say('ya kutumia wifi', question.memory)).body, /vocha mpya/);
+  assert.match((await say('mpango wa biashara WoteFy', question.memory)).body, /Renew & pay/);
+});
