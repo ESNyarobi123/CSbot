@@ -130,6 +130,21 @@ function clarificationFallback(text: string, direct: boolean) {
   }
 }
 
+function offlineGroupAdvice(text: string, platform: GroupPlatform) {
+  const english = messageLanguage(text) === 'en';
+  const language = english ? 'en' : 'sw';
+  if (/\b(?:kupanga|kuweka|nipange|niweke|set(?:ting)?|price my)\b/i.test(text) &&
+      /\b(?:bei|price|prices|pricing)\b/i.test(text) && /\b(?:vifurushi|vocha|vouchers?|packages?|passes)\b/i.test(text) &&
+      !/\b(?:subscription|mfumo|competitor|mshindani|router|wotefy|lubfy)\b/i.test(text)) {
+    return businessAdvice.wifi_pricing_costs[language];
+  }
+  if (/\b(?:nataka|nahitaji|nawezaje|jinsi|how|want|need)\b/i.test(text) &&
+      /\b(?:kumpa|kumpatia|nimpe|give|issue)\b/i.test(text) && /\b(?:mgeni|mteja|guest|customer)\b/i.test(text) &&
+      /\b(?:vocha|voucher)\b/i.test(text)) {
+    return dashboardHelp('voucher_creation', platform, (sw, en) => english ? en : sw, text);
+  }
+}
+
 export function discussionText(value: string) {
   const text = value.replace(/(^|\s)@\d+\b/g, '$1').replace(/\s+/g, ' ').trim();
   if (!text || !publicGroupText(text) || /https?:\/\/|\b(?:code ya vocha|voucher code|mac address)\b/i.test(text)) return;
@@ -231,7 +246,7 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
           ? 'Which of the two things I asked about are you seeing?'
           : 'Kati ya hizo hali nilizotaja, ni ipi unaiona?';
       }
-      const fallback = clarificationFallback(text, directReply);
+      const fallback = (!result && !quotedId ? offlineGroupAdvice(text, this.platform) : undefined) ?? clarificationFallback(text, directReply);
       if (fallback && fallback !== botQuote?.text && (directReply || this.lastContribution?.text !== fallback ||
           turn.seenAt - this.lastContribution.seenAt >= discussionRepeatInterval)) return fallback;
       return;

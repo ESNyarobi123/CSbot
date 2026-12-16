@@ -257,3 +257,14 @@ test('a member reporting their own hotspot works is not asked where it fails', a
     seenAt: 1001 }, 'q', false, async () => assert.fail('This member reports their own service is working'));
   assert.equal(reply, undefined);
 });
+
+test('provider outage preserves actionable retail advice and platform voucher steps', async () => {
+  for (const [platform, text, expected] of [
+    ['wotefy','Naomba ushauri wa kupanga bei za vifurushi',/gharama/],
+    ['lubfy','Nataka kumpa mgeni vocha ya saa moja',/Add voucher/],
+    ['wotefy','Nahitaji kumpatia mteja vocha',/Generate vouchers/],
+  ]) {
+    const turn = {id:'1',member:'a',seenAt:1000,text};
+    assert.match(await new GroupDiscussion(platform).suggest(turn,undefined,false,async () => undefined),expected);
+  }
+});
