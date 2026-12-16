@@ -156,10 +156,11 @@ export function supportReceipt(support: SupportDetails, say: Say, requestEvidenc
 export function supportResponseTime(text: string, memory: Conversation['memory'], say: Say, previousReply?: string) {
   if (!memory.handoffPending || memory.supportUpdate?.status === 'resolved' ||
       !(memory.lastSupport?.problem || memory.support?.problem)) return;
-  const asksTeamTime = /^(?:kwa muda gani|muda gani|itachukua muda gani|baada ya muda gani|lini|how long(?: will it take)?|when)(?:\s+(?:mkuu|boss|kaka|tafadhali|please))?[.!? ]*$/i.test(text.trim());
+  const timingText = text.trim().replace(/\bmda\b/gi, 'muda').replace(/\s+/g, ' ');
+  const asksTeamTime = /^(?:(?:(?:kwa|mpaka|hadi|itachukua|baada ya) )?muda gani|(?:mpaka |hadi )?lini|how long(?: will it take)?|when)(?:\s+(?:mkuu|boss|kaka|tafadhali|please))?[.!? ]*$/i.test(timingText);
   const followsSupport = /^(?:\*Ombi lako la msaada limepokelewa\*|\*Your support request has been received\*|Ombi lako lipo kwenye foleni ya timu\.|Your request is in the support queue\.|Sina muda uliothibitishwa wa timu|I don’t have a confirmed response time)/i.test(previousReply ?? '');
-  const asksExplicitly = /\b(?:muda gani|lini|how long|when)\b/i.test(text) &&
-    /\b(?:timu (?:itanijibu|itajibu|itanisaidia)|mta(?:nijibu|nisaidia|tatua)|(?:support|the team) (?:reply|respond|get back to me)|(?:reply|respond) to (?:my|this) (?:support request|case))\b/i.test(text);
+  const asksExplicitly = /\b(?:muda gani|lini|how long|when)\b/i.test(timingText) &&
+    /\b(?:timu (?:itanijibu|itajibu|itanisaidia)|mta(?:nijibu|nisaidia|tatua)|(?:support|the team) (?:reply|respond|get back to me)|(?:reply|respond) to (?:my|this) (?:support request|case))\b/i.test(timingText);
   if (!asksExplicitly && !(asksTeamTime && followsSupport)) return;
   if (memory.supportUpdate?.status && memory.supportUpdate.status !== 'reopened') return;
   return say(

@@ -3209,6 +3209,9 @@ test('support timing follows the handoff without restarting intake', async () =>
     { direction: 'outbound', body: supportReceipt(memory.lastSupport, (_sw, en) => en) },
   ]);
   assert.match(english.body, /confirmed response time.*support queue/);
+  for (const text of ['Mpaka mda gani', 'Hadi lini mkuu?', 'itachukua mda gani']) {
+    assert.match(supportResponseTime(text, memory, sw, '*Ombi lako la msaada limepokelewa*'), /Sina muda uliothibitishwa/);
+  }
   assert.equal(supportResponseTime('Kwa muda gani?', memory, sw, 'Kifurushi hicho kinagharimu TZS 10,000.'), undefined);
   assert.equal(supportResponseTime('Timu itanijibu lini?', { ...memory, supportUpdate: { status: 'resolved' } }, sw), undefined);
 });
