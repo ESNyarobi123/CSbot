@@ -24,6 +24,7 @@ export interface Conversation {
   memory: {
     replyStatus?: 'waiting' | 'answered';
     handoffPending?: true;
+    humanReplyRequested?: true;
     supportUpdate?: { status: 'resolved' | 'details' | 'progress' | 'resolution_queued' | 'awaiting_confirmation' | 'reopened';
       alertAt?: string; owner?: string; outboundId?: string; resolvedAt?: string };
     diagnosticRequest?: { id: string; system: 'wotefy' | 'lubfy'; email: string; problem: string; expiresAt: string };
@@ -267,7 +268,7 @@ export async function setMode(client: PoolClient, id: string, mode: Conversation
   await client.query(`UPDATE conversations SET mode=$2,
     human_since=CASE WHEN $2='human' THEN now() ELSE NULL END,
     memory=CASE WHEN $2='human' AND $3::boolean THEN memory || '{"handoffPending":true}'::jsonb
-      ELSE memory - 'handoffPending' END, updated_at=now() WHERE id=$1`, [id, mode, pendingHandoff]);
+      WHEN $2='bot' THEN memory - 'handoffPending' - 'humanReplyRequested' ELSE memory - 'handoffPending' END, updated_at=now() WHERE id=$1`, [id, mode, pendingHandoff]);
   if (mode === 'human') {
     await client.query(`UPDATE outbound SET state='canceled',reason='human_takeover'
       WHERE conversation_id=$1 AND origin IN ('bot','handoff') AND state IN ('queued','sending')`, [id]);

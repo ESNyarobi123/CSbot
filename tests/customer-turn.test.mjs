@@ -4177,3 +4177,10 @@ test('payment failure caption survives a repeated unreadable support photo', asy
   assert.match(second.body,/kabla.*baada/);
   assert.equal(second.memory.support.problem,caption);
 });
+
+test('explicit requests for human replies distinguish nearby support questions', async () => {
+  const {requestsHumanReply} = await import('../dist/support.js');
+  assert.equal(requestsHumanReply('Sitaki kujibiwa na AI hapa nataka majibu'),true);
+  assert.equal(requestsHumanReply('Naomba kuzungumza na mhudumu'),true);
+  assert.equal(requestsHumanReply('Nataka kutoa fedha'),false);
+});

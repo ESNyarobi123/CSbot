@@ -1,6 +1,6 @@
 import { appSupportRequest, asksWhichDevicesOnline, wotefySignupTurn } from './app-support.js';
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
+import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -249,6 +249,19 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         return;
       }
       if (resume && optedOut) await setCustomerOptedOut(client, conversation.account_id, conversation.customer_jid, false);
+      if (requestsHumanReply(newest) || (conversation.mode === 'human' && conversation.memory.humanReplyRequested)) {
+        const first = !conversation.memory.humanReplyRequested;
+        if (first) {
+          await setMode(client, conversationId, 'human');
+          await client.query(`UPDATE conversations SET memory=memory || '{"humanReplyRequested":true}'::jsonb WHERE id=$1`, [conversationId]);
+          await cancelFollowUps(client, conversationId);
+          await client.query('DELETE FROM commercial_retries WHERE conversation_id=$1', [conversationId]);
+        }
+        await alertAdmins(client, conversation, first ? 'Mteja ameomba kujibiwa na mtu' : 'Ujumbe mpya kwa mhudumu',
+          undefined, undefined, true, newest.slice(0, 400));
+        await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
+        return;
+      }
       // A bot handoff stays in the team's inbox while the bot handles new
       // messages. A staff takeover clears the pending flag and stops bot replies.
       let mode = conversation.mode;

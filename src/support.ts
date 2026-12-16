@@ -168,6 +168,10 @@ export function supportResponseTime(text: string, memory: Conversation['memory']
     'I don’t have a confirmed response time. Your case is in the support queue. The team will update you here on WhatsApp when they have more information.');
 }
 
+export function requestsHumanReply(text: string) {
+  return /\b(?:sitaki (?:ku(?:jibiwa|saidiwa) na )?(?:ai|bot)|(?:nataka|nahitaji|naomba) (?:ku(?:ongea|zungumza) na |nijibiwe na )(?:mhudumu|mtu|binadamu)|(?:speak|talk) to (?:a |an )?(?:human|real person|human agent))\b/i.test(text);
+}
+
 export function supportFeedbackLanguage(text: string): 'sw' | 'en' | undefined {
   const line = text.trim().replace(/\s+/g, ' ');
   const swahili = line.replace(/(?:\s+(?:mkuu|kaka|boss|tafadhali|hapa|bado))*[.!? ]*$/i, '');
