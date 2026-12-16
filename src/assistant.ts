@@ -1895,6 +1895,15 @@ async function answer(
         'I understand the customer payment is missing from Wallet. Check one transaction in the affected site’s payment history. Share its date, amount and status, or tell me if it is missing there too.'),
         memory: { ...memory, language, dashboardQuestion: 'pending_balance_details' } };
     }
+    if (!photo && /\b(?:pesa|hela|fedha) (?:zangu |yangu )?(?:zitarudi|itarudi|zitarudishwa|itarudishwa)\b|\bwill i (?:get my money back|be refunded)\b/i.test(newest)) {
+      const tracked = memory.handoffPending && memory.lastSupport?.problem && memory.supportUpdate?.status !== 'resolved';
+      return { body: tracked ? say('Timu inahitaji kuhakiki muamala kabla ya kuthibitisha kama fedha zitarudishwa. Swali lako la marejesho litaambatanishwa na kesi iliyopo.',
+        'The team needs to check the transaction before it can confirm a refund. Your refund question will be added to the existing case.') : say(
+        'Ili timu ihakiki kama fedha zitarudishwa, niambie tarehe na kiasi cha muamala.', 'To help the team check whether a refund is due, please share the transaction date and amount.'),
+        memory: tracked ? { ...memory, language } : { ...memory, language, dashboardQuestion: 'pending_payment_details',
+          support: { system: systemFrom(newest) || memory.systemInUse || memory.system, problem: newest, waitingFor: 'check' } },
+        ...(tracked && { notify: true, alertTitle: 'Mteja anauliza kama fedha zitarudishwa' }) };
+    }
     if (!photo && refundStillMissing(newest)) {
       const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system;
       return { body: say(

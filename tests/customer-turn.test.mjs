@@ -4184,3 +4184,11 @@ test('explicit requests for human replies distinguish nearby support questions',
   assert.equal(requestsHumanReply('Naomba kuzungumza na mhudumu'),true);
   assert.equal(requestsHumanReply('Nataka kutoa fedha'),false);
 });
+
+test('refund outcome question retains the open case and avoids a ledger verdict', async () => {
+  const memory = {language:'sw',handoffPending:true,lastSupport:{system:'wotefy',problem:'Malipo hayaonekani'}};
+  const response = await say('Naomba kuuliza hivi pesa zangu zitarudi au ndio nisahau',memory);
+  assert.match(response.body,/kuhakiki muamala/);
+  assert.deepEqual(response.memory.lastSupport,memory.lastSupport);
+  assert.equal(response.notify,true);
+});

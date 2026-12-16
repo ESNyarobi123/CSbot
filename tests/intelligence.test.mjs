@@ -111,3 +111,9 @@ test('the brief carries the fields customers ask about, and no invented ones', (
   assert.ok(lines.some((line) => line.includes('IP65')));
   assert.ok(lines.some((line) => line.includes('Mesh: ndio')));
 });
+
+test('general knowledge cannot certify whether a customer payment exists', () => {
+  assert.equal(grounded('Kwenye kumbukumbu zetu hakuna rekodi ya malipo.', 'Jinsi ya kujiunga na WoteFy').ok,false);
+  assert.equal(grounded('Our records show the payment was received.', 'payment guide').ok,false);
+  assert.equal(grounded('Angalia historia ya malipo kwenye dashboard.', '').ok,true);
+});
