@@ -313,10 +313,13 @@ export function paymentHelp(
       'Kwenye dashibodi ya LubFy, nenda *Payments → Withdraw*. Kwenye app ya LubFy, fungua sehemu ya *Wallet → Withdraw*.',
       'In the LubFy web dashboard, go to *Payments → Withdraw*. In the LubFy app, open *Wallet → Withdraw*.'), 'withdrawal');
   }
+  const missingDashboardFunds = /\b(?:dashboard|dashibodi|wallet)\b/i.test(text) &&
+    /\b(?:hela|ela|pesa|fedha|salio|funds|money|balance)\b/i.test(text) &&
+    /\b(?:ha(?:zi|i|li)onekan[ia]|sizioni|sioni|missing|not (?:showing|visible)|aren.t showing)\b/i.test(text);
   const balanceProblem = /\b(?:salio|balan[cs](?:e|y)|wallet balance)\b/i.test(text) &&
     /\b(?:haliko sawa|haiko sawa|sio sawa|si sawa|halilingani|haifanani|limepungua|imepungua|tofauti|(?:is|looks|seems) (?:wrong|off|incorrect)|does(?:n.t| not) (?:add up|match)|missing|lower than expected)\b/i.test(text);
   if (!withdrawal.test(text) && !/\b(?:vocha|voucher|bundle|subscription|invoice)\b/i.test(text) &&
-      (balanceProblem || pending?.kind === 'balance' && supportSystemAnswer(text))) {
+      (missingDashboardFunds || balanceProblem || pending?.kind === 'balance' && supportSystemAnswer(text))) {
     if (!system) return answer(say(
       'Salio hilo unaliona kwenye WoteFy au LubFy? Nikijua mfumo nitakuonyesha sehemu ya kulinganisha salio na miamala.',
       'Are you seeing this balance in WoteFy or LubFy? I can show you where to compare it with your transactions.'), 'balance');

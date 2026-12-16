@@ -1229,6 +1229,10 @@ test('an unauthorized wallet transaction interrupts routine withdrawal and suppo
 });
 
 test('wallet discrepancy guidance diagnoses the balance before gathering payment review evidence', async () => {
+  const missing = await say('Boss Hadi Leo Hela Zangu hazionekani kwenye dashboard', {systemInUse:'wotefy'});
+  assert.match(missing.body, /Withdrawals.*Available/s);
+  assert.match(missing.body, /muamala mmoja au kwenye salio la jumla/);
+  assert.notEqual((await say('Vifaa havionekani kwenye dashboard')).memory.paymentHelp?.kind, 'balance');
   const report = 'Mbona kama Balancy yangu haiko sawa? Unadhani nini shida?';
   const unknown = await say(report);
   assert.match(unknown.body, /Salio.*WoteFy au LubFy/);
