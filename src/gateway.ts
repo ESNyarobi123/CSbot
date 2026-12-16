@@ -15,7 +15,7 @@ import { seal } from './secrets.js';
 import { protectSignalLogs } from './signal-log.js';
 import { copyInvoiceToAdmins, customerOptedOut, ingest, phoneOf } from './store.js';
 import { whatsappAuth } from './whatsapp-auth.js';
-import { emptyWhatsAppRichMessage, supportMessageContext, taggedSupportConversation, whatsappMessageText } from './whatsapp-message.js';
+import { customerMessageContent, emptyWhatsAppRichMessage, supportMessageContext, taggedSupportConversation, whatsappMessageText } from './whatsapp-message.js';
 import { classifyWhatsAppUpsert, reconnectWindow } from './whatsapp-upsert.js';
 
 interface Account {
@@ -181,7 +181,7 @@ class Session {
         occurredAt, sessionVersion: this.account.session_version });
       return;
     }
-    const content = normalizeMessageContent(message.message);
+    const content = customerMessageContent(message.message);
     if (!content || content.protocolMessage || content.reactionMessage || content.senderKeyDistributionMessage) {
       if (!historical && !message.key.fromMe) {
         log.info({ account: this.account.id,
@@ -230,7 +230,7 @@ class Session {
     const skip = (reason: string) => log.info({ account: this.account.id, platform, reason },
       'WhatsApp help group message skipped');
     if (!Number.isFinite(elapsed) || elapsed < -30_000 || (!recovered && elapsed > 300_000)) return skip('timestamp_outside_live_window');
-    const content = normalizeMessageContent(message.message);
+    const content = customerMessageContent(message.message);
     const imageMessage = content?.imageMessage;
     const audioMessage = content?.audioMessage;
     if (!content || content.protocolMessage || content.reactionMessage || content.senderKeyDistributionMessage) {
@@ -316,7 +316,7 @@ class Session {
 
   private async consumeAlertGroupReply(socket: Socket, message: WAMessage, groupJid: string, providerId: string) {
     const participant = message.key.participant;
-    const reply = supportMessageContext(normalizeMessageContent(message.message));
+    const reply = supportMessageContext(customerMessageContent(message.message));
     const image = reply?.image;
     const elapsed = Date.now() - Number(message.messageTimestamp) * 1000;
     if (!participant || (!isPnUser(participant) && !isLidUser(participant)) ||

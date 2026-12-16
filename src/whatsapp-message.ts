@@ -1,4 +1,13 @@
-import type { proto } from 'baileys';
+import { normalizeMessageContent, type proto } from 'baileys';
+
+export function customerMessageContent(message: proto.IMessage | null | undefined) {
+  if (message?.senderKeyDistributionMessage) {
+    const { senderKeyDistributionMessage, messageContextInfo, ...payload } = message;
+    if (!Object.values(payload).some(value => value != null)) return;
+    return normalizeMessageContent(payload);
+  }
+  return normalizeMessageContent(message);
+}
 
 export function supportMessageContext(message: proto.IMessage | null | undefined) {
   const content = message?.extendedTextMessage ?? message?.imageMessage;

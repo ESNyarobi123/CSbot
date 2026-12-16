@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { whatsappMessageText, emptyWhatsAppRichMessage, supportMessageContext, taggedSupportConversation } from '../dist/whatsapp-message.js';
+import { customerMessageContent, whatsappMessageText, emptyWhatsAppRichMessage, supportMessageContext, taggedSupportConversation } from '../dist/whatsapp-message.js';
 
 test('WhatsApp templates and interactive responses retain visible customer text', () => {
   assert.equal(whatsappMessageText({ templateMessage: { hydratedTemplate: { hydratedContentText: ' Naomba bei ya EAP 650 ' } } }),
@@ -44,4 +44,12 @@ test('an unquoted group update requires a real bot mention and exactly one case 
   assert.equal(taggedSupportConversation('@255700100002 chat #12 Solved',false),undefined);
   assert.equal(taggedSupportConversation('@255700100002 Solved',true),undefined);
   assert.equal(taggedSupportConversation('@255700100002 chat #12 chat #34 Solved',true),undefined);
+});
+
+test('sender key alongside a group turn preserves its text, reply context or media', () => {
+  const key = { senderKeyDistributionMessage: {}, messageContextInfo: {} };
+  assert.equal(customerMessageContent(key), undefined);
+  for (const payload of [{ conversation: 'Vocha?' }, { extendedTextMessage: { text: 'ndio', contextInfo: { stanzaId: 'abc' } } }, { audioMessage: {} }]) {
+    assert.deepEqual(customerMessageContent({ ...key, ...payload }), payload);
+  }
 });
