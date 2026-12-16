@@ -27,7 +27,13 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (!publicGroupText(text)) return;
   const statedSystem = systemFrom(text);
   if (statedSystem && statedSystem !== platform) return;
-  const say = (sw: string, en: string) => messageLanguage(text) === 'en' ? en : sw;
+  const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
+  const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  const paymentStep = /\b(?:malipo|kulipia|pesa|payment|mobile money)\b/i.test(text);
+  const noResponse = /\b(?:haitoi majibu|hakuna (?:majibu|uthibitisho)|haiji (?:sms|taarifa)|no (?:response|confirmation))\b/i.test(text);
+  if (paymentStep && noResponse) return say(
+    'Baada ya kujaribu kulipa, simu inaonyesha pesa zimekatwa au bado? Kama zimekatwa, subiri uthibitisho kabla ya kujaribu tena. Kwa ukaguzi wa malipo hayo, tuandikie inbox.',
+    'After the payment attempt, does your phone show a debit yet? If it does, wait for confirmation before trying again. Message us privately to check that payment.');
   const topic = dashboardTopic(text);
   if (topic && publicTopics.has(topic) && (question || addressedBot || problemReport || requestingAction)) {
     return dashboardHelp(topic, platform, say, text);

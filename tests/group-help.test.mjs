@@ -277,3 +277,11 @@ test('voucher instructions carry requested duration independently of batch size'
     assert.match(await new GroupDiscussion(platform).suggest({id:'1',member:'a',seenAt:1000,text},undefined,false,async () => undefined),expected);
   }
 });
+
+test('payment with no response asks about debit without requesting sensitive group details', () => {
+  for (const platform of ['wotefy','lubfy']) {
+    assert.match(groupHelp('Yani unaweke pesa unaweka nambayasili lakin haitoi majibu',platform,false), /pesa zimekatwa.*inbox/);
+    assert.match(groupHelp('Mobile money payment gave no confirmation',platform,false), /debit.*privately/);
+    assert.equal(groupHelp('Hakuna majibu',platform,false),undefined);
+  }
+});
