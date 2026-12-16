@@ -2278,7 +2278,7 @@ test('a request for support feedback uses the existing case and keeps its eviden
   const lastSupport = {system:'wotefy',problem:"Some of my package can't be accessed by my customers",
     checkResult:'Some packages are missing from the customer portal',evidenceMediaId:'120'};
   const memory = {language:'en',handoffPending:true,lastSupport};
-  for (const line of ['Mbn sipewi feedback','Nlishawaambia shida','Bado sijapata mrejesho']) {
+  for (const line of ['Mbn sipewi feedback','Nlishawaambia shida','Bado sijapata mrejesho','Bado sijasaidika','Sijasaidiwa mkuu']) {
     const reply = await say(line,memory);
     assert.match(reply.body,/foleni ya timu/);
     assert.deepEqual(reply.memory.lastSupport,lastSupport);
