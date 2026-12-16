@@ -4154,3 +4154,9 @@ test('expiry reminder and repeat payment request clarifies whose package is expi
   assert.match((await say('ya kutumia wifi', question.memory)).body, /vocha mpya/);
   assert.match((await say('mpango wa biashara WoteFy', question.memory)).body, /Renew & pay/);
 });
+
+test('LubFy reseller asking to connect personally gets scoped device settings', async () => {
+  const reply = await say('Mimi kama muuzaji nawezaje kuconnet bila kulipia', {system:'lubfy',language:'sw'});
+  assert.match(reply.body,/IP bindings.*Detected.*Bypassed/);
+  assert.doesNotMatch((await say('wateja wanaunganisha bila kulipia',{system:'lubfy'})).body,/IP bindings/);
+});

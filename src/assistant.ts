@@ -1577,6 +1577,14 @@ async function answer(
         'In LubFy, RADIUS helps authenticate hotspot access and authorize internet use after a voucher or payment is accepted. Are you asking how it works, or how to configure it on your router?'),
         memory: { ...memory, language } };
     }
+    const ownDevice = /\b(?:mimi kama (?:muuzaji|msimamizi)|(?:simu|kifaa) (?:yangu|changu)|my (?:own )?(?:phone|device)|as (?:the |a )?(?:reseller|operator))\b/i.test(newest);
+    const freeAccess = /\b(?:bila (?:ku\s*lip(?:ia|a)|malipo|vocha)|without (?:paying|a voucher)|free access)\b/i.test(newest);
+    if (!photo && ownDevice && freeAccess && (systemFrom(newest) || (!newSite && (memory.systemInUse || memory.support?.system || memory.system))) === 'lubfy') {
+      return { body: say(
+        'Kwa simu yako mwenyewe, ingia kwenye dashboard ya msimamizi wa LubFy. Fungua *IP bindings → Detected* na uchague simu yako kwa MAC address inayoonekana kwenye mipangilio ya Wi-Fi ya simu. Ukiona *Bypassed*, ichague na uhifadhi kwa kifaa hicho pekee. Kama unaona chaguo la kifurushi tu, unatumia router gani?',
+        'For your own phone, open *IP bindings → Detected* in the LubFy reseller dashboard. Select your phone using the MAC address shown in its settings for that Wi-Fi network. If *Bypassed* is available, select it and save for that device only. If you only see a package option, which router are you using?'),
+        memory: { ...memory, language } };
+    }
     const guestGift = /\b(?:free (?:wi[ -]?fi|(?:internet )?access)|access ya free|(?:intaneti|wi[ -]?fi|vocha) (?:ya )?bure|(?:bila malipo|bure) kwa (?:muda|saa|dakika))\b/i.test(newest) &&
       /\b(?:kumpa|kuwapa|mpatie|mpe|give|offer|provide|allow)\b/i.test(newest) &&
       /\b(?:mteja|wateja|mgeni|wageni|customer|guest|client)\b/i.test(newest);
