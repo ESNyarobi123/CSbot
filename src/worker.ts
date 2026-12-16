@@ -563,6 +563,10 @@ try {
       await db.query(`DELETE FROM media WHERE created_at < now() - ($1::int * interval '1 day')`,
         [config.MEDIA_RETENTION_DAYS]).catch(error =>
         log.warn({ code: (error as Error).name }, 'Stored media could not be pruned'));
+      await db.query(`UPDATE whatsapp_group_answers SET question_excerpt=NULL,answer_excerpt=NULL,quoted_excerpt=NULL
+        WHERE sent_at < now() - interval '7 days'
+          AND (question_excerpt IS NOT NULL OR answer_excerpt IS NOT NULL OR quoted_excerpt IS NOT NULL)`)
+        .catch(error => log.warn({ code: (error as Error).name }, 'Old group answer excerpts could not be cleared'));
       await db.query('DELETE FROM knowledge_reply_cache WHERE expires_at<=now()')
         .catch(error => log.warn({ code: (error as Error).name }, 'Expired knowledge replies could not be pruned'));
     }

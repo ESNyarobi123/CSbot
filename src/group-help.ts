@@ -130,7 +130,7 @@ function clarificationFallback(text: string, direct: boolean) {
   }
 }
 
-function discussionText(value: string) {
+export function discussionText(value: string) {
   const text = value.replace(/(^|\s)@\d+\b/g, '$1').replace(/\s+/g, ' ').trim();
   if (!text || !publicGroupText(text) || /https?:\/\/|\b(?:code ya vocha|voucher code|mac address)\b/i.test(text)) return;
   return text.slice(0, 420);

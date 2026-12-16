@@ -5,7 +5,7 @@ import { understandImage } from './brain.js';
 import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
-import { GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
+import { discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
@@ -257,10 +257,12 @@ class Session {
       state = { platform, discussion: new GroupDiscussion(platform) };
       this.helpDiscussions.set(jid, state);
     }
+    let quotedExcerpt: string | undefined;
     if (quotedId && context?.quotedMessage) {
       const quoted = normalizeMessageContent(context.quotedMessage);
       const quotedText = quoted && whatsappMessageText(quoted);
       if (quotedText) {
+        quotedExcerpt = discussionText(quotedText);
         if (quotedBot) state.discussion.restoreBotQuote(quotedId, quotedText, receivedAt);
         else state.discussion.restoreQuote(quotedId, quotedText, receivedAt, quotedParticipant || quotedId);
       }
@@ -303,9 +305,11 @@ class Session {
       const sent = await socket.sendMessage(jid, { text }, imageMessage || audioMessage ? undefined : { quoted: message });
       if (sent?.key.id) {
         state.discussion.record({ id: sent.key.id, member: 'bot', text, seenAt: Date.now(), bot: true });
-        await db.query(`UPDATE whatsapp_group_answers SET sent_at=now(),kind=$4
+        await db.query(`UPDATE whatsapp_group_answers SET sent_at=now(),kind=$4,
+          question_excerpt=$5,answer_excerpt=$6,quoted_excerpt=$7
           WHERE account_id=$1 AND group_jid=$2 AND inbound_id=$3`,
-        [this.account.id, jid, id, imageMessage ? 'image' : audioMessage ? 'audio' : 'text']);
+        [this.account.id, jid, id, imageMessage ? 'image' : audioMessage ? 'audio' : 'text',
+          discussionText(turn.text), discussionText(text), quotedExcerpt]);
         log.info({ account: this.account.id, platform, replyToBot }, 'WhatsApp help group reply sent');
       }
     } catch (error) {
