@@ -4160,3 +4160,13 @@ test('LubFy reseller asking to connect personally gets scoped device settings', 
   assert.match(reply.body,/IP bindings.*Detected.*Bypassed/);
   assert.doesNotMatch((await say('wateja wanaunganisha bila kulipia',{system:'lubfy'})).body,/IP bindings/);
 });
+
+test('payment failure caption survives a repeated unreadable support photo', async () => {
+  const caption = 'Imeniwashia taa hii inakuaje haifanyi malipo';
+  const intro = await say('Habari Maadam, nahitaji msaada kuhusu LubFy.');
+  const first = await customerTurn(client,chat(intro.memory),caption,[],false,{count:1});
+  assert.match(first.body,/ombi la kulipa/);
+  const second = await customerTurn(client,chat(first.memory),caption,[],false,{count:1});
+  assert.match(second.body,/kabla.*baada/);
+  assert.equal(second.memory.support.problem,caption);
+});

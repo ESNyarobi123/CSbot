@@ -1585,6 +1585,12 @@ async function answer(
         'For your own phone, open *IP bindings → Detected* in the LubFy reseller dashboard. Select your phone using the MAC address shown in its settings for that Wi-Fi network. If *Bypassed* is available, select it and save for that device only. If you only see a package option, which router are you using?'),
         memory: { ...memory, language } };
     }
+    if (photo && memory.support?.waitingFor === 'check' && memory.support.problem === newest &&
+        /ombi la kulipa linafika|does the payment prompt reach/i.test(memory.support.checkInstruction ?? '')) {
+      return { body: say('Nimepokea picha tena. Malipo yanakwama kabla ya ombi kufika kwenye simu ya mteja, au baada ya mteja kuthibitisha?',
+        'I received the image again. Does payment stop before the prompt reaches the customer’s phone or after they approve it?'),
+        memory: { ...memory, language, support: { ...memory.support, evidenceMediaId: screenshotMediaId(photo) ?? memory.support.evidenceMediaId } } };
+    }
     const guestGift = /\b(?:free (?:wi[ -]?fi|(?:internet )?access)|access ya free|(?:intaneti|wi[ -]?fi|vocha) (?:ya )?bure|(?:bila malipo|bure) kwa (?:muda|saa|dakika))\b/i.test(newest) &&
       /\b(?:kumpa|kuwapa|mpatie|mpe|give|offer|provide|allow)\b/i.test(newest) &&
       /\b(?:mteja|wateja|mgeni|wageni|customer|guest|client)\b/i.test(newest);
@@ -3125,6 +3131,15 @@ async function answer(
       }
       const evidenceMediaId = memory.support?.waitingFor === 'system' && memory.support.evidenceMediaId
         || mediaId || memory.support?.evidenceMediaId;
+      const paymentFailure = /\b(?:malipo|payments?|kulipia)\b/i.test(newest) &&
+        /\b(?:haifanyi|hayafanyi|imeshindwa|yameshindwa|inagoma|failed|not working|fails?)\b/i.test(newest);
+      if (paymentFailure) {
+        const instruction = say(
+          'Umesema malipo hayafanyi kazi. Mteja akichagua kifurushi, ombi la kulipa linafika kwenye simu yake?',
+          'You mentioned that payments are failing. When a customer selects a package, does the payment prompt reach their phone?');
+        return { body: instruction, memory: { ...memory, language, support: { ...memory.support, waitingFor: 'check', checkInstruction: instruction, problem: newest,
+            system: systemFrom(newest) || memory.support?.system || memory.systemInUse || memory.system, evidenceMediaId } } };
+      }
       return {
         body: say('Nimepokea picha. Niandikie jina la ukurasa au ujumbe unaoona kwenye sehemu unayotaka tuangalie.',
           'I received the image. Tell me the page title or the message shown in the part you want me to look at.'),
