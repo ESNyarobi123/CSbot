@@ -268,3 +268,12 @@ test('provider outage preserves actionable retail advice and platform voucher st
     assert.match(await new GroupDiscussion(platform).suggest(turn,undefined,false,async () => undefined),expected);
   }
 });
+
+test('voucher instructions carry requested duration independently of batch size', async () => {
+  for (const [platform,text,expected] of [
+    ['lubfy','Nataka kumpa mgeni vocha ya saa moja',/Single.*saa moja/],
+    ['wotefy','Nahitaji kumpatia mteja vocha 3 za dakika 30',/Generate vouchers.*dakika 30.*idadi 3/],
+  ]) {
+    assert.match(await new GroupDiscussion(platform).suggest({id:'1',member:'a',seenAt:1000,text},undefined,false,async () => undefined),expected);
+  }
+});

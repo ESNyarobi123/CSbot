@@ -384,6 +384,18 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       `Sign in to your ${systemLabel(system)} agent dashboard. Open *Referral*, then copy the ${linkLabel}. If the link is missing, check whether your agent account is approved and has a referral code.`);
   }
   if (topic === 'voucher_creation') {
+    const durations = text.match(/\b(?:(?:saa|masaa|dakika|siku)\s+(?:\d+|moja|mbili|tatu|nne|tano)|(?:\d+|one|two|three|four|five)[ -](?:hours?|minutes?|days?))\b/gi);
+    if (system && durations?.length === 1) {
+      const length = durations[0];
+      const quantity = text.match(/\b(?:vocha|kuponi)\s+(\d{1,4})\b|\b(\d{1,4})\s+vouchers?\b/i);
+      const count = Number(quantity?.[1] ?? quantity?.[2]);
+      const route = system === 'wotefy' ? '*Vouchers → Generate vouchers*' : '*Vouchers → Add voucher*';
+      const batch = count > 1;
+      const action = count > 0 ? say(`Weka idadi ${count}.`, `Set the quantity to ${count}.`) : '';
+      const mode = system === 'lubfy' ? say(batch ? ' Kwa kundi chagua *Groups*.' : ' Kwa vocha moja chagua *Single*.', batch ? ' Choose *Groups* for a batch.' : ' Choose *Single* for one voucher.') : '';
+      return say(`Fungua ${route}.${mode} Weka jina na uchague kifurushi cha ${length} cha site husika. ${action} Kisha hifadhi vocha.`,
+        `Open ${route}.${mode} Enter a name and choose the site package with a duration of ${length}. ${action} Then save the voucher.`).replace(/ {2,}/g, ' ');
+    }
     if (system === 'wotefy') return say(
       'Kwenye WoteFy, fungua *Vouchers → Generate vouchers*. Andika jina la kundi, chagua kifurushi, weka idadi ya kuponi unazotaka, kisha bonyeza *Generate*. Kwa vocha moja, weka idadi 1.',
       'In WoteFy, open *Vouchers → Generate vouchers*. Enter a batch name, choose a package, set the quantity, then tap *Generate*. Set the quantity to 1 for a single voucher.');
