@@ -4192,3 +4192,9 @@ test('refund outcome question retains the open case and avoids a ledger verdict'
   assert.deepEqual(response.memory.lastSupport,memory.lastSupport);
   assert.equal(response.notify,true);
 });
+
+test('returning package price question keeps the price and clarifies availability scope', async () => {
+  for (const text of ['Parkage ya 200 imerudi tena ?', 'Nimeuliza kama parkage ya kuanzia 200 imerudi tena']) {
+    assert.match((await say(text)).body,/200.*portal.*bei hiyo/);
+  }
+});

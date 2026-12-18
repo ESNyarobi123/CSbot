@@ -264,8 +264,8 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   const mySites = /\b(?:my|our) (?:sites|hotspots)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu)\b/i.test(text);
   const findSites = /\b(?:where (?:can|do) (?:i|we) (?:find|see|view|check)|(?:show|list) (?:me )?)\b|\b(?:naangalia|ninaangalia|naona|naziona|nayaona|nazipata|nayapata|naweza kuona)\b.{0,30}\bwapi\b|\b(?:orodha ya|nionyeshe)\b/i.test(text);
   if ((pending === 'site_inventory_platform' && platformSelection(trims)) || siteCount || (mySites && findSites)) return 'site_inventory';
-  const asksAvailability = /\b(?:kinapatikana|vinapatikana|kilipo|kipo|vipo|available|availability|do you (?:have|offer))\b/i.test(text);
-  const pricedVoucher = /\b(?:kifurushi|vifurushi|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
+  const asksAvailability = /\b(?:kinapatikana|vinapatikana|imerudi|kimerudi|vimerudi|available again|kilipo|kipo|vipo|available|availability|do you (?:have|offer))\b/i.test(text);
+  const pricedVoucher = /\b(?:kifurushi|vifurushi|p(?:ar|ac)kage|vocha|vouchers?|guest (?:pass|package))\b.{0,30}\d/i.test(text) ||
     /\b\d[\d,.]*\s*(?:tzs|shillings?|shilingi)?\s+(?:kifurushi|vocha|vouchers?|guest (?:pass|package))\b/i.test(text);
   if (asksAvailability && pricedVoucher && !accountPlan.test(text)) return 'voucher_availability';
   if ((pending === 'renewal_timing_platform' && platformSelection(trims)) || renewalTiming(text, followsRenewal ||
@@ -490,6 +490,11 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
   if (topic === 'package_change') return say(
     'Ndiyo. Kama ni vifurushi vya Wi-Fi unavyouzia wateja, fungua *Packages* kwenye dashboard na uchague kifurushi unachotaka kuhariri. Unamaanisha vifurushi vya wateja au plan unayolipia kutumia mfumo?',
     'Yes. To edit Wi-Fi packages you sell to customers, open *Packages* in your dashboard and select the package. Do you mean customer packages or the plan you pay for to use the platform?');
+  if (topic === 'voucher_availability' && /\b(?:imerudi|kimerudi|vimerudi|back|again)\b/i.test(text)) {
+    const price = text.match(/\b\d[\d,.]*\b/)?.[0];
+    if (price) return say(`Unaulizia kifurushi cha ${price}. Unamaanisha kama kinaonekana tena kwenye portal ya site yako, au kama mfumo umeruhusu tena kuweka bei hiyo?`,
+      `For the ${price} package, are you asking whether it appears on your site's portal again, or whether the platform allows that price again?`);
+  }
   if (topic === 'voucher_availability') return say(
     'Upatikanaji wa kifurushi cha vocha unategemea site husika. Ukiwa msimamizi, fungua *Packages* kwenye dashboard na hakiki kama kifurushi cha bei hiyo kimewashwa. Kisha angalia portal ya site kwa simu ya mteja. Kikionekana lakini malipo yakagoma, nitumie ujumbe unaoonekana kwenye hatua ya malipo.',
     'Voucher package availability depends on the site. If you manage it, open *Packages* in the dashboard and check whether the package at that price is enabled. Then check that site’s guest portal on a phone. If it appears but payment fails, tell me the message shown at checkout.');
