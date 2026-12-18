@@ -296,3 +296,9 @@ test('paid access and an ambiguous reply about automatic voucher issuance keep t
   discussion.restoreBotQuote('q','Kwenye WoteFy, fungua Vouchers → Generate vouchers.',1000);
   assert.match(await discussion.suggest({id:'r',member:'a',seenAt:1100,text:'Inatukwa automatically'},'q',true,async()=>undefined), /vocha tayari inatolewa/);
 });
+
+test('a bare group request for help does not inherit another member’s subject', async () => {
+  const d = new GroupDiscussion('wotefy');
+  d.record({id:'a',member:'first',text:'Nataka kutumia Wi-Fi kwenye soko',seenAt:1000});
+  assert.equal(await d.suggest({id:'b',member:'second',text:'Admin msaada',seenAt:1100},undefined,false,async()=>{throw Error('unexpected classification')}),'Unahitaji msaada kuhusu nini?');
+});

@@ -213,6 +213,10 @@ export class GroupDiscussion {
     const namedCheck = contact !== withoutBotName &&
       (!withoutBotName || presenceCheck.test(withoutBotName) || greetingCheck.test(withoutBotName));
     const mentionsMember = /(?:^|\s)@\d+\b/.test(turn.text);
+    // Without a quote or subject, the previous speaker's problem may be unrelated.
+    if (!quotedId && !mentionsMember && /^(?:admin[, ]+)?(?:naomba msaada|msaada|help(?: please)?)(?:[, ]+(?:admin|mkuu|tafadhali))?[?!. ]*$/i.test(text ?? '')) {
+      return /\bhelp\b/i.test(text ?? '') ? 'What would you like help with?' : 'Unahitaji msaada kuhusu nini?';
+    }
     const plainCheck = !mentionsMember && !quotedId && presenceCheck.test(contact);
     const directCheck = (!mentionsMember && namedCheck) || (directReply &&
       ((addressedBot && mentionOnly) || presenceCheck.test(contact) || greetingCheck.test(contact) || namedCheck));
