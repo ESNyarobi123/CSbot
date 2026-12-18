@@ -316,3 +316,9 @@ test('members offering help on a peer quote are not treated as the person who is
     assert.equal(await group.suggest({id:'a',member:'helper',text,seenAt:1200},'q',false,async()=>{throw Error('unexpected classification')}),undefined);
   }
 });
+
+test('retail package data cap retains package price and quota in either unit order', () => {
+  for (const amount of ['gb 1','1 GB']) {
+    assert.match(groupHelp('Nataka kubadili vifurushi mfano cha 500 kiwe na '+amount+' inagoma','wotefy',false),/500.*Edit package.*1 GB.*hifadhi/);
+  }
+});

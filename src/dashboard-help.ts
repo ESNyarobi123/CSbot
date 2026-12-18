@@ -303,7 +303,7 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   if (packageChange.test(text) && packageObject.test(text)) {
     if (customerPackages.test(text)) return 'portal_packages';
     if (accountPlan.test(text)) return 'subscription_change';
-    if (requestedDuration(text)) return 'portal_packages';
+    if (requestedDuration(text) || /\b(?:gb|mb)\b|\d(?:gb|mb)\b/i.test(text)) return 'portal_packages';
     return 'package_change';
   }
   if ((pending === 'package_kind' || (followsPackageEdit && /^(?:kutoka|from|niweke|weka|set it to)\b/i.test(text.trim()))) &&
@@ -507,6 +507,13 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       return say(
         `Bei na muda wa vocha huwekwa kwenye kifurushi. Fungua *Packages*, chagua kifurushi husika na bonyeza ${edit}. Weka bei ${price} na muda wa dakika ${minutes}, kisha hifadhi. Ukitaka vocha mpya, fungua *Vouchers* na uchague kifurushi hicho unapozitengeneza.`,
         `Voucher price and duration are set on the package. Open *Packages*, select the package and click ${edit}. Enter the price ${price} and duration of ${minutes} minutes, then save. To generate new vouchers, open *Vouchers* and select that package.`);
+    }
+    if (system === 'wotefy' && !requestedDuration(text) && /\b(?:gb|mb)\b|\d(?:gb|mb)\b/i.test(text)) {
+      const amount = text.match(/\b(\d+(?:\.\d+)?)\s*(gb|mb)\b|\b(gb|mb)\s*(\d+(?:\.\d+)?)\b/i);
+      const cap = amount && (amount[1] ?? amount[4]) + ' ' + (amount[2] ?? amount[3]).toUpperCase();
+      const target = text.match(/\b(?:cha|ya)\s+(\d+)\b/i)?.[1];
+      return say(`Fungua *Packages*, chagua kifurushi${target ? ' cha ' + target : ' husika'} na bonyeza *Edit package*. Kwenye kikomo cha data, chagua kikomo cha jumla kwa vocha, weka ${cap || 'kiasi na kipimo unachotaka'}, kisha hifadhi. Ukibonyeza kuhifadhi, unaona ujumbe gani?`,
+        `Open *Packages*, select the package${target ? ' priced at ' + target : ''} and choose *Edit package*. For a cap over the whole voucher, select the total data limit, enter ${cap || 'the amount and unit you want'}, then save. What happens when you save?`);
     }
     const change = requestedDuration(text);
     if (change) {
