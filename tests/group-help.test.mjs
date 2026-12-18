@@ -322,3 +322,10 @@ test('retail package data cap retains package price and quota in either unit ord
     assert.match(groupHelp('Nataka kubadili vifurushi mfano cha 500 kiwe na '+amount+' inagoma','wotefy',false),/500.*Edit package.*1 GB.*hifadhi/);
   }
 });
+
+test('recurring quota edits preserve the requested reset period', () => {
+  for (const period of ['kila siku','kila mwezi']) {
+    const answer = groupHelp('Nataka kubadili kifurushi cha 500 kiwe na GB 1 '+period,'wotefy',false);
+    assert.ok(answer?.includes('kikomo cha '+period));
+  }
+});

@@ -512,8 +512,11 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
       const amount = text.match(/\b(\d+(?:\.\d+)?)\s*(gb|mb)\b|\b(gb|mb)\s*(\d+(?:\.\d+)?)\b/i);
       const cap = amount && (amount[1] ?? amount[4]) + ' ' + (amount[2] ?? amount[3]).toUpperCase();
       const target = text.match(/\b(?:cha|ya)\s+(\d+)\b/i)?.[1];
-      return say(`Fungua *Packages*, chagua kifurushi${target ? ' cha ' + target : ' husika'} na bonyeza *Edit package*. Kwenye kikomo cha data, chagua kikomo cha jumla kwa vocha, weka ${cap || 'kiasi na kipimo unachotaka'}, kisha hifadhi. Ukibonyeza kuhifadhi, unaona ujumbe gani?`,
-        `Open *Packages*, select the package${target ? ' priced at ' + target : ''} and choose *Edit package*. For a cap over the whole voucher, select the total data limit, enter ${cap || 'the amount and unit you want'}, then save. What happens when you save?`);
+      let period = say('cha jumla kwa vocha', 'for the whole voucher');
+      if (/\b(?:kila siku|kwa siku|daily|per day)\b/i.test(text)) period = say('cha kila siku', 'per day');
+      if (/\b(?:kila mwezi|kwa mwezi|monthly|per month)\b/i.test(text)) period = say('cha kila mwezi', 'per month');
+      return say(`Fungua *Packages*, chagua kifurushi${target ? ' cha ' + target : ' husika'} na bonyeza *Edit package*. Kwenye kikomo cha data, chagua kikomo ${period}, weka ${cap || 'kiasi na kipimo unachotaka'}, kisha hifadhi. Ukibonyeza kuhifadhi, unaona ujumbe gani?`,
+        `Open *Packages*, select the package${target ? ' priced at ' + target : ''} and choose *Edit package*. Select the data limit ${period}, enter ${cap || 'the amount and unit you want'}, then save. What happens when you save?`);
     }
     const change = requestedDuration(text);
     if (change) {
