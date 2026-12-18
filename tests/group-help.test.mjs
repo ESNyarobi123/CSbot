@@ -329,3 +329,10 @@ test('recurring quota edits preserve the requested reset period', () => {
     assert.ok(answer?.includes('kikomo cha '+period));
   }
 });
+
+test('missing system report asks about observable account or site state',async()=>{
+  const d=new GroupDiscussion('lubfy');
+  assert.match(groupHelp('Guys mfumo wangu umefutika wote msaada please','lubfy',false),/dashboard.*site.*kuingia/);
+  d.restoreQuote('q','imekuaje mfumo umefutika mkuu',1000,'peer');
+  assert.match(await d.suggest({id:'r',member:'owner',text:'Cjui hata shida ni nini',seenAt:1200},'q',false),/dashboard.*site/);
+});

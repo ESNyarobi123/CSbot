@@ -18,6 +18,11 @@ export function publicGroupText(text: string) {
     !/[\w.+-]+@[\w.-]+\.\w{2,}/.test(text) && !/(?:\+?\d[ ().-]*){8,}/.test(text);
 }
 
+function missingSystemHelp(platform: GroupPlatform) {
+  const name = platform === 'lubfy' ? 'LubFy' : 'WoteFy';
+  return `Ukiingia ${name}, dashboard inafunguka lakini site au vifaa havionekani, au unakwama kuingia kwenye akaunti?`;
+}
+
 export function groupHelp(body: string, platform: GroupPlatform, addressedBot: boolean) {
   const text = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
@@ -35,6 +40,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
     return say('Unaongelea makato ya malipo. Makato hayo yanaonekana kwenye simu ya mteja anapolipa, au kwenye kiasi unachopokea wewe? Kwa ukaguzi wa muamala mmoja, tuandikie inbox.',
       'Are those payment fees shown on the customer’s phone at checkout, or deducted from the amount you receive? Message us privately to check an individual transaction.');
   }
+  if (/\bmfumo (?:wangu |wetu )?umefutika\b/i.test(text)) return missingSystemHelp(platform);
   const guestPayment = /\b(?:analipia|amelipa|wamelipa|amelipia|paid|pays)\b/i.test(text);
   const accessMissing = /\b(?:haiunganishi|haijaunganishwa|haunganishwi|hajaunganishwa|hapati (?:internet|intaneti)|no internet|can.t get online|not connected)\b/i.test(text);
   if (guestPayment && accessMissing) return say(
@@ -231,6 +237,8 @@ export class GroupDiscussion {
     }
     if (!text) return;
     const quotedMember = recent.find(line => !line.bot && line.id === quotedId);
+    if (quotedMember && /\bmfumo (?:wangu |wetu )?umefutika\b/i.test(quotedMember.text) &&
+        /\b(?:cjui|sijui|sifahamu)\b/i.test(text)) return missingSystemHelp(this.platform);
     if (quotedMember && !directReply &&
         /^(?:(?:mkuu|boss)[, ]+)?(?:una\s*kwama\s+(?:wap[i]?|hatua gani)|where are you (?:stuck|getting stuck))(?:[ ,?!]+(?:ni(?:ku)?saidie|mkuu|boss|so i can help))*[ ,.?!]*$/i.test(text)) return;
     if (quotedMember && !directReply && !/[?？]/.test(text) &&
