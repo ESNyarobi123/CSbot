@@ -308,3 +308,11 @@ test('a member who already identified Wi-Fi joining as the failing step gets a p
     assert.match(groupHelp('Wifi yangu imezima, na nikijaribu kuunganisha inagoma,,',platform,false), /simu.*jina la Wi-Fi/);
   }
 });
+
+test('members offering help on a peer quote are not treated as the person who is stuck', async () => {
+  const group = new GroupDiscussion('wotefy');
+  group.restoreQuote('q','Nataka kubadili vifurushi lakini inagoma',1000,'customer');
+  for (const text of ['Una kwama wap mkuu','Unakwama wap nikusaidie mkuu']) {
+    assert.equal(await group.suggest({id:'a',member:'helper',text,seenAt:1200},'q',false,async()=>{throw Error('unexpected classification')}),undefined);
+  }
+});

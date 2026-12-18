@@ -231,6 +231,8 @@ export class GroupDiscussion {
     }
     if (!text) return;
     const quotedMember = recent.find(line => !line.bot && line.id === quotedId);
+    if (quotedMember && !directReply &&
+        /^(?:(?:mkuu|boss)[, ]+)?(?:una\s*kwama\s+(?:wap[i]?|hatua gani)|where are you (?:stuck|getting stuck))(?:[ ,?!]+(?:ni(?:ku)?saidie|mkuu|boss|so i can help))*[ ,.?!]*$/i.test(text)) return;
     if (quotedMember && !directReply && !/[?？]/.test(text) &&
         /\b(?:kwangu|kwang|upande wangu|on my end)\b/i.test(text) &&
         /\b(?:wanajiunga (?:vizuri|vzr)|inafanya kazi|works (?:fine|well))\b/i.test(text) &&
