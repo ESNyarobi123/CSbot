@@ -289,3 +289,10 @@ test('payment with no response asks about debit without requesting sensitive gro
 test('payment deductions in LubFy discussions are distinct from retail voucher pricing', () => {
   assert.match(groupHelp('Makato ya mtu anaelipia kwa njia ya payment yapo juu','lubfy',false),/Makato hayo yanaonekana/);
 });
+
+test('paid access and an ambiguous reply about automatic voucher issuance keep their context', async () => {
+  assert.match(groupHelp('Mteja analipia lkn ,,haiunganishi','wotefy',false), /dashboard.*yanasubiri/);
+  const discussion = new GroupDiscussion('wotefy');
+  discussion.restoreBotQuote('q','Kwenye WoteFy, fungua Vouchers → Generate vouchers.',1000);
+  assert.match(await discussion.suggest({id:'r',member:'a',seenAt:1100,text:'Inatukwa automatically'},'q',true,async()=>undefined), /vocha tayari inatolewa/);
+});

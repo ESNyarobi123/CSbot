@@ -35,6 +35,11 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
     return say('Unaongelea makato ya malipo. Makato hayo yanaonekana kwenye simu ya mteja anapolipa, au kwenye kiasi unachopokea wewe? Kwa ukaguzi wa muamala mmoja, tuandikie inbox.',
       'Are those payment fees shown on the customer’s phone at checkout, or deducted from the amount you receive? Message us privately to check an individual transaction.');
   }
+  const guestPayment = /\b(?:analipia|amelipa|wamelipa|amelipia|paid|pays)\b/i.test(text);
+  const accessMissing = /\b(?:haiunganishi|haijaunganishwa|haunganishwi|hajaunganishwa|hapati (?:internet|intaneti)|no internet|can.t get online|not connected)\b/i.test(text);
+  if (guestPayment && accessMissing) return say(
+    'Mteja akimaliza kulipa, malipo yanaonyesha yamekamilika kwenye dashboard au bado yanasubiri? Hilo litatusaidia kujua kama tuangalie malipo au kuunganishwa kwa kifaa.',
+    'After the customer pays, does the dashboard show the payment as completed or pending? That will help narrow down whether to check payment or device access.');
   const paymentStep = /\b(?:malipo|kulipia|pesa|payment|mobile money)\b/i.test(text);
   const noResponse = /\b(?:haitoi majibu|hakuna (?:majibu|uthibitisho)|haiji (?:sms|taarifa)|no (?:response|confirmation))\b/i.test(text);
   if (paymentStep && noResponse) return say(
@@ -226,6 +231,12 @@ export class GroupDiscussion {
         /\b(?:kwangu|kwang|upande wangu|on my end)\b/i.test(text) &&
         /\b(?:wanajiunga (?:vizuri|vzr)|inafanya kazi|works (?:fine|well))\b/i.test(text) &&
         !supportProblem.test(text)) return;
+    if (botQuote && /(?:Generate vouchers|Add voucher)/i.test(botQuote.text) &&
+        /^(?:(?:inat\w+|inaj\w+|it (?:is|gets) (?:created|issued))\s+)?(?:automatically|automatic|kiotomatiki)[.!? ]*$/i.test(text)) {
+      return /^(?:it |automatically)/i.test(text)
+        ? 'Do you mean the voucher is already issued automatically, or are you asking how to enable that?'
+        : 'Unamaanisha vocha tayari inatolewa yenyewe, au unauliza jinsi ya kuweka utoaji wa vocha kiotomatiki?';
+    }
     if (botQuote && /(?:Generate vouchers|Add voucher)/i.test(botQuote.text) &&
         dashboardTopic(text, 'voucher_creation_package') === 'voucher_creation_package') {
       const english = messageLanguage(text) === 'en' || !messageLanguage(text) && /^(?:In |Open )/i.test(botQuote.text);
