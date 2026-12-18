@@ -302,3 +302,9 @@ test('a bare group request for help does not inherit another member’s subject'
   d.record({id:'a',member:'first',text:'Nataka kutumia Wi-Fi kwenye soko',seenAt:1000});
   assert.equal(await d.suggest({id:'b',member:'second',text:'Admin msaada',seenAt:1100},undefined,false,async()=>{throw Error('unexpected classification')}),'Unahitaji msaada kuhusu nini?');
 });
+
+test('a member who already identified Wi-Fi joining as the failing step gets a phone check', () => {
+  for (const platform of ['wotefy','lubfy']) {
+    assert.match(groupHelp('Wifi yangu imezima, na nikijaribu kuunganisha inagoma,,',platform,false), /simu.*jina la Wi-Fi/);
+  }
+});

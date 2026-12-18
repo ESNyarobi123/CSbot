@@ -196,6 +196,7 @@ export function symptomOf(text: string) {
   if (portalFailure.test(line) || slowPortalOpening.test(line) || slowSignIn || stuckOnJoin) {
     return 'redirect';
   }
+  if (wifiNetwork.test(line) && /\bku(?:unganisha|jiunga|connect)\s+(?:inagoma|inakataa|haikubali)\b/i.test(line)) return 'wifi_join';
   if (wifiJoinBlocked.test(line)) {
     if (wifiRejoin.test(line) && wifiNetwork.test(line)) return 'wifi_rejoin';
     if (joinsWifi.test(line)) return 'wifi_join';
