@@ -29,6 +29,12 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  if (/\b(?:makato|ada|fees?|deductions?)\b/i.test(text) &&
+      /\b(?:payment|malipo|kulipia|analipia|anaelipia|mobile money)\b/i.test(text) &&
+      /\b(?:makato|deductions?|processing fees?)\b/i.test(text)) {
+    return say('Unaongelea makato ya malipo. Makato hayo yanaonekana kwenye simu ya mteja anapolipa, au kwenye kiasi unachopokea wewe? Kwa ukaguzi wa muamala mmoja, tuandikie inbox.',
+      'Are those payment fees shown on the customer’s phone at checkout, or deducted from the amount you receive? Message us privately to check an individual transaction.');
+  }
   const paymentStep = /\b(?:malipo|kulipia|pesa|payment|mobile money)\b/i.test(text);
   const noResponse = /\b(?:haitoi majibu|hakuna (?:majibu|uthibitisho)|haiji (?:sms|taarifa)|no (?:response|confirmation))\b/i.test(text);
   if (paymentStep && noResponse) return say(

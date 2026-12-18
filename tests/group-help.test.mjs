@@ -285,3 +285,7 @@ test('payment with no response asks about debit without requesting sensitive gro
     assert.equal(groupHelp('Hakuna majibu',platform,false),undefined);
   }
 });
+
+test('payment deductions in LubFy discussions are distinct from retail voucher pricing', () => {
+  assert.match(groupHelp('Makato ya mtu anaelipia kwa njia ya payment yapo juu','lubfy',false),/Makato hayo yanaonekana/);
+});
