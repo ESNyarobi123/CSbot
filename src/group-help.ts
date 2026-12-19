@@ -242,6 +242,9 @@ export class GroupDiscussion {
     }
     if (!text) return;
     const quotedMember = recent.find(line => !line.bot && line.id === quotedId);
+    if (quotedMember && !directReply && quotedMember.member !== turn.member &&
+        /[?？]/.test(quotedMember.text) && /^(?:ndio|ndiyo|yes)\b/i.test(text) &&
+        !/[?？]|\b(?:mbona|kwanini|kwa nini|je|naomba|nifanyeje|how|why|what|but how)\b/i.test(text)) return;
     if (quotedMember && /\bmfumo (?:wangu |wetu )?umefutika\b/i.test(quotedMember.text) &&
         /\b(?:cjui|sijui|sifahamu)\b/i.test(text)) return missingSystemHelp(this.platform);
     if (quotedMember && !directReply &&
