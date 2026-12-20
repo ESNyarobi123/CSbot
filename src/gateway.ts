@@ -290,9 +290,15 @@ class Session {
     }
     if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
     state.discussion.record(turn);
-    if (!text && quotedId && !replyToBot) return skip('quoted_message_without_supported_contribution');
-    if (!text) return skip(turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution'
-      : audioMessage ? 'voice_not_transcribed' : imageMessage ? 'image_without_supported_topic' : 'no_readable_content');
+    if (!text) {
+      const reason = quotedId && !replyToBot ? 'quoted_message_without_supported_contribution'
+        : turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution'
+        : audioMessage ? 'voice_not_transcribed' : imageMessage ? 'image_without_supported_topic' : 'no_readable_content';
+      const questionExcerpt = discussionText(turn.text);
+      log.info({ account: this.account.id, platform, reason, questionExcerpt,
+        quotedExcerpt: questionExcerpt ? quotedExcerpt : undefined, replyToBot }, 'WhatsApp help group message skipped');
+      return;
+    }
     if (this.stopped || this.socket !== socket || Date.now() - receivedAt > 120_000) return skip('processing_window_closed');
 
     const { rowCount } = await db.query(`INSERT INTO whatsapp_group_answers (account_id,group_jid,inbound_id)
