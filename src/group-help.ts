@@ -272,6 +272,21 @@ export class GroupDiscussion {
         ? 'Do you mean a licence to operate your hotspot business, or a subscription to the billing system?'
         : 'Unamaanisha leseni ya kuendesha biashara yako ya hotspot? Unataka kujua kama unaihitaji, gharama zake, au namna ya kuomba?';
     }
+    if (/\bmfumo\b/i.test(text) && /\b(?:haufu[nm]guki|umegoma)\b/i.test(text)) {
+      const brand = this.platform === 'lubfy' ? 'LubFy' : 'WoteFy';
+      const response = `Unapofungua ${brand}, kinachogoma ni dashboard yako au ukurasa ambao wateja hutumia kuingia kwenye Wi-Fi? Kuna ujumbe gani wa hitilafu?`;
+      if (this.lastContribution?.text === response && turn.seenAt - this.lastContribution.seenAt < discussionRepeatInterval) return;
+      return response;
+    }
+    if (/\bvocha\b/i.test(text) && /\b(?:nikiweka|nikiingiza|nikitumia)\b/i.test(text) &&
+        /\b(?:inagoma|inakataa|haikubali)\b/i.test(text)) {
+      return 'Baada ya kuingiza vocha, ukurasa unaonyesha ujumbe gani? Tuma maandishi ya hitilafu tu, bila namba ya vocha.';
+    }
+    if (/\b(?:kinazunguka|inazunguka)\b/i.test(text) && /\bha\w*unganish\w*/i.test(text)) {
+      return 'Inazunguka wakati simu inajaribu kujiunga na Wi-Fi, au baada ya kufungua ukurasa wa kuingia?';
+    }
+    if (quotedMember && !directReply && /\b(?:tupe msaada|tusaidie)\b/i.test(quotedMember.text) &&
+        /\b(?:kifaa kinakosa|connection kati ya)\b/i.test(text) && !/[?？]|\b(?:naomba|mbona|msaada)\b/i.test(text)) return;
     const controllerDisconnected = (value: string) => /\bomada controller\b/i.test(value) &&
       /\b(?:lost|disconnected|unreachable|offline)\b/i.test(value);
     const asksForHelp = /\b(?:msa+ada|help|nisaidie|naombeni)\b/i.test(text);
