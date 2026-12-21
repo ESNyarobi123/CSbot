@@ -272,6 +272,12 @@ export class GroupDiscussion {
         ? 'Do you mean a licence to operate your hotspot business, or a subscription to the billing system?'
         : 'Unamaanisha leseni ya kuendesha biashara yako ya hotspot? Unataka kujua kama unaihitaji, gharama zake, au namna ya kuomba?';
     }
+    const controllerDisconnected = (value: string) => /\bomada controller\b/i.test(value) &&
+      /\b(?:lost|disconnected|unreachable|offline)\b/i.test(value);
+    const asksForHelp = /\b(?:msa+ada|help|nisaidie|naombeni)\b/i.test(text);
+    if (controllerDisconnected(text) || (asksForHelp && quotedMember && controllerDisconnected(quotedMember.text))) {
+      return 'Ujumbe unaonyesha portal imepoteza mawasiliano na Omada Controller. Ukiingia kwenye Controller, je, site inafunguka na access point inaonekana online?';
+    }
     const payoutTiming = (value: string) => /\b(?:ukitoa|kutoa|nimetoa)\s+(?:hela|pesa)\b/i.test(value) &&
       /\b(?:mda|muda|lini|imechelewa)\b/i.test(value);
     if (payoutTiming(text)) return 'Sina muda rasmi uliothibitishwa wa pesa kuingia kwenye laini. Kama tayari umetoa pesa na unasubiri, tuandikie inbox ili timu ikague hali ya ombi lako.';
