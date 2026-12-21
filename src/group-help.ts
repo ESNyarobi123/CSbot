@@ -181,6 +181,10 @@ function clarificationFallback(text: string, direct: boolean) {
 function offlineGroupAdvice(text: string, platform: GroupPlatform) {
   const english = messageLanguage(text) === 'en';
   const language = english ? 'en' : 'sw';
+  if (/\b(?:nyekundu|red light)\b/i.test(text) && /\b(?:wifi|wi-fi|router|rauta|modem)\b/i.test(text) &&
+      /\b(?:msaada|nisaidie|why|help|kwanini|mbona)\b|\?/i.test(text)) return businessAdvice.device_warning_light[language];
+  if (/\b(?:vocha|vouchers?)\b/i.test(text) && /\bonline\b/i.test(text) &&
+      /\b(?:kuhamisha|kubadili|mbinu|switch|transition|move)\b/i.test(text)) return businessAdvice.wifi_online_adoption[language];
   if (/\b(?:kupanga|kuweka|nipange|niweke|set(?:ting)?|price my)\b/i.test(text) &&
       /\b(?:bei|price|prices|pricing)\b/i.test(text) && /\b(?:vifurushi|vocha|vouchers?|packages?|passes)\b/i.test(text) &&
       !/\b(?:subscription|mfumo|competitor|mshindani|router|wotefy|lubfy)\b/i.test(text)) {
