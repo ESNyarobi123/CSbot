@@ -266,6 +266,18 @@ export class GroupDiscussion {
     }
     if (!text) return;
     const quotedMember = recent.find(line => !line.bot && line.id === quotedId);
+    const payoutTiming = (value: string) => /\b(?:ukitoa|kutoa|nimetoa)\s+(?:hela|pesa)\b/i.test(value) &&
+      /\b(?:mda|muda|lini|imechelewa)\b/i.test(value);
+    if (payoutTiming(text)) return 'Sina muda rasmi uliothibitishwa wa pesa kuingia kwenye laini. Kama tayari umetoa pesa na unasubiri, tuandikie inbox ili timu ikague hali ya ombi lako.';
+    if (quotedMember && /^(?:\d+\s*(?:hr|hrs|hours?|min)|saa\s+\w+)[.! ]*$/i.test(quotedMember.text) &&
+        /\b(?:zaidi|imezidi|nimesubiri|imechelewa)\b/i.test(text) &&
+        recent.some(line => line.member === turn.member && payoutTiming(line.text))) {
+      return 'Umesubiri zaidi ya muda aliotaja mwenzako. Tuandikie inbox ili timu ikague ombi lako la kutoa pesa.';
+    }
+    if (quotedMember && /\bmbps\b/i.test(quotedMember.text) &&
+        /\b(?:unapandishaje|unashushaje|naongezaje|napunguzaje)\b/i.test(text)) {
+      return 'Unaulizia jinsi ya kubadili kasi. Unataka kubadili kikomo cha Mbps cha kifurushi cha mteja au kasi ya intaneti unayopata kutoka kwa mtoa huduma?';
+    }
     if (quotedMember && !directReply && quotedMember.member !== turn.member &&
         /[?？]/.test(quotedMember.text) && /^(?:ndio|ndiyo|yes)\b/i.test(text) &&
         !/[?？]|\b(?:mbona|kwanini|kwa nini|je|naomba|nifanyeje|how|why|what|but how)\b/i.test(text)) return;
