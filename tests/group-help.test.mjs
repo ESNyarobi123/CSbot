@@ -336,3 +336,13 @@ test('missing system report asks about observable account or site state',async()
   d.restoreQuote('q','imekuaje mfumo umefutika mkuu',1000,'peer');
   assert.match(await d.suggest({id:'r',member:'owner',text:'Cjui hata shida ni nini',seenAt:1200},'q',false),/dashboard.*site/);
 });
+
+test('licensing inquiry with informal spelling gets a clarification before any fee is quoted', async () => {
+  for (const platform of ['wotefy', 'lubfy']) {
+    const reply = await new GroupDiscussion(platform).suggest({
+      id: 'q', member: 'member', text: 'Naomba kuulza swala la lesen liko vp', seenAt: Date.now(),
+    });
+    assert.match(reply, /leseni.*gharama.*kuomba/i);
+    assert.doesNotMatch(reply, /750|TZS/);
+  }
+});

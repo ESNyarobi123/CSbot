@@ -266,6 +266,12 @@ export class GroupDiscussion {
     }
     if (!text) return;
     const quotedMember = recent.find(line => !line.bot && line.id === quotedId);
+    if (/\b(?:lesen[i]?|leseni|licen[cs](?:e|ing))\b/i.test(text) &&
+        /\b(?:naomba|nahitaji|nifanyeje|vipi|vp|how|which|do i need)\b|\?/i.test(text)) {
+      return messageLanguage(text) === 'en'
+        ? 'Do you mean a licence to operate your hotspot business, or a subscription to the billing system?'
+        : 'Unamaanisha leseni ya kuendesha biashara yako ya hotspot? Unataka kujua kama unaihitaji, gharama zake, au namna ya kuomba?';
+    }
     const payoutTiming = (value: string) => /\b(?:ukitoa|kutoa|nimetoa)\s+(?:hela|pesa)\b/i.test(value) &&
       /\b(?:mda|muda|lini|imechelewa)\b/i.test(value);
     if (payoutTiming(text)) return 'Sina muda rasmi uliothibitishwa wa pesa kuingia kwenye laini. Kama tayari umetoa pesa na unasubiri, tuandikie inbox ili timu ikague hali ya ombi lako.';
