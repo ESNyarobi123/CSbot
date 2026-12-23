@@ -287,6 +287,15 @@ export class GroupDiscussion {
     }
     if (quotedMember && !directReply && /\b(?:tupe msaada|tusaidie)\b/i.test(quotedMember.text) &&
         /\b(?:kifaa kinakosa|connection kati ya)\b/i.test(text) && !/[?？]|\b(?:naomba|mbona|msaada)\b/i.test(text)) return;
+    if (/\b(?:amelipia|alilipia|paid)\b/i.test(text) &&
+        /\b(?:kabla|before)\b/i.test(text) && /\b(?:muda|kuisha|haujaisha|expir\w*)\b/i.test(text) &&
+        /\b(?:umemtoa|ametolewa|amekatwa|disconnected)\b/i.test(text)) {
+      return 'Kwa kifurushi kilichokatika mapema, muda wa kuanza na wa kuisha kwenye rekodi ya kifurushi unaonyesha nini? Kama kinatumia kikomo cha data pia, angalia kama kimefikiwa. Taarifa za mteja unaweza kuzituma inbox kwa ukaguzi.';
+    }
+    if (/\b(?:pay|kulipa|kulipia)\b/i.test(text) && /\b(?:inazunguka|kinazunguka|spinning)\b/i.test(text) &&
+        /\b(?:inafeli|inagoma|inashindikana|fails?)\b/i.test(text)) {
+      return 'Baada ya kubonyeza Pay, ombi la kuthibitisha malipo linafika kwenye simu au ukurasa unaendelea kuzunguka hadi ushindwe?';
+    }
     const controllerDisconnected = (value: string) => /\bomada controller\b/i.test(value) &&
       /\b(?:lost|disconnected|unreachable|offline)\b/i.test(value);
     const asksForHelp = /\b(?:msa+ada|help|nisaidie|naombeni)\b/i.test(text);
