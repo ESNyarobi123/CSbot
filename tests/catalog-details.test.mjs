@@ -710,3 +710,27 @@ test('after a catalog photo a bare number still indexes the displayed AP list', 
   assert.match(outside.body,/mita ngapi/);
   assert.equal(outside.memory.requirements.environment,'outdoor');
 });
+
+test('supply replies preserve pending platform compatibility without quoting unsupported fitting', async () => {
+  let memory = {language:'sw', product:{id:'cudy-ap',name:'Cudy AP 3000'},
+    installationQuote:{productId:'cudy-ap',system:'wotefy',compatibilityChoice:true}};
+  for (const text of ['Na vinunua kwenu','Vifaa na nunua kwenu','Tayari ninavyo']) {
+    const r = await customerTurn(client,conversation(memory),text,[]);
+    assert.equal(r.memory.installationQuote?.supply,text.startsWith('Tayari')?'customer':'shop');
+    assert.equal(r.memory.installationQuote?.compatibilityChoice,true);
+    assert.match(r.body,/Omada.*LubFy/);
+    assert.doesNotMatch(r.body,/TZS|POS/);
+    memory = r.memory;
+  }
+  const lub = await customerTurn(client,conversation(memory),'LubFy',[]);
+  assert.match(lub.body,/AP3000.*firmware/i);
+});
+
+test('a range-only follow-up after a photo avoids sending a full product card', async () => {
+  const photo = await customerTurn(client,conversation({}),'Naomba picha ya EAP 610',[]);
+  assert.ok(photo.imageUrl);
+  const r = await customerTurn(client,conversation(photo.memory),'Inachukua umbali gani',[
+    {direction:'inbound',body:'Naomba picha ya EAP 610'},{direction:'outbound',body:photo.body}]);
+  assert.match(r.body,/mita/);
+  assert.doesNotMatch(r.body,/Brand:|TZS|Category:/);
+});

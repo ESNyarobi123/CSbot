@@ -2,7 +2,7 @@ import { appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignup
 import { apReplacement, extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
-  omadaSubscriptionInquiry, updateInstallationQuote,
+  omadaSubscriptionInquiry, quoteSupply, updateInstallationQuote,
   type InstallationQuoteContext,
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
@@ -481,7 +481,7 @@ function catalogueDeviceCategory(name: string, category = '') {
 
 /** The customer asks how far a device reaches, not what it costs. */
 const rangeWords = /\b(umbali|mbali gani|coverage|range|inafikia|inaenda (?:mita|meters?|metres?)|kufikia|reach|distance|how far|radius|eneo gani|eneo kubwa)\b/i;
-const asksReach = /\b(?:inaenda (?:mita ngapi|umbali gani)|inafika mita ngapi|how far does (?:it|this (?:ap|device)) reach)\b/i;
+const asksReach = /^(?:(?:hii|hiyo|hicho|kifaa hiki|kifaa hicho) )?(?:i|ki)na(?:chukua|fikia|funika) (?:umbali gani|mita ngapi)(?: mkuu)?[.!? ]*$|\b(?:inaenda (?:mita ngapi|umbali gani)|inafika mita ngapi|how far does (?:it|this (?:ap|device)) reach)\b/i;
 
 async function answerDeviceSpecification(client: PoolClient, id: string, say: (sw: string, en: string) => string,
   kind: 'range' | 'deployment' | 'wifi' = 'range') {
@@ -1548,6 +1548,22 @@ async function answer(
     if (ownership) return { body: ownership.body, memory: { ...memory, language, sellerStep: ownership.step } };
     if (memory.installationQuote?.compatibilityChoice) {
       const draft = memory.installationQuote;
+      const sameDevice = !photo && !newSite && memory.product && draft.productId === memory.product.id;
+      const supply = sameDevice && quoteSupply(newest);
+      if (supply && memory.product && !systemFrom(newest) && !namesNewDevice(newest) &&
+          !priceWords.test(newest) && !quotationWords.test(newest) && !supportQuestion(newest) &&
+          !/\b(?:omada|invoice|mita|meters?|lakini|ila|but)\b/i.test(newest)) {
+        const repeated = draft.supply === supply;
+        draft.supply = supply;
+        const source = supply === 'shop' ? say('Nimeelewa utanunua vifaa kwetu.', 'You’ll buy the equipment from us.')
+          : say('Nimeelewa tayari una vifaa.', 'You already have the equipment.');
+        const model = memory.product.name;
+        const next = repeated ? say('Kwa WoteFy, ningependekeza tuangalie modeli za Omada. Tuendelee na WoteFy au tuangalie LubFy kwa kifaa hiki?',
+          'For WoteFy, I suggest looking at Omada models. Should we stay with WoteFy or check LubFy for this device?')
+          : say(`Bado hatujathibitisha kama ${model} inafaa kwa WoteFy. Tuangalie Omada kwa WoteFy au tuhakiki ${model} kwa LubFy?`,
+            `We haven’t confirmed ${model} compatibility with WoteFy. Should we look at Omada for WoteFy or check ${model} for LubFy?`);
+        return { body: repeated ? next : source + ' ' + next, memory: { ...memory, language } };
+      }
       delete draft.compatibilityChoice;
       const choice = !photo && !newSite && memory.product && draft.productId === memory.product.id &&
         /^(?:(?:naomba|tuangalie|nataka|natumia|ni|kwa|let's try)\s+)*(omada|wote[ -]?fy|lub[ -]?fy)(?:\s+(?:mkuu|please|tafadhali))?[.! ]*$/i.exec(newest.trim());
