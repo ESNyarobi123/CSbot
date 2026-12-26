@@ -3474,9 +3474,13 @@ async function answer(
   const wantsLowerPrice = Boolean(memory.product) &&
     /\b(?:bei (?:ya )?(?:nafuu|chini|ndogo)|gharama (?:nafuu|ndogo)|cheaper|lower[ -]priced|less expensive)\b/i.test(newest) &&
     !/\b(?:mpango|plan|mfumo|system|subscription|bundle|package|kifurushi|vifurushi|vocha)\b/i.test(newest);
+  const upgrade = catalogueDeviceCategory(memory.product?.name ?? '') === 'access point' &&
+    /\b(?:kubwa|kikubwa|yenye nguvu|stronger|bigger|more powerful)\b/i.test(newest) &&
+    (Boolean(brandName) || namesEquipment || /\b(?:zaidi|kuliko|hio|hiyo|hicho|than that)\b/i.test(newest)) &&
+    !/\b(?:eneo|bajeti|nyumba|ukumbi|gharama|kifurushi|plan|site|router|switch|waya|picha)\b/i.test(newest);
   const browsingAlternatives = !rememberedCoverage && !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
     !serviceQuestion(newest) && !modelQuery(newest) &&
-    (wantsLowerPrice || otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
+    (upgrade || wantsLowerPrice || otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
     (memory.product || memory.optionQuery || namesEquipment);
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
@@ -3742,6 +3746,12 @@ async function answer(
       'I can help with networking equipment, Wi-Fi businesses, WoteFy or LubFy.'));
   }
   if (browsingAlternatives) {
+    const upgradeQuestion = say('Unahitaji Wi-Fi ifike mbali zaidi au ihudumie watu wengi zaidi kwa wakati mmoja?',
+      'Do you need more range or support for more simultaneous users?');
+
+    if (upgrade && !brandName && !priceWords.test(newest) && !/\b(?:shingapi?|gharama|how much)\b/i.test(newest)) {
+      return result(say(`Unalinganisha na ${memory.product?.name}. `, `Compared with ${memory.product?.name}, `) + upgradeQuestion);
+    }
     const current = memory.product;
     let category = deviceQuery(newest) || catalogueDeviceCategory(current?.name ?? '') || memory.optionQuery;
     let reference: Awaited<ReturnType<typeof readProduct>>['product'] | undefined;
@@ -3752,7 +3762,7 @@ async function answer(
         category ||= catalogueDeviceCategory(reference.name, reference.category ?? '');
       }
       if (category) {
-        const useBrandQuery = brandName && (category === 'access point' || category === 'router');
+        const useBrandQuery = !upgrade && brandName && (category === 'access point' || category === 'router');
         // POS can file routers under their brand or Gateway. The full listing
         // covers those rows even when there are no results for the word router.
         search = category === 'router' && !useBrandQuery
@@ -3765,10 +3775,11 @@ async function answer(
       'Tunaweza kuangalia chaguo nyingine. Unatafuta kifaa cha kusambaza Wi-Fi au router ya kuunganisha intaneti?',
       'We can look at other options. Do you need equipment to spread Wi-Fi or a router to connect it to the internet?'));
     const seen = new Set([current?.id, ...(memory.productOptions ?? []).map(item => item.id)]);
+    const preferredBrand = statedBrand ?? (upgrade ? requestedBrand(current?.name ?? '') : undefined);
     const available = search.items.filter(item => (category === 'access point' ? soldAsAccessPoint(item) :
       soldAsDevice(item) && (category !== 'router' ||
         ['router', 'gateway'].includes(catalogueDeviceCategory(item.name, item.category ?? '')))) &&
-      (!statedBrand || statedBrand.test(`${item.name} ${item.brand ?? ''}`)) &&
+      (!preferredBrand || preferredBrand.test(`${item.name} ${item.brand ?? ''}`)) &&
       item.available !== false && item.available_to_sell !== 0);
     if (decision.sendImage) {
       const prior = memory.alternativePhotos;
@@ -3813,9 +3824,10 @@ async function answer(
       return result(heading + '\n' + optionLines(extra)
         + (hasGateway ? say('\n\nKama unahitaji Wi-Fi kutoka kwenye router yenyewe, naweza kukagua kama modeli unayochagua ina Wi-Fi.',
           '\n\nIf you need built-in Wi-Fi, I can check whether the model you pick includes it.') : '')
-        + say('\n\nNi ipi ungependa nikague kama inafaa kwa eneo lako?',
-          '\n\nWhich one would you like me to check for your site?'));
+        + (upgrade ? '\n\n' + upgradeQuestion : say('\n\nNi ipi ungependa nikague kama inafaa kwa eneo lako?',
+          '\n\nWhich one would you like me to check for your site?')));
     }
+    if (upgrade) return result(upgradeQuestion);
     if (lowerPrice) return result(say(
       `Kwa chaguo uliloomba, sijapata modeli yenye bei chini ya ${money(lowerPrice)} kwenye katalogi ya sasa.`,
       `For the type of device you asked for, I couldn’t find a model priced below ${money(lowerPrice)} in the current catalog.`));

@@ -653,3 +653,20 @@ test('an Instagram price enquiry gets current price and stock, with a photo only
   assert.equal(requested.imageUrl, 'https://assets.example.test/eap650.jpg');
   assert.doesNotMatch(requested.body, /TZS|installation/);
 });
+
+test('ambiguous AP upgrade keeps the category and quotes alternatives without claiming superiority', async () => {
+  const quoted = await respond(client, conversation({}), 'Bei ya EAP 650 ni ngapi?', []);
+  let memory = quoted.memory;
+  for (const text of ['Kubwa zaidi ya hio hamna', 'Tplink kubwa shingapi']) {
+    const next = await respond(client, conversation(memory), text, []);
+    assert.match(next.body, /mbali zaidi.*watu wengi/);
+    if (text.startsWith('Tplink')) {
+      assert.match(next.body, /EAP.*TZS/);
+      assert.doesNotMatch(next.body, /EAP 650|GATEWAY|CAT 6|Cudy/i);
+    } else {
+      assert.match(next.body, /EAP 650/);
+      assert.doesNotMatch(next.body, /TZS/);
+    }
+    memory = next.memory;
+  }
+});
