@@ -69,6 +69,14 @@ export function supportIntake(text: string, support: Intake, say: Say): { suppor
   const unknownSystem = noSystemName.test(rest) || (next.waitingFor === 'system' && /^(?:sijui|sikumbuki|not sure|i don.t know)$/i.test(rest));
   if (!next.system && !unknownSystem) {
     next.waitingFor = 'system';
+    if (voucherPaymentPrompt(next.problem)) {
+      const followUp = support.waitingFor === 'system';
+      return { support: next, ready: false, reply: followUp ? say(
+        'Kwa mfano, kama vocha ya saa moja ilianza saa 10:00 lakini portal ikaomba malipo tena saa 10:05, angalia kama vocha bado inaonyesha *Active* au *Expired*. Inaonyesha hali gani? Usitume namba ya vocha.',
+        'For example, if a one-hour voucher started at 10:00 and payment was requested again at 10:05, check whether the voucher shows *Active* or *Expired*. Which status do you see? Keep the code private.')
+        : say('Kwanza hakiki muda wa kuanza na kuisha kwa vocha kabla ya kumwomba mteja alipe tena. Kurudi kwa ukurasa wa malipo pekee hakuthibitishi kuwa muda umeisha. Unatumia WoteFy au LubFy?',
+          'Check the voucher start and expiry times before asking the customer to pay again. Seeing the payment page alone does not prove the voucher expired. Are you using WoteFy or LubFy?') };
+    }
     if (symptomOf(next.problem) === 'redirect') return { support: next, ready: false, reply: say(
       'Nimeelewa. Ukurasa wa kuingia kwenye Wi‑Fi unachelewa au haufunguki. Hii inatokea kwenye WoteFy au LubFy?',
       'I understand. The Wi-Fi sign-in page is slow or fails to open. Does this happen on WoteFy or LubFy?') };
@@ -585,6 +593,11 @@ function guestAccessCheck(say: Say) {
   return say(
     'Nimeelewa. Kwenye simu iliyoathirika, je baada ya kujiunga na Wi-Fi mteja anaona ukurasa wa vocha au anaweza kutumia tovuti za kawaida bila vocha au malipo? Hakikisha unapoangalia simu inatumia Wi-Fi hiyo, data ya simu ikiwa imezimwa.',
     'I understand. On the affected phone, does joining Wi-Fi show the voucher page, or can the customer browse normal websites without a voucher or payment? When checking, make sure the phone is using that Wi-Fi with mobile data turned off.');
+}
+
+export function voucherPaymentPrompt(problem: string) {
+  return symptomOf(problem) === 'voucher_session' &&
+    /\b(?:kulip(?:ia|a)|malipo|alip(?:e|ie)|pay|payment)\b/i.test(problem);
 }
 
 function paidRejoinCheck(say: Say) {

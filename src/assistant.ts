@@ -24,7 +24,7 @@ import {
   missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1617,6 +1617,27 @@ async function answer(
       lastReply.body.match(/^(?:Kwa saa (\d+), ni vifaa gani|For (\d+) hours of backup, which devices)/i);
     const sizingReply = lastReply?.direction === 'outbound' &&
       /^(?:Ili Wi-Fi iendelee kufanya kazi umeme ukikatika|To keep the Wi-Fi running during a power cut)/i.test(lastReply.body);
+    const intakeState = memory.support;
+    const explicitSystem = systemFrom(newest);
+    if (!newSite && !photo && intakeState?.problem && voucherPaymentPrompt(intakeState.problem) &&
+        !/\b(?:subscription|plan|domain|leseni|license|password|passwords|account|akaunti|invoice|warranty|activation)\b/i.test(newest) &&
+        (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system)) {
+      const status = paidRejoinObservation(newest);
+      if (status === 'expired') {
+        const body = say('Ikiwa vocha inaonyesha *Expired*, linganisha muda wa kuisha na muda wa kifurushi. Vocha ilikuwa ya muda gani na ilifanya kazi kwa muda gani?',
+          'If the voucher shows *Expired*, compare its expiry with the package duration. How long was it meant to last and how long did it work?');
+        memory.support = { ...intakeState, waitingFor: 'check', checkInstruction: body };
+        return { body, memory: { ...memory, language } };
+      }
+      if (status === 'active' || status === 'charged_twice') {
+        memory.lastSupport = { problem: intakeState.problem, system: explicitSystem || intakeState.system,
+          email: intakeState.email, evidenceMediaId: intakeState.evidenceMediaId, checkResult: newest.slice(0, 280) };
+        delete memory.support;
+        return { body: say('Nimepeleka taarifa kwa timu ikague. Mteja asilipe tena kwa sasa. Tuma jina la site na muda tatizo lilipotokea bila kutuma namba ya vocha.',
+          'I’ve sent this for review. Please avoid another payment for now. Share the site name and when it happened, without the voucher code.'),
+          memory: { ...memory, language }, handoff: true, supportAlert: status === 'charged_twice' ? 'payment_review' : 'handoff' };
+      }
+    }
     const diagnosis = !newSite && memory.lineDiagnosis;
     delete memory.lineDiagnosis;
     if (!photo && !memory.support && !memory.documentRequest && !priceWords.test(newest) && !quotationWords.test(newest)) {

@@ -4688,3 +4688,22 @@ test('unrecognized fragments prompt once and preserve the power enquiry for the 
   assert.equal(memory.fragmentPromptAt,undefined);
   assert.match((await say('Jj',{fragmentPromptAt:Date.now()-95000})).body,/sentensi/);
 });
+
+test('a voucher payment prompt gets a check before the platform is known and a distinct next step', async () => {
+  const q = 'Mfumo wa vocha siuelewi mtu anapoingiza mala muda mfupi inamdai Tena kulipia tatizo Nini?';
+  const first = await say(q);
+  assert.match(first.body,/kuanza na kuisha/);
+  const next = await say('Inakuwaje Sasa?', first.memory, [{direction:'inbound', body:q},{direction:'outbound',body:first.body}]);
+  assert.match(next.body,/Active.*Expired/);
+  assert.notEqual(next.body,first.body);
+  const active = await say('Bado ipo Active',structuredClone(next.memory));
+  assert.equal(active.handoff,true);
+  assert.match(active.memory.lastSupport.problem,/vocha/);
+  assert.match(active.memory.lastSupport.checkResult,/Active/);
+  const expired = await say('Expired',structuredClone(next.memory));
+  assert.match(expired.body,/ilifanya kazi/);
+  assert.ok(!expired.handoff);
+  assert.match((await say('LubFy',next.memory)).body,/LubFy.*vocha/);
+  assert.match((await say('After entering a voucher the portal asks me to pay again')).body,/expiry/i);
+  assert.doesNotMatch((await say('Vocha inakata mapema')).body,/alipe tena/);
+});

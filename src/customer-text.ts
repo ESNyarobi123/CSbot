@@ -191,7 +191,7 @@ export function symptomOf(text: string) {
   if (/\b(?:wanatolewa|anatolewa|tunatolewa|natolewa)\b.{0,42}\b(?:mfumo|portal|wi-?fi|mtandao)\b/i.test(line) &&
       /\b(?:kabla ya muda|muda haujaisha|muda wao haujaisha)\b/i.test(line)) return 'voucher_session';
   if (/\b(?:vouchers?|vocha)\b/i.test(line) &&
-      /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:dai|omba).{0,18}tena|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
+      /\b(?:inamu?toa|unamtoa|anamtoa|inamrudisha|inawarudisha|unamrudisha|inakatika|inakata|anakatika|anakatwa|inaisha|inaexpire|ina(?:m|mu|wa|ni)?(?:dai|omba).{0,18}tena|(?:asks?|prompts?) .{0,20}pay again|disconnect\w*|kicks? (?:me|them|users?) out|logs? (?:me|them|users?) out|asks? for (?:a |another )?voucher again|expires? early)\b/i.test(line)) return 'voucher_session';
   if (/\b(?:mtandao|intaneti|wi-?fi|internet|connection)\b.{0,24}\b(?:unayumba|inayumba|hautulii|haitulii|is unstable|keeps fluctuating)\b/i.test(line)) return 'intermittent_connection';
   if (/\b(?:wi-?fi|[il]nt(?:ernet|aneti|anet)|mtandao|vifaa|routers?|access points?|devices?)\b/i.test(line) &&
       /\b(?:(?:[il]na|vina|i)kat(?:a|ika)|inakosekana|drops?|disconnect\w*|goes offline)\b/i.test(line) &&
