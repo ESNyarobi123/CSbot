@@ -1465,6 +1465,20 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (!photo && memory.survey?.waitingFor === 'internet_speed' && memory.requirements?.users) {
+      const speed = /^(?:(?:nina|ni|kuna|fiber|fibre|ya|internet|intaneti|yas|ttcl|airtel|vodacom|tigo|starlink)\s+)*(\d{1,5}(?:[.,]\d{1,2})?)\s*(mbps|gbps)(?:\s+(?:fiber|fibre|mkuu))?[.! ]*$/i.exec(newest.trim());
+      const mbps = speed && Number(speed[1].replace(',', '.')) * (/^gbps$/i.test(speed[2]) ? 1000 : 1);
+      if (mbps && mbps > 0) {
+        const { users } = memory.requirements;
+        const site = memory.survey.site;
+        memory.requirements.internetMbps = mbps;
+        delete memory.survey;
+        const share = (mbps / users).toLocaleString('en-US', { maximumSignificantDigits: 3 });
+        return { body: say(
+          `Kwa ${site}, watu ${users} wakigawana Mbps ${mbps} sawa kwa wakati mmoja, ni takribani Mbps ${share} kila mmoja. Kasi halisi inaweza kutofautiana. Ili tupange access point, watumiaji wako sehemu moja wazi au wametenganishwa na kuta au sakafu?`,
+          `At the ${site}, sharing ${mbps} Mbps equally among ${users} simultaneous users would give about ${share} Mbps each. Actual speeds vary. Are users in one open area or separated by walls or floors?`), memory: { ...memory, language } };
+      }
+    }
     const cudySetup = (line: string) => /\bcudy\b/i.test(line) &&
       /\b(?:kuwekewa|kuweka|kuseti|kufunga|install|configure|set up)\b/i.test(line) &&
       /\b(?:mfumo|billing|lubfy|portal|system)\b/i.test(line);
@@ -3928,7 +3942,8 @@ async function answer(
     if (count && Number(count[1]) > 0 && memory.survey.waitingFor === 'users') {
       memory.requirements = { ...memory.requirements, users: Number(count[1]) };
       const { site, needsEquipment } = memory.survey;
-      delete memory.survey;
+      if (needsEquipment) memory.survey.waitingFor = 'internet_speed';
+      else delete memory.survey;
       if (needsEquipment) return result(say(
         `Kwa watu ${count[1]} kwenye ${site}, tutapanga router na access point kulingana na mpangilio wa eneo. Kuna huduma gani ya intaneti inayopatikana hapo, na unajua kasi yake?`,
         `For ${count[1]} people at the ${site}, we can plan the router and access points around the layout. What internet service is available there, and do you know its speed?`));

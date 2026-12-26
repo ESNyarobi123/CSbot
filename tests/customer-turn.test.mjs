@@ -4320,3 +4320,13 @@ test('a voucher prospect without equipment is not asked about owning a router ag
   assert.doesNotMatch(history.at(-1).body, /una router/i);
   assert.equal(memory.requirements.users, 30);
 });
+
+test('internet speed after the site survey stays in network planning', async () => {
+  const survey = {waitingFor:'internet_speed', site:'Hostel', needsEquipment:true};
+  for (const [body, rate] of [['Fiber 50 Mbps', 50], ['0.1 Gbps', 100]]) {
+    const reply = await say(body, {survey:{...survey}, requirements:{users:30}});
+    assert.equal(reply.memory.requirements.internetMbps, rate);
+    assert.match(reply.body, /Hostel.*30.*access point/);
+    assert.equal(reply.handoff, undefined);
+  }
+});

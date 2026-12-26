@@ -76,10 +76,10 @@ export interface Conversation {
     /** Order of the last model list, so "namba 2" means the second model shown. */
     lastOptionIds?: string[];
     /** What the site must do, collected before a model list is offered. */
-    requirements?: { coverageMeters?: number; users?: number;
+    requirements?: { internetMbps?: number; coverageMeters?: number; users?: number;
       obstacles?: 'open' | 'obstructed'; environment?: 'indoor' | 'outdoor' | 'mixed' };
     /** Which planning flow produced the current shortlist. */
-    survey?: { waitingFor: 'location' | 'site' | 'users' | 'pass_price'; town?: string; site?: string;
+    survey?: { waitingFor: 'location' | 'site' | 'users' | 'pass_price' | 'internet_speed'; town?: string; site?: string;
       purpose?: 'viability'; payingDaily?: number; needsEquipment?: boolean };
     planning?: 'mesh' | 'coverage';
     meshSpacingMeters?: number;
