@@ -1460,6 +1460,8 @@ async function answer(
   const pendingOmadaBandChoice = memory.omadaBandChoicePending;
   const pendingMeshLabel = memory.eap225MeshLabel;
   const pendingSsidHelp = !newSite ? memory.ssidHelp : undefined;
+  const expiryTopic = !newSite && !photo && memory.expiryTopic;
+  delete memory.expiryTopic;
   const pendingPaymentSettings = !newSite && memory.paymentSettingsPending;
   const pendingPaymentHelp = !newSite ? memory.paymentHelp : undefined;
   const previousSubscription = !newSite ? memory.omadaSubscription : undefined;
@@ -1935,13 +1937,24 @@ async function answer(
         `Kwa mgeni mmoja, fungua ${route}. Chagua kifurushi cha *Staff* chenye muda unaotaka kisha tengeneza vocha moja. Mpe mteja msimbo wa kuingiza kwenye portal badala ya kupitia hatua ya kununua kifurushi. Je, tayari una kifurushi chenye muda huo?`,
         `For one guest, open ${route}. Select a *Staff* package with the duration you want and create one voucher. Give the guest the code to enter on the portal instead of going through package checkout. Do you already have a package for that duration?`), memory: nextMemory };
     }
-    const expiryFollowUp = !newSite && memory.expiryPlatformPending && supportSystemAnswer(newest);
+    const platformOnly = supportSystemAnswer(newest) ||
+      /^(?:what about|how about|na|je(?: kwa)?|vipi kwa)\s+(?:lub[ -]?fy|wote[ -]?fy|ss[ -]?domada)(?: je)?[.!? ]*$/i.test(newest.trim());
+    const expiryFollowUp = !newSite && (memory.expiryPlatformPending || expiryTopic) && platformOnly;
+    const enable = /^(?:how (?:do|can) i (?:enable|activate|set up|turn on) (?:it|this|that|the reminder)|(?:na|ni|nina)i?(?:wash|wek|wezesh)(?:aje|e vipi)|nafanyaje)(?: mkuu| please)?[.!? ]*$/i.test(newest.trim());
     delete memory.expiryPlatformPending;
-    if (!photo && (expiryFollowUp || asksSessionNotification(newest))) {
-      const system = systemFrom(newest) || (!newSite && (memory.support?.system || memory.systemInUse || memory.system)) || '';
+    if (!photo && (expiryFollowUp || expiryTopic && enable || asksSessionNotification(newest))) {
+      const system = systemFrom(newest) || expiryTopic || (!newSite && (memory.support?.system || memory.systemInUse || memory.system)) || '';
       if (!system) memory.expiryPlatformPending = true;
+      else memory.expiryTopic = system;
       if (memory.support?.waitingFor === 'problem' && !memory.support.problem) delete memory.support;
-      return { body: sessionNotificationHelp(system, say), memory: { ...memory, language } };
+      const body = enable && system === 'wotefy' ? say(
+        'Kwenye WoteFy, fungua *Notifications → Customer SMS → Automations*. Washa *Package ending soon*, weka dakika kwenye *Minutes before expiry*, kisha bonyeza *Save SMS settings*.',
+        'In WoteFy, open *Notifications → Customer SMS → Automations*. Enable *Package ending soon*, set *Minutes before expiry*, then select *Save SMS settings*.')
+        : enable && system === 'lubfy' ? say(
+          'Sijathibitisha sehemu ya kuwasha SMS ya kuisha kwa kifurushi kwenye LubFy. Unahitaji mteja aone muda kwenye portal au apokee ujumbe kwenye simu?',
+          'I haven’t verified an expiry SMS setting in LubFy. Do you want customers to see remaining time on the portal or receive a text on their phone?')
+        : sessionNotificationHelp(system, say);
+      return { body, memory: { ...memory, language } };
     }
     const smsCampaign = /\b(?:bulk[ -]?sms|sms\s+(?:nyingi|kwa wingi)|(?:sms|message) campaigns?|sender[ -]?id|broadcast[ -]?sms)\b/i.test(newest);
     const smsPlatformQuestion = history.at(-1)?.direction === 'outbound' &&

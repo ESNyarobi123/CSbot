@@ -4802,3 +4802,19 @@ test('guest expiry notifications use the support greeting platform without assum
   assert.match(ask.body,/WoteFy au LubFy/);
   assert.match((await say('WoteFy',ask.memory)).body,/kabla.*Customer SMS/);
 });
+
+test('expiry comparison switches the topic platform without changing the account in use', async () => {
+  const first = await say('Do clients get notified when the session ends?',{systemInUse:'lubfy',language:'en'});
+  const other = await say('What about WoteFy?',first.memory);
+  assert.match(other.body,/WoteFy.*SMS/);
+  assert.equal(other.memory.systemInUse,'lubfy');
+  for (const q of ['How do I enable it?','Naiwashaje?']) {
+    const next = await say(q,structuredClone(other.memory));
+    assert.match(next.body,/Automations.*Package ending soon.*Save SMS settings/);
+    assert.ok(!next.handoff);
+  }
+  const back = await say('Na LubFy je?',other.memory);
+  assert.doesNotMatch((await say('Naiwashaje?',back.memory)).body,/Package ending soon/);
+  const changed = await say('Nataka kujua bei ya EAP650',other.memory);
+  assert.equal(changed.memory.expiryTopic,undefined);
+});

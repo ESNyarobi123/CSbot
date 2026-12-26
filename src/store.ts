@@ -39,6 +39,7 @@ export interface Conversation {
     omadaExpansion?: import('./installation-guide.js').OmadaExpansionContext;
     omadaCapacityCheck?: import('./installation-quote.js').OmadaCapacityCheck;
     expiryPlatformPending?: true;
+    expiryTopic?: 'wotefy' | 'lubfy';
     gatewaySetup?: string;
     paymentSettingsPending?: true;
     paymentHelp?: import('./payment-help.js').PaymentHelpContext;
