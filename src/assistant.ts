@@ -24,7 +24,7 @@ import {
   missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -3163,6 +3163,16 @@ async function answer(
     else {
       const setupHelp = gatewaySetup(newest, memory, say, Boolean(pendingPaymentSettings || paymentSettingsInReply(previousReply)));
       if (setupHelp) return { body: setupHelp, memory: { ...memory, language } };
+    }
+    const caseName = !newSite && !photo && !memory.documentRequest && pendingCaseName(newest, memory);
+    if (caseName) {
+      const label = caseName.field === 'brandName' ? say('jina la biashara', 'business name') : say('jina la site', 'site name');
+      return { body: caseName.changed
+        ? say(`Nimeongeza ${label} kwenye ombi lako la msaada. Huhitaji kurudia maelezo ya tatizo.`,
+          `I’ve added the ${label} to your support case. You don’t need to repeat the issue.`)
+        : say('Jina hilo tayari lipo kwenye ombi lako la msaada.', 'That name is already on your support case.'),
+        memory: { ...memory, language, lastSupport: caseName.details },
+        ...(caseName.changed && { notify: true, supportAlert: 'handoff' as const, alertTitle: 'Mteja ameongeza taarifa za akaunti' }) };
     }
     const confirmedCaseSystem = !newSite && !photo && !pendingDashboard && !memory.onboarding && !memory.setup &&
       !memory.documentRequest && !memory.installationQuote?.awaiting && !memory.awaitingService &&

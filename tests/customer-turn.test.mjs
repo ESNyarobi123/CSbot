@@ -4769,3 +4769,25 @@ test('early disconnection is separate from an earlier missing dashboard payment'
   assert.match(active.body,/asilipe tena/);
   assert.match((await say('Expired',first.memory)).body,/muda gani/);
 });
+
+test('late business and site names enrich an open case without replacing the original evidence', async () => {
+  const {supportAdminMessage,pendingCaseName} = await import('../dist/support.js');
+  const original = {system:'wotefy',problem:'Kifurushi kimekatika',checkResult:'Combo ya wiki mbili',email:'owner@example.test'};
+  const memory = {handoffPending:true,lastSupport:original};
+  const brand = await say("Brend name Mji S' Internet Service",memory);
+  assert.equal(brand.notify,true);
+  assert.equal(brand.memory.lastSupport.brandName,"Mji S' Internet Service");
+  const repeat = await say("Brand name Mji S' internet Service",brand.memory);
+  assert.ok(!repeat.notify && !repeat.handoff);
+  assert.match(repeat.body,/tayari/);
+  const site = await say('Jina la site ni Kituo 2',repeat.memory);
+  assert.equal(site.memory.lastSupport.siteName,'Kituo 2');
+  const alert = supportAdminMessage(chat(site.memory),site.memory.lastSupport,site.supportAlert,false);
+  for (const fragment of ['Jina la biashara','Kituo 2','Combo ya wiki mbili','owner@example.test','WoteFy']) assert.ok(alert.includes(fragment),fragment);
+  const requested = pendingCaseName('Site name: Main Hall',{...memory,supportUpdate:{status:'details'}});
+  assert.equal(requested.details.checkResult,original.checkResult);
+  assert.equal(requested.details.siteName,'Main Hall');
+  for (const text of ['Brand name gani','Brand name PIN 1234','Site name: 0712345678','Jina la site ni nini?', 'Site name: https://example.test']) assert.ok(!pendingCaseName(text,memory));
+  assert.ok(!pendingCaseName('Brand name ABC',{...memory,supportUpdate:{status:'resolved'}}));
+  assert.ok(!pendingCaseName('Brand name ABC',{lastSupport:original}));
+});

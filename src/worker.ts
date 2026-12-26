@@ -1,6 +1,6 @@
 import { appSupportRequest, asksWhichDevicesOnline, wotefySignupTurn } from './app-support.js';
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
+import { pendingCaseName, pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -397,7 +397,10 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         const attachment = [...pending].reverse().find(message => message.kind === 'image' && message.media_id)?.media_id;
         const summary = newest === '[WhatsApp image]' ? 'Mteja ametuma picha' : newest.slice(0, 280);
         const platform = !hasPhoto && pendingCasePlatform(newest, conversation.memory);
-        if (platform) {
+        const caseName = !hasPhoto && pendingCaseName(newest, conversation.memory);
+        if (caseName) {
+          memory.lastSupport = caseName.details;
+        } else if (platform) {
           memory.system = platform;
           memory.lastSupport = { ...memory.lastSupport, system: platform };
         } else {

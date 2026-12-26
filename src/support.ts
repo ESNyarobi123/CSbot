@@ -18,13 +18,28 @@ export function supportIntroductionOnly(text: string) {
   return !rest || unfinished || smallTalkOnly(rest) || supportSystemAnswer(rest);
 }
 
+function acceptsCaseDetails(memory: Conversation['memory']) {
+  const status = memory.supportUpdate?.status;
+  return memory.handoffPending && memory.lastSupport?.problem && !memory.support && !memory.documentSummary &&
+    (!status || ['details', 'progress', 'reopened'].includes(status));
+}
+
+export function pendingCaseName(text: string, memory: Conversation['memory']) {
+  if (!acceptsCaseDetails(memory)) return;
+  const match = /^(?:(?:my|our) )?(br[ae]nd name|business name|site name|jina la (?:biashara|kampuni|site))(?: yangu| yetu)?(?:\s*[:=]\s*|\s+(?:(?:ni|is)\s+)?)([\p{L}\d][\p{L}\d &.'’()_-]{1,79})$/iu.exec(text.trim());
+  if (!match) return;
+  const value = match[2].replace(/\s+/g, ' ').replace(/\.$/, '').trim();
+  if (!/\p{L}/u.test(value) || /\d{5}|\b(?:pin|otp|password|nenosiri|secret|token|api key|gani|nini|how|change|badili|sijui|naomba|nataka|ni|is)\b/i.test(value)) return;
+  const field = /site/i.test(match[1]) ? 'siteName' : 'brandName';
+  const changed = memory.lastSupport?.[field]?.toLowerCase() !== value.toLowerCase();
+  return { details: { ...memory.lastSupport, [field]: value }, changed, field };
+}
+
 // A bare platform can complete a pending case, but must not rewrite a known platform.
 export function pendingCasePlatform(text: string, memory: Conversation['memory']) {
-  const status = memory.supportUpdate?.status;
-  if (!memory.handoffPending || !memory.lastSupport?.problem || memory.support || memory.documentSummary ||
-      status && !['details', 'progress', 'reopened'].includes(status) || !platformSelection(text)) return;
+  if (!acceptsCaseDetails(memory) || !platformSelection(text)) return;
   const system = systemFrom(text);
-  if (system && (!memory.lastSupport.system || memory.lastSupport.system === system)) return system;
+  if (system && (!memory.lastSupport?.system || memory.lastSupport.system === system)) return system;
 }
 
 export const supportSystemAnswer = platformSelection;
@@ -147,6 +162,8 @@ export function supportDetails(support: SupportDetails, say: Say, includeMissing
     `*${say('Mfumo', 'System')}* ${support.system ? systemLabel(support.system) : say('Bado haujabainishwa', 'To be confirmed')}`,
     `*${say('Changamoto', 'Reported issue')}* ${problem ? reportedProblem(problem, say) : say('Maelezo bado yanahitajika', 'More details needed')}`,
     (includeMissingEmail || support.email || support.sameEmail) && `*${say('Email ya akaunti', 'Account email')}* ${email}`,
+    support.brandName && `*${say('Jina la biashara', 'Business name')}* ${singleLine(support.brandName)}`,
+    support.siteName && `*${say('Jina la site', 'Site name')}* ${singleLine(support.siteName)}`,
     checkResult && `*${say('Matokeo ya ukaguzi', 'Check result')}* ${checkResult}`,
     support.verifiedCheck && `*${say('Hali iliyothibitishwa na mfumo', 'Status confirmed by the platform')}* ${support.verifiedCheck.summary}`,
   ].filter(Boolean).join('\n');
