@@ -4397,3 +4397,22 @@ test('a debit with missing credit asks which transaction before following the wi
   const {pendingWithdrawalTurn} = await import('../dist/payment-help.js');
   assert.equal(pendingWithdrawalTurn('Nmetoa pesa ila SMS ijaingia'),undefined);
 });
+
+test('contact display keeps the owner portal issue through short location and platform replies', async () => {
+  const first = await say('Nahitaji mfumo uoneshe namba ya simu');
+  assert.match(first.body,/portal.*dashboard/);
+  const dashboard = await say('Dashboard',structuredClone(first.memory));
+  assert.match(dashboard.body,/rekodi ya malipo/);
+  const portal = await say('Portal ioneshe su iwe na simu ya mhusika?',first.memory);
+  assert.match(portal.body,/namba yako ya msaada.*WoteFy au LubFy/);
+  const missing = await say('Kwenye marekebisho yenu mmiliki hauoni portal',portal.memory);
+  assert.match(missing.body,/Mmiliki.*Portal.*namba/);
+  const field = await say('Namba tu',structuredClone(missing.memory));
+  assert.match(field.body,/Portal ipo/);
+  const which = await say('Portal',missing.memory);
+  for (const platform of ['WoteFy','LubFy']) {
+    const answer = await say(platform,structuredClone(which.memory));
+    assert.match(answer.body,new RegExp(platform+'.*mmiliki.*menyu'));
+    assert.equal(answer.handoff,undefined);
+  }
+});

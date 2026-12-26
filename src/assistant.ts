@@ -1717,11 +1717,44 @@ async function answer(
             'Which platform is the SMS campaign for, WoteFy or LubFy?');
       return { body, memory: { ...conversation.memory, language } };
     }
-    const portalContactRequest = /\b(?:namba|phone number)\b/i.test(newest) &&
-      /\b(?:mt?awasiliano|simu|contact|support)\b/i.test(newest) &&
-      /\b(?:mteja anapo jiunga|anapojiunga|portal|zi display|zionekane|show|display)\b/i.test(newest);
-    if (!photo && portalContactRequest) {
+    const contactStep = !newSite && !photo && memory.contactDisplay;
+    delete memory.contactDisplay;
+    const displayNumber = !/\b(?:otp|pin|vocha|voucher|malipo|payment|mteja wangu)\b/i.test(newest) && /\b(?:namba|phone number|simu ya (?:mhusika|mmiliki))\b/i.test(newest) &&
+      /\b(?:mt?awasiliano|simu|contact|support|phone)\b/i.test(newest) &&
+      /\b(?:mteja anapo jiunga|anapojiunga|portal|zi display|zionekane|(?:i|u|zi)ony?eshe|show|display)\b/i.test(newest);
+    const portalMention = /\b(?:portal|anapo ?jiunga|zi display|sign.in page)\b/i.test(newest);
+    const portalAnswer = contactStep && /^(?:(?:kwenye|ni|ile|the|on) )*(?:guest )?portal[.! ]*$/i.test(newest.trim());
+    const missingPortal = contactStep && /\b(?:hauoni|haoni|sioni|haionekani|can.t see|missing)\b/i.test(newest) && portalMention;
+    if (contactStep === 'location' && /^(?:(?:kwenye|on|the) )*dashboard[.! ]*$/i.test(newest.trim())) {
+      return { body: say('Kwenye dashboard, unamaanisha namba yako ya mawasiliano au namba ya mteja kwenye rekodi ya malipo? Usitume namba kamili hapa.',
+        'Do you mean your own contact number or a customer number in a dashboard payment record? Please leave out full numbers.'), memory: { ...memory, language } };
+    }
+    if (contactStep === 'missing' && /^(?:(?:ni|sehemu ya|ya kuweka|the) )*(?:namba|simu|phone number|number field)(?: tu| only)?[.! ]*$/i.test(newest.trim())) {
+      memory.contactDisplay = 'portal';
+      return { body: say('Nimeelewa, Portal ipo lakini sehemu ya namba haionekani. Ni chaguo gani unaona unapohariri portal?',
+        'The portal is visible but the number field is missing. Which options appear when editing the portal?'), memory: { ...memory, language } };
+    }
+    const contactPlatform = contactStep && supportSystemAnswer(newest);
+    if (!photo && (displayNumber || portalAnswer || missingPortal || contactPlatform)) {
       const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system;
+      if (system) memory.system = system;
+      if (missingPortal || contactStep === 'missing') {
+        if (missingPortal || !system) memory.contactDisplay = 'missing';
+        const body = missingPortal ? say(
+          'Mmiliki haoni kabisa sehemu ya Portal kwenye dashboard, au anaona Portal lakini hakuna sehemu ya kuweka namba ya msaada?',
+          'Is the Portal section missing from the owner dashboard, or is only the support number field missing?')
+          : !system ? say('Nimeelewa, sehemu ya Portal haionekani kwa mmiliki. Unatumia WoteFy au LubFy?',
+            'The owner cannot see the Portal section. Are you using WoteFy or LubFy?')
+          : say(`Kwenye ${systemLabel(system)}, hakikisha umefungua site husika kwa akaunti ya mmiliki. Kama Portal bado haionekani, niandikie majina ya menyu unazoona ili tukague pa kuweka namba ya msaada.`,
+            `In ${systemLabel(system)}, check that the owner account has the correct site open. If Portal is still missing, tell me which menus are visible so we can locate the support number settings.`);
+        return { body, memory: { ...memory, language } };
+      }
+      if (!portalMention && !portalAnswer && (!contactStep || contactStep === 'location')) {
+        memory.contactDisplay = 'location';
+        return { body: say('Unataka namba ionekane wapi, kwenye portal ya kujiunga na Wi-Fi au kwenye dashboard yako?',
+          'Where should the phone number appear, on the guest Wi-Fi portal or in your dashboard?'), memory: { ...memory, language } };
+      }
+      memory.contactDisplay = 'portal';
       return { body: say(
         'Unataka wateja waone namba yako ya msaada kwenye ukurasa wa kujiunga na Wi-Fi. ' +
           (system ? `Kwenye ${systemLabel(system)}, niandikie chaguo unazoona unapohariri portal ya site yako, ili nikupe hatua inayolingana na ukurasa huo.`
