@@ -4224,3 +4224,14 @@ test('operator questions distinguish connected devices from paid sessions and vo
   assert.match((await say('Nitajuaje kama mtu hajalipia')).body, /rekodi ya malipo/);
   assert.match((await say('Natengenezaje vouchers')).body, /WoteFy|LubFy/);
 });
+
+test('a short platform selection continues the connected clients question', async () => {
+  const question = 'Elezea kwenye connected clients';
+  const first = await say(question);
+  const history = [{ direction: 'inbound', body: question }, { direction: 'outbound', body: first.body }];
+  for (const [answer, page] of [['LubFy', /\*Clients\*/], ['Natumia WoteFy mkuu', /Live clients/]]) {
+    const next = await say(answer, { ...first.memory }, history);
+    assert.match(next.body, page);
+    assert.equal(next.memory.dashboardQuestion, undefined);
+  }
+});

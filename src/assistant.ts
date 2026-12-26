@@ -1465,6 +1465,15 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const clientPlatform = systemFrom(newest);
+    if (pendingDashboard === 'connected_clients_platform' && clientPlatform &&
+        /^(?:ni |natumia |kwenye |i use )?(?:wote\s*fy|lub\s*fy)(?: mkuu| tu)?[.! ]*$/i.test(newest.trim())) {
+      const page = clientPlatform === 'wotefy' ? 'Live clients' : 'Clients';
+      const body = say(
+        `Kwenye ${systemLabel(clientPlatform)}, fungua *${page}* kwenye site husika. Chagua kifaa unachokagua na linganisha muda kilipounganishwa na rekodi ya malipo au vocha ya mteja.`,
+        `In ${systemLabel(clientPlatform)}, open *${page}* for the site. Select the device and compare its connection time with the customer’s payment or voucher record.`);
+      return { body, memory: { ...memory, language, system: clientPlatform, dashboardQuestion: undefined } };
+    }
     const portugueseAccess = /\b(?:internet|wi[ -]?fi)\b/i.test(newest) &&
       /\b(?:como (?:eu )?(?:posso|p[oô]r|faço|partilhar|compartilhar|vender)|(?:quero|pretendo|gostaria de) (?:partilhar|compartilhar|vender)|me explica)\b/i.test(newest) &&
       /\b(?:partilhar|compartilhar|vender|receber (?:o )?dinheiro)\b/i.test(newest);
@@ -5001,6 +5010,7 @@ async function answer(
   }
   if (connectedClients.test(newest) || (asksAboutPayment && /\b(?:mtu|mteja|person|customer)\b/i.test(newest))) {
     const platform = systemFrom(newest) || memory.systemInUse || memory.system;
+    if (!platform) memory.dashboardQuestion = 'connected_clients_platform';
     const page = platform === 'wotefy' ? 'Live clients' : 'Clients';
     const nextStep = platform ? say(' Angalia *' + page + '* kwenye ' + systemLabel(platform) + '.', ' Check *' + page + '* in ' + systemLabel(platform) + '.')
       : say(' Unatumia WoteFy au LubFy?', ' Are you using WoteFy or LubFy?');
