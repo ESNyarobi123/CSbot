@@ -3505,7 +3505,7 @@ async function answer(
     if (recommendation) return { body: recommendation, memory: { ...memory, language } };
     if (pendingBillingChoice && !photo && !priceWords.test(newest) && !quotationWords.test(newest) &&
         /^(?:(?:bado|mimi|sisi)\s+)*(?:sina|hatuna|sijapata|sijanunua|(?:i|we) don.t have|(?:i|we) haven.t bought)\s+(?:vifaa|kifaa|router|ap|(?:any |a )?(?:equipment|hardware|router|access point))(?:\s+(?:bado|yet|mkuu|kaka|boss))?[.! ]*$/i.test(newest.trim())) {
-      memory.survey = { waitingFor: 'site' };
+      memory.survey = { waitingFor: 'site', needsEquipment: true };
       return { body: language === 'en'
         ? 'You can choose the billing system after we know what your first site needs. Let’s start with the layout and the internet connection available there. What kind of site are you starting with, such as a hostel, market or residential building?'
         : 'Tunaweza kuchagua mfumo tukishajua mahitaji ya eneo la kwanza. Tuanze na mpangilio wa eneo na intaneti inayopatikana. Unaanza kwenye hostel, soko, jengo la makazi au eneo la aina gani?', memory: { ...memory, language } };
@@ -3927,8 +3927,11 @@ async function answer(
     const count = /^(?:(?:kama|takribani|karibu|watu|watumiaji|about)\s+)*(\d{1,5})(?:\s+(?:users|people|watu|watumiaji))?[.! ]*$/i.exec(newest.trim());
     if (count && Number(count[1]) > 0 && memory.survey.waitingFor === 'users') {
       memory.requirements = { ...memory.requirements, users: Number(count[1]) };
-      const site = memory.survey.site;
+      const { site, needsEquipment } = memory.survey;
       delete memory.survey;
+      if (needsEquipment) return result(say(
+        `Kwa watu ${count[1]} kwenye ${site}, tutapanga router na access point kulingana na mpangilio wa eneo. Kuna huduma gani ya intaneti inayopatikana hapo, na unajua kasi yake?`,
+        `For ${count[1]} people at the ${site}, we can plan the router and access points around the layout. What internet service is available there, and do you know its speed?`));
       return result(say(`Kwa watu ${count[1]} kwenye ${site}, tutahitaji kuangalia kasi ya intaneti na jinsi watakavyosambaa kabla ya kukadiria idadi ya AP. Tayari una router au huduma ya intaneti hapo?`,
         `For ${count[1]} people at the ${site}, connection speed and layout will help size the network. Do you already have a router or internet service there?`));
     }

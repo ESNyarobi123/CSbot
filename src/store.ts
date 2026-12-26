@@ -80,7 +80,7 @@ export interface Conversation {
       obstacles?: 'open' | 'obstructed'; environment?: 'indoor' | 'outdoor' | 'mixed' };
     /** Which planning flow produced the current shortlist. */
     survey?: { waitingFor: 'location' | 'site' | 'users' | 'pass_price'; town?: string; site?: string;
-      purpose?: 'viability'; payingDaily?: number };
+      purpose?: 'viability'; payingDaily?: number; needsEquipment?: boolean };
     planning?: 'mesh' | 'coverage';
     meshSpacingMeters?: number;
     meshSpacingPending?: true;

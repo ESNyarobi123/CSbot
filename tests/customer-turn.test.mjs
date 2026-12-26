@@ -4307,3 +4307,16 @@ test('voucher enquiries carry equipment answers into the billing choice flow', a
   const brand = await say('Nina Cudy', {...first.memory}, history);
   assert.match(brand.body, /LubFy|firmware|modeli/);
 });
+
+test('a voucher prospect without equipment is not asked about owning a router again', async () => {
+  let memory = {};
+  const history = [];
+  for (const body of ['Mfumo', 'Wa vocha', 'Sina vifaa', 'Hostel', 'watu 30']) {
+    const reply = await say(body, memory, history);
+    memory = reply.memory;
+    history.push({direction:'inbound', body}, {direction:'outbound', body:reply.body});
+  }
+  assert.match(history.at(-1).body, /30.*hostel.*intaneti/i);
+  assert.doesNotMatch(history.at(-1).body, /una router/i);
+  assert.equal(memory.requirements.users, 30);
+});
