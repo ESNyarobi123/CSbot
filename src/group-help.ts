@@ -37,7 +37,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (/\b(?:makato|ada|fees?|deductions?)\b/i.test(text) &&
       /\b(?:payment|malipo|kulipia|analipia|anaelipia|mobile money)\b/i.test(text) &&
       /\b(?:makato|deductions?|processing fees?)\b/i.test(text)) {
-    return say('Unaongelea makato ya malipo. Makato hayo yanaonekana kwenye simu ya mteja anapolipa, au kwenye kiasi unachopokea wewe? Kwa ukaguzi wa muamala mmoja, tuandikie inbox.',
+    return say('Unaongelea makato ya malipo. Makato hayo yanaonekana kwenye simu ya mteja anapolipa, au kwenye kiasi unachopokea wewe? Kwa ukaguzi wa malipo husika, tuandikie inbox.',
       'Are those payment fees shown on the customer’s phone at checkout, or deducted from the amount you receive? Message us privately to check an individual transaction.');
   }
   if (/\bmfumo (?:wangu |wetu )?umefutika\b/i.test(text)) return missingSystemHelp(platform);
@@ -298,7 +298,7 @@ export class GroupDiscussion {
     }
     if (replyToBot && /\b(?:anakatwa|amekatwa|makato)\b/i.test(text) &&
         /\b(?:malipo|akilipia|amelipia)\b/i.test(text) && /\d/.test(text)) {
-      return 'Nimekuelewa kuhusu makato ya mteja. Kwenye ujumbe wa malipo, makato yanaonyeshwa kama ada ya ziada au yamepunguzwa kwenye kiasi cha kifurushi? Tuma maelezo ya muamala inbox tu kwa ukaguzi.';
+      return 'Nimekuelewa kuhusu makato ya mteja. Kwenye ujumbe wa malipo, makato yanaonyeshwa kama ada ya ziada au yamepunguzwa kwenye kiasi cha kifurushi? Tuma maelezo ya malipo inbox tu kwa ukaguzi.';
     }
     const controllerDisconnected = (value: string) => /\bomada controller\b/i.test(value) &&
       /\b(?:lost|disconnected|unreachable|offline)\b/i.test(value);

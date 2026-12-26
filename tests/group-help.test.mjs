@@ -346,3 +346,19 @@ test('licensing inquiry with informal spelling gets a clarification before any f
     assert.doesNotMatch(reply, /750|TZS/);
   }
 });
+
+test('public fee guidance survives quote restoration while private details stay filtered', async () => {
+  const { discussionText } = await import('../dist/group-help.js');
+  const first = groupHelp('Mteja analipia online anaona makato', 'wotefy', false);
+  assert.ok(first);
+  assert.equal(discussionText(first), first);
+  const discussion = new GroupDiscussion('wotefy');
+  discussion.restoreBotQuote('fees', first, 1000);
+  assert.ok(discussion.isBotReply('fees', 1100));
+  const next = await discussion.suggest({
+    id: 'follow', member: 'peer', text: 'Mteja akilipia 1000 anakatwa 250', seenAt: 1100,
+  }, 'fees');
+  assert.match(next, /ada ya ziada/);
+  assert.equal(discussionText(next), next);
+  assert.equal(discussionText('muamala wangu ABC123'), undefined);
+});
