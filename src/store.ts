@@ -52,6 +52,7 @@ export interface Conversation {
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
     withdrawalEvidenceMediaId?: string;
     withdrawalDestinationConcern?: true;
+    missingResource?: true;
     sellerStep?: 'purchase' | 'ownership' | 'platform';
     freeVoucherStep?: 'platform' | 'instructions' | 'distribution';
     contactDisplay?: 'location' | 'portal' | 'missing';
@@ -109,6 +110,8 @@ export interface Conversation {
       portalCheckClarified?: true;
       internetAccessCheck?: true;
       wifiDistanceCheck?: true;
+      reachStep?: 'distance' | 'obstacles';
+      scopeCheck?: true;
       fleetSnapshot?: { online?: number; total?: number; percent?: number; emptyList?: true };
       deviceObservation?: { state: 'online' | 'missing' | 'adopt'; text: string } };
     /** Last completed support intake, kept for the admin alert and audits. */

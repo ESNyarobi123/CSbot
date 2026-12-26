@@ -4520,3 +4520,29 @@ test('a voucher business purchase keeps the seller access concern separate from 
   const {sellerAccessHelp} = await import('../dist/support.js');
   assert.equal(sellerAccessHelp('Muuzaji wa access point anapatikana wapi?',undefined,sw=>sw),undefined);
 });
+
+test('LubFy scope errors retain Swahili despite the pasted English error', async () => {
+  const error = 'resource was not found or is outside the current';
+  const one = await say('Inandika '+error);
+  assert.match(one.body,/rekodi.*ruhusa/);
+  const two = await say('Nikiwasha lubfy kuangalia vocha na mauzo ndio inaniandikia hivii.'+error,one.memory);
+  assert.match(two.body,/LubFy.*site sahihi/);
+  assert.equal(two.memory.support.system,'lubfy');
+  assert.equal(two.memory.language,'sw');
+  assert.match((await say('site moja',two.memory)).body,/mmiliki.*ruhusa/);
+  const code = await say('LubFy HOTSPOT_RESOURCE_NOT_FOUND',{language:'en'});
+  assert.match(code.body,/LubFy.*record/);
+});
+
+test('a repeated short range report moves to distance instead of repeating the symptom prompt', async () => {
+  const one = await say('Wifi yangu haifiki mbali naomba msaada wako');
+  const two = await say('Ndio wifi haifiki mbali nifanyeje',one.memory);
+  assert.match(two.body,/mita ngapi/);
+  const explain = await say('Distance',two.memory);
+  assert.match(explain.body,/makadirio/);
+  const three = await say('mita 70',explain.memory);
+  assert.match(three.body,/70.*ukuta/);
+  assert.equal(three.memory.requirements.coverageMeters,70);
+  const clear = await say('Hakuna ukuta',three.memory);
+  assert.match(clear.body,/70.*simu mbili/);
+});

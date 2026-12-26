@@ -1466,6 +1466,33 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const scopeError = /\b(?:resource was not found or is outside the current|(?:billing|hotspot|network|pppoe)_resource_not_found)\b/i;
+    const pendingResource = memory.missingResource && !newSite;
+    delete memory.missingResource;
+    if (!photo && (scopeError.test(newest) || pendingResource && (supportSystemAnswer(newest) ||
+        /^(?:kwenye |on |in )?(?:vocha|vouchers?|mauzo|sales)(?: (?:na|and) (?:vocha|vouchers?|mauzo|sales))?[.! ]*$/i.test(newest.trim())))) {
+      const sw = /\b(?:in[a]?andika|inaniandikia|nikiwasha|kuangalia|kwenye|mauzo|vocha)\b/i.test(newest);
+      const lang = memory.preferredLanguage ?? (sw ? 'sw' : language);
+      const platform = systemFrom(newest) || memory.systemInUse || memory.system;
+      const known = platform === 'lubfy';
+      const body = lang === 'sw'
+        ? known ? 'LubFy haikupata rekodi uliyoomba au akaunti yako haina ruhusa ya kuiona. Hakiki umechagua biashara na site sahihi, kisha fungua ukurasa tena. Hitilafu inaonekana kwenye site moja au zote?'
+          : 'Ujumbe huo unaweza kumaanisha rekodi haipatikani au akaunti haina ruhusa ya kuiona. Ni mfumo gani na ukurasa gani uliofungua ulipoona hitilafu?'
+        : known ? 'LubFy could not find the requested record or it is outside your account’s access. Check the selected business and site, then reopen the page. Does it affect one site or all sites?'
+          : 'The record may be missing or outside your account’s access. Which platform and page showed this error?';
+      if (known) memory.support = { system: 'lubfy', scopeCheck: true, problem: (scopeError.test(newest) ? newest : previousRequest || newest).slice(0,500), waitingFor: 'check', checkInstruction: body };
+      else memory.missingResource = true;
+      return { body, memory: { ...memory, language: lang } };
+    }
+    if (!photo && !newSite && memory.support?.scopeCheck && /^(?:(?:site|sites) )?(?:moja|zote|one|all|all sites|one site)(?: tu)?[.! ]*$/i.test(newest.trim())) {
+      const single = /\b(?:moja|one)\b/i.test(newest);
+      const instruction = single ? say('Kwa site hiyo, mwombe mmiliki ahakiki ruhusa zako za kuona vocha na mauzo. Ikiendelea, tuma picha ya hitilafu ukiwa umeficha taarifa binafsi.',
+        'Ask the owner to check your voucher and sales permissions for that site. If it persists, share the error with personal details hidden.')
+        : say('Kwa kuwa site zote zimeathirika, hakiki akaunti uliyoingia nayo na ruhusa za biashara. Tuma picha ya hitilafu ukiwa umeficha taarifa binafsi ili timu ichunguze.',
+          'Since all sites are affected, verify the signed-in account and business permissions. Share the error screen with personal information hidden for review.');
+      memory.support = { ...memory.support, scopeCheck: undefined, checkInstruction: instruction };
+      return { body: instruction, memory: { ...memory, language } };
+    }
     const sellerStep = newSite ? undefined : memory.sellerStep;
     delete memory.sellerStep;
     const ownership = !photo && sellerAccessHelp(newest, sellerStep, say);
@@ -1948,6 +1975,33 @@ async function answer(
       const reachReport = wifiReachReport(newest);
       const distanceReply = /^(?:from (?:the |my )?(?:access point|AP)|kutoka (?:kwenye )?(?:access point|AP)|\d{1,5}\s*(?:m|meters?|metres?)(?:\s+in radius)?|mita\s*\d{1,5})[.! ]*$/i.test(newest.trim());
       const priorReach = distanceReply && history.slice(-6).reverse().find(line => line.direction === 'inbound' && wifiReachReport(line.body));
+      if (memory.support?.reachStep === 'obstacles' && memory.requirements?.coverageMeters) {
+        const clear = /^(?:hakuna(?: ukuta| miti| kizuizi| vizuizi)?|wazi|no(?: walls| obstacles)?)[.! ]*$/i.test(newest.trim());
+        const blocked = /^(?:kuna (?:ukuta|miti|jengo|kuta)|ndio|ndiyo|yes|walls|trees)[.! ]*$/i.test(newest.trim());
+        if (clear || blocked) {
+          memory.requirements.obstacles = clear ? 'open' : 'obstructed';
+          const meters = memory.requirements.coverageMeters;
+          const body = clear ? say(`Kwa mita ${meters} bila kizuizi, linganisha mawimbi kwa simu mbili ukiwa sehemu hiyo. Zote zikikosa mawimbi, kagua mahali AP ilipowekwa na upande inaosambaza Wi-Fi.`,
+            `At ${meters} m with a clear path, compare signal on two phones at that spot. If both lose signal, check AP placement and orientation.`)
+            : say(`Kizuizi kinaweza kupunguza mawimbi kwenye mita ${meters}. Pima kabla na baada ya kizuizi. Mawimbi yakishuka sana baada yake, fikiria AP ya ziada upande wa watumiaji.`,
+              `An obstacle can weaken the signal over ${meters} m. Compare signal on both sides. If it drops sharply, consider another AP on the users’ side.`);
+          memory.support = { ...memory.support, reachStep: undefined, checkInstruction: body };
+          return { body, memory: { ...memory, language } };
+        }
+      }
+      if (memory.support?.wifiDistanceCheck && (reachReport || distanceReply || /^(?:distance|umbali|range)[.! ]*$/i.test(newest.trim()))) {
+        const meters = siteDistance(newest);
+        const instruction = meters ? say(
+          `Kwa mita ${meters}, jaribu Wi-Fi karibu na AP na tena kwenye umbali huo kwa simu ileile. Kuna ukuta, miti au jengo katikati?`,
+          `At ${meters} m, compare Wi-Fi near the AP and at that distance using the same phone. Are walls, trees or buildings in the way?`)
+          : memory.support.reachStep === 'distance' ? say('Namaanisha kutoka kwenye kifaa kinachorusha Wi-Fi hadi pale unapotaka kuitumia. Hata makadirio kwa mita yanatosha.',
+            'I mean from the access point to the spot you want to cover. An estimate in metres is fine.')
+          : say('Umbali unaotaka Wi-Fi ifike ni takribani mita ngapi kutoka kwenye AP?',
+            'Roughly how many metres from the AP should Wi-Fi reach?');
+        if (meters) memory.requirements = { ...memory.requirements, coverageMeters: meters };
+        memory.support = { ...memory.support, reachStep: meters ? 'obstacles' : 'distance', checkInstruction: instruction };
+        return { body: instruction, memory: { ...memory, language } };
+      }
       if (reachReport || priorReach || reportsWifiIssueAtDistance(newest, Boolean(supportSystem))) {
         const instruction = reachReport || priorReach ? wifiReachCheck(say) : wifiIssueAtDistanceCheck(say);
         memory.support = { system: supportSystem || undefined, problem: (priorReach ? priorReach.body : newest).slice(0, 500), waitingFor: 'check',
