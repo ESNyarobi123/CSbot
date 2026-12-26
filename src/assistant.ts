@@ -1537,20 +1537,45 @@ async function answer(
       lastReply.body.match(/^(?:Kwa saa (\d+), ni vifaa gani|For (\d+) hours of backup, which devices)/i);
     const sizingReply = lastReply?.direction === 'outbound' &&
       /^(?:Ili Wi-Fi iendelee kufanya kazi umeme ukikatika|To keep the Wi-Fi running during a power cut)/i.test(lastReply.body);
-    if ((sizingReply || requestedHours || knownHours) && !photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
-      const hours = newest.match(/\bsaa\s+(\d{1,2})\b/i)?.[1] ?? newest.match(/\b(\d{1,2})\s*(?:hrs?|hours?)\b/i)?.[1];
-      const equipment = /\b(?:eap\s*\d+|router|rauta|modem|access point|poe|mikrotik|cudy|omada)\b/i.test(newest);
-      const runtime = hours ?? (equipment && knownHours ? knownHours[1] ?? knownHours[2] : undefined);
-      if (runtime && Number(runtime) > 0 && !/\bsaa\s+\d+[:.]\d|\d[.,]\d+\s*(?:hr|hour)/i.test(newest)) {
-        const body = equipment || requestedHours ? say(
-          `Kwa saa ${runtime}, tunahitaji kujua matumizi ya umeme ya kila kifaa. Unaweza kutuma picha ya lebo inayoonyesha W au V na A kwa kila kifaa? Ficha nywila na namba za utambulisho.`,
-          `For ${runtime} hours of backup, what power rating does each device show in W or V and A? Please hide passwords and identifiers if sharing a label photo.`)
+    const backup = !newSite && memory.backupSizing;
+    delete memory.backupSizing;
+    if ((backup || sizingReply || requestedHours || knownHours) && !photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const state = backup ? { ...backup } : { equipment: Boolean(requestedHours),
+        hours: knownHours ? Number(knownHours[1] ?? knownHours[2]) : undefined, totalWatts: undefined };
+      const text = newest.trim();
+      const hours = /\bsaa\s+(\d{1,2})(?![.,:]\d)\b/i.exec(text)?.[1] ??
+        /(?<![\d.,:])(\d{1,2})\s*(?:hrs?|hours?)\b/i.exec(text)?.[1];
+      const equipment = /\b(?:eap\s*\d+|router|rauta|modem|access point|poe|mikrotik|cudy|omada|ruiji?e?|reyee|unifi|mfumo mzima|whole network)\b/i.test(text);
+      // Require a stated total, never assume a single label covers the whole site.
+      const loadText = text.replace(/\b(?:saa\s+\d{1,2}|\d{1,2}\s*(?:hrs?|hours?))\b/i, '').trim().replace(/^(?:kwa|for|na|and|,)\s+|\s+(?:kwa|for|na|and|,)$/i, '').trim();
+      const watts = /^(?:(?:kwa )?jumla|vifaa vyote|total(?: load)?|all devices)(?: ni| is)?\s*[:=]?\s*(\d{1,5}(?:[.,]\d+)?)\s*(?:w|watts?)[.! ]*$/i.exec(loadText)?.[1];
+      const total = watts ? Number(watts.replace(',', '.')) : 0;
+      if (!total && /^\d{1,5}(?:[.,]\d+)?\s*(?:w|watts?)[.! ]*$/i.test(text)) {
+        memory.backupSizing = state;
+        return { body: say('Hizo ni wati za kifaa kimoja au jumla ya vifaa vyote? Ukiweza, andika jumla kwa W.',
+          'Is that the wattage of one device or the entire setup? Please give the total in watts.'), memory: { ...memory, language } };
+      }
+      if ((total > 0 || Number(hours) > 0 || equipment && !/[?]/.test(text)) &&
+          !/\b(?:vocha za|portal|installation|kufunga|kifurushi|bei|mbps|mita|meters?|saa ngapi|malipo|invoice)\b/i.test(text)) {
+        if (equipment) state.equipment = true;
+        if (Number(hours) > 0) state.hours = Number(hours);
+        if (total > 0) state.totalWatts = total;
+        const runtime = state.hours;
+        if (runtime && state.totalWatts) {
+          const energy = Number((runtime * state.totalWatts).toFixed(3));
+          return { body: say(
+            `Kwa jumla ya ${state.totalWatts} W kwa saa ${runtime}, vifaa vitatumia takribani ${energy} Wh. Haya ni matumizi ya vifaa pekee. Betri itahitaji uwezo zaidi kwa sababu ya upotevu wa nishati na sehemu ya chaji inayoweza kutumika.`,
+            `At a total load of ${state.totalWatts} W for ${runtime} hours, the equipment needs about ${energy} Wh. Allow extra battery capacity for conversion losses and the usable fraction of the charge.`), memory: { ...memory, language } };
+        }
+        memory.backupSizing = state;
+        const body = !runtime ? say('Unahitaji vifaa hivyo viendelee kufanya kazi kwa saa ngapi umeme ukikatika?',
+          'How many hours should those devices keep running during a power cut?') : state.equipment ? say(
+          `Kwa saa ${runtime}, tunahitaji jumla ya matumizi ya vifaa vyote kwa W, pamoja na router na vifaa vya PoE. Ukiwa hujui jumla, tuma vipimo vya W kwenye lebo za vifaa. Ficha taarifa binafsi.`,
+          `For ${runtime} hours of backup, what is the total load in watts, including the router and PoE equipment? If unknown, share each device’s wattage from its label without private details.`)
           : say(`Kwa saa ${runtime}, ni vifaa gani vinahitaji kuendelea kufanya kazi? Taja modeli na idadi yake.`,
             `For ${runtime} hours of backup, which devices need power? Please list the models and quantities.`);
         return { body, memory: { ...memory, language } };
       }
-      if (equipment && !/[?]/.test(newest)) return { body: say('Unahitaji vifaa hivyo viendelee kufanya kazi kwa saa ngapi umeme ukikatika?',
-        'How many hours should those devices keep running during a power cut?'), memory: { ...memory, language } };
     }
     const clientPlatform = systemFrom(newest);
     if (pendingDashboard === 'connected_clients_platform' && clientPlatform &&
@@ -5238,6 +5263,7 @@ async function answer(
     /^(?:Unatafuta betri ya dharura|Are you looking for backup power)/i.test(lastReply.body);
   if (wifiLoad.test(newest) && (backupFollowUp || backupRequest.test(newest) ||
       (outage.test(newest) && /\b(?:betri|battery|ups)\b/i.test(newest)))) {
+    memory.backupSizing = {};
     return result(say('Ili Wi-Fi iendelee kufanya kazi umeme ukikatika, tunahitaji kujua vifaa vyote vitakavyotumia betri. Ni modeli gani za vifaa ulivyonavyo, na ungependa viendelee kufanya kazi kwa saa ngapi?',
       'To keep the Wi-Fi running during a power cut, which device models need backup power and for how many hours?'));
   }

@@ -4451,3 +4451,21 @@ test('restating why customers need a phone number does not repeat the platform p
   assert.match(two.body,/dashboard/);
   assert.match((await say('LubFy',two.memory)).body,/LubFy.*kuhariri|LubFy.*unapohariri/);
 });
+
+test('backup sizing retains full-site context across brand, runtime and total power in either order', async () => {
+  for (const lines of [['Wif mfumo mzima wa vocha Ruiji','saa 4','Jumla 60W'],['Total load 60 W','4 hours'],['Jumla 60 W kwa saa 4']]) {
+    let reply = await say('Nataka betri ya kutumia kwenye wifi umeme ukikatika');
+    for (const line of lines) {
+      reply = await say(line,reply.memory);
+      assert.equal(reply.handoff,undefined);
+      assert.doesNotMatch(reply.body,/TZS|Katalogi/);
+    }
+    assert.match(reply.body,/240 Wh/);
+    assert.equal(reply.memory.backupSizing,undefined);
+  }
+  const single = await say('12 W',{backupSizing:{hours:4,equipment:true}});
+  assert.match(single.body,/kifaa kimoja/);
+  assert.doesNotMatch(single.body,/48 Wh/);
+  const changed = await say('Mfumo wa vocha',single.memory);
+  assert.equal(changed.memory.backupSizing,undefined);
+});
