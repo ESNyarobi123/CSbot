@@ -4664,3 +4664,27 @@ test('a support greeting followed by a withdrawal how-to gets instructions, not 
     assert.doesNotMatch((await say(text, {system:'lubfy',language:'en'})).body,/Enter the amount|Ingiza kiasi/);
   }
 });
+
+test('unrecognized fragments prompt once and preserve the power enquiry for the real reply', async () => {
+  const history = [];
+  let memory = {};
+  const turn = async text => {
+    const r = await say(text, memory, history);
+    memory = r.memory;
+    history.push({direction:'inbound',body:text});
+    if (r.body) history.push({direction:'outbound',body:r.body});
+    return r;
+  };
+  const first = await turn('Nataka pawabenk');
+  assert.notEqual((await turn('Nataka pawabenk')).body,first.body);
+  assert.match((await turn('Uu')).body,/sentensi/);
+  for (const fragment of ['Jj','Y','S','L','H']) {
+    const r = await turn(fragment);
+    assert.equal(r.body,'');
+    assert.ok(!r.unresolvedQuestion && !r.handoff);
+  }
+  assert.match((await turn('ya router kwa saa 4')).body,/jumla/);
+  assert.match((await turn('jumla 30W')).body,/120 Wh/);
+  assert.equal(memory.fragmentPromptAt,undefined);
+  assert.match((await say('Jj',{fragmentPromptAt:Date.now()-95000})).body,/sentensi/);
+});

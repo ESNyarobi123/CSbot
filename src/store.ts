@@ -22,6 +22,7 @@ export interface Conversation {
   last_body: string | null;
   last_at: Date | null;
   memory: {
+    fragmentPromptAt?: number;
     replyStatus?: 'waiting' | 'answered';
     handoffPending?: true;
     humanReplyRequested?: true;

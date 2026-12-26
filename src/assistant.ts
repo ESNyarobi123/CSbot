@@ -1154,7 +1154,21 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     }
   }
   const outcome = await respond(...args);
+  // Only coalesce unrecognized fragments after normal handling (including A/B choices).
+  if (!onlyDetect && !photo && outcome.unresolvedQuestion &&
+      /^(\p{L})\1?$/iu.test(newest.trim())) {
+    const now = Date.now();
+    const elapsed = now - (conversation.memory.fragmentPromptAt ?? 0);
+    const waiting = elapsed >= 0 && elapsed < 90_000;
+    const body = conversation.memory.language === 'en'
+      ? 'I only received part of your message. Could you send the full sentence?'
+      : 'Nimepata sehemu fupi tu ya ujumbe. Unaweza kutuma sentensi nzima?';
+    return { body: waiting ? '' : body, memory: { ...conversation.memory,
+      fragmentPromptAt: waiting ? conversation.memory.fragmentPromptAt : now,
+      replyStatus: waiting ? 'waiting' : 'answered' } };
+  }
   if (outcome.body && !args[4]) {
+    delete outcome.memory.fragmentPromptAt;
     outcome.memory.replyStatus = 'answered';
     if (!conversation.memory.support && !conversation.memory.handoffPending && outcome.memory.support) {
       addressCustomer(outcome, conversation, false);
@@ -5480,6 +5494,9 @@ async function answer(
       'To keep the Wi-Fi running during a power cut, which device models need backup power and for how many hours?'));
   }
   if (backupRequest.test(newest) && /\b(?:nataka|nahitaji|napata|mnayo|need|looking for)\b/i.test(newest)) {
+    memory.backupSizing = {};
+    if (backupFollowUp) return result(say('Ni kifaa gani unataka kiendelee kufanya kazi umeme ukikatika? Unaweza kutaja modeli yake.',
+      'Which device should stay on during a power cut? You can share its model.'));
     return result(say('Unatafuta betri ya dharura kwa simu au kwa vifaa vya Wi-Fi?',
       'Are you looking for backup power for a phone or Wi-Fi equipment?'));
   }
