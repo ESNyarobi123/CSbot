@@ -4729,3 +4729,24 @@ test('a late platform selection enriches the pending case once and preserves vou
   assert.ok(!pendingCasePlatform('LubFy',{handoffPending:true,lastSupport:{...original,system:'wotefy'}}));
   assert.ok(!pendingCasePlatform('Bei ya LubFy?',{handoffPending:true,lastSupport:original}));
 });
+
+test('a payment provider setup question survives a vague opening and a platform-only answer', async () => {
+  const previous = await say('BOLT');
+  const text = 'yes kwenye kuunga Azam pay kwenye account yangu';
+  const reply = await say(text,previous.memory,[{direction:'inbound',body:'BOLT'},{direction:'outbound',body:previous.body}]);
+  assert.match(reply.body,/AzamPay.*WoteFy au LubFy/);
+  assert.ok(!reply.handoff);
+  for (const system of ['LubFy','WoteFy']) {
+    const r = await say(system,structuredClone(reply.memory));
+    assert.match(r.body,new RegExp(system+'.*Payment gateways.*AzamPay.*Callback URL.*Test'));
+    assert.match(r.body,/Usitume/);
+    assert.equal(r.memory.gatewaySetup,undefined);
+  }
+  const english = await say('How do I connect ZenoPay to LubFy?',{language:'en'});
+  assert.match(english.body,/LubFy.*Payment gateways.*ZenoPay/);
+  assert.doesNotMatch(english.body,/AzamPay|Client Secret/);
+  const changed = await say('Nataka kujua bei ya EAP650',reply.memory);
+  assert.equal(changed.memory.gatewaySetup,undefined);
+  const issue = await say('Mteja amelipa AzamPay lakini hawezi kuunga WiFi');
+  assert.doesNotMatch(issue.body,/Payment gateways/);
+});

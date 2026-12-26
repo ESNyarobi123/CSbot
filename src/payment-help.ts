@@ -424,3 +424,34 @@ export function paymentHelp(
       `Where customer payments arrive depends on the gateway and its settings. If you use ${label}’s payment method, check the platform wallet. If you use your own gateway, check the provider account for its settlement destination. Which payment method are you using?`), 'destination');
   }
 }
+
+const gatewayNames: Record<string, string> = {
+  azampay: 'AzamPay', zenopay: 'ZenoPay', dalipay: 'DaliPay', fimipay: 'FimiPay', palmpesa: 'PalmPesa',
+};
+
+export function gatewaySetup(text: string, memory: Conversation['memory'], say: Say, fromSettings: boolean) {
+  const pending = memory.gatewaySetup;
+  delete memory.gatewaySetup;
+  const provider = /\b(?:(?:azam|zeno|dali|fimi)[ -]?pay|palm[ -]?pesa)\b/i.exec(text)?.[0];
+  const named = provider && gatewayNames[provider.toLowerCase().replace(/[ -]/g,'')];
+  const setup = /\b(?:(?:ku|ni|na|nina|nita|tu|mna|naweza)?(?:i)?ung(?:a|anisha|anishe|anishaje)|(?:ku|ni|na)?(?:i)?ongez[ae]|kuweka|nawekaje|connect|link|integrate|configure|add|setup|set up)\b/i.test(text);
+  const context = fromSettings && provider && text.trim().replace(/[.! ]+$/, '') === provider;
+  const selected = pending && supportSystemAnswer(text);
+  if (!selected && !(named && (setup || context))) return;
+  if (/\b(?:withdraw\w*|refund|charged|deducted|failed|pending|imegoma|imekataa|nimekatwa|amelipa|nimelipa|error|kutoa pesa|sija(?:pata|pokea))\b/i.test(text)) return;
+  const name = named || pending;
+  if (!name) return;
+  const system = systemFrom(text) || memory.support?.system || memory.systemInUse || memory.system;
+  if (!system) {
+    memory.gatewaySetup = name;
+    return say(`Ili kuunganisha ${name}, fungua *Settings → Payment gateways* kwenye akaunti ya muuzaji. Unatumia WoteFy au LubFy? Usitume funguo za API hapa.`,
+      `To connect ${name}, open *Settings → Payment gateways* in your reseller account. Do you use WoteFy or LubFy? Keep API keys private.`);
+  }
+  memory.system = system;
+  if (memory.support?.waitingFor === 'problem' && !memory.support.problem) delete memory.support;
+  const fields = name === 'AzamPay' ? say('Jaza App Name kama ilivyo kwenye AzamPay, Client ID na Client Secret kwenye fomu pekee. Weka Webhook URL ya gateway kama Callback URL kwenye AzamPay.',
+    'Enter the exact AzamPay App Name, Client ID and Client Secret only in the form. Set the gateway Webhook URL as the Callback URL in AzamPay.')
+    : say('Jaza taarifa za mtoa huduma kwenye fomu pekee.', 'Enter the provider credentials only in the form.');
+  return say(`Kwenye ${systemLabel(system)}, fungua *Settings → Payment gateways* na uchague ${name} kama ipo kwenye orodha. ${fields} Kisha bonyeza *Test* na uangalie hali ya ombi. Usitume funguo za API hapa.`,
+    `In ${systemLabel(system)}, open *Settings → Payment gateways* and select ${name} if listed. ${fields} Then select *Test* and check the request status. Keep API keys out of chat.`);
+}
