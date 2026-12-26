@@ -3282,7 +3282,7 @@ async function answer(
         memory: { ...memory, language } };
       }
     }
-    const environmentAnswer = /^(?:(?:ni|ni kwa|for|is|it.s|mostly) )?(?:la )?(out[\s-]*doors?|in[\s-]*doors?|outside|inside|nje|ndani)(?:\s+(?:please|tafadhali|mkuu))?[.!? ]*$/i.exec(newest.trim())?.[1];
+    const environmentAnswer = /^(?:(?:ni kwa|ni|kwa|for|is|it.s|mostly) )?(?:eneo )?(?:la )?(out[\s-]*doors?|in[\s-]*doors?|outside|inside|nje|ndani)(?:\s+(?:please|tafadhali|mkuu))?[.!? ]*$/i.exec(newest.trim())?.[1];
     const shortEnvironment = environmentAnswer && siteEnvironment(environmentAnswer);
     const meshLocationPrompt = /(?:will the APs be indoors or outdoors|AP zitawekwa ndani ya majengo au nje)\?/i.test(previousReply);
     const meshSpacingPrompt = /(?:how far apart are the planned AP locations|kuna umbali gani kati ya sehemu za kuweka AP)\?/i.test(previousReply);
@@ -3316,7 +3316,9 @@ async function answer(
       }
     }
     const lastReplyWasList = (previousReply.match(/^\d+\.\s+\S+/gm)?.length ?? 0) > 1;
-    const choosingAp = lastReplyWasList && memory.optionQuery === 'access point' && !memory.support;
+    const justQuotedAp = memory.product && memory.lastOptionIds?.includes(memory.product.id) &&
+      previousReply.startsWith(memory.product.name + ' — ');
+    const choosingAp = (lastReplyWasList || justQuotedAp) && memory.optionQuery === 'access point' && !memory.support;
     if (!photo && shortEnvironment && (choosingAp || /\b(?:indoors or outdoors|ndani (?:ya jengo )?au (?:la )?nje)\b/i.test(previousReply))) {
       const outdoor = shortEnvironment === 'outdoor';
       memory.requirements = { ...memory.requirements, environment: outdoor ? 'outdoor' : 'indoor' };
@@ -3390,7 +3392,12 @@ async function answer(
     }
     const correctingSelection = firstListed && (previousReply.startsWith(`Orodha ya mwisho ina machaguo ${shown.length}.`) ||
       previousReply.startsWith(`The last list has ${shown.length} options.`));
-    if (!photo && !memory.documentRequest && !memory.support && (currentList || correctingSelection)) {
+    // A product photo still belongs to the displayed list. Only accept bare
+    // numbers here when the caption identifies an item in that same list.
+    const listedPhoto = priorTurn?.direction === 'inbound' && asksForProductPhoto(priorTurn.body) &&
+      memory.productOptions?.some(item => shown.includes(item.id) &&
+        (previousReply === `Hii ndiyo picha ya ${item.name}.` || previousReply === `Here’s the photo of ${item.name}.`));
+    if (!photo && !memory.documentRequest && !memory.support && (currentList || correctingSelection || listedPhoto)) {
       menuNumber = /^(\d{1,2})[.!? ]*$/.exec(newest.trim())?.[1];
     }
     const comparing = /\b(?:kipi|ipi|lipi|which (?:one|of (?:these|those)))\b/i.test(newest) &&

@@ -680,3 +680,33 @@ test('compatibility choice keeps the Cudy model or switches to Omada alternative
   assert.match(omada.body,/EAP.*TZS/);
   assert.doesNotMatch(omada.body,/Cudy/);
 });
+
+test('after a catalog photo a bare number still indexes the displayed AP list', async () => {
+  let memory = {};
+  const history = [];
+  const turn = async text => {
+    const r = await customerTurn(client, conversation(memory), text, history);
+    history.push({direction:'inbound',body:text},{direction:'outbound',body:r.body});
+    memory = r.memory;
+    return r;
+  };
+  const list = await turn('Naomba orodha yote ya access point');
+  const ids = [...list.memory.lastOptionIds];
+  const index = ids.findIndex(id => products.find(p => p.id===id)?.images.length);
+  assert.ok(index>=0);
+  await turn(String(index+1));
+  const photo = await turn('Naomba picha yake');
+  assert.ok(photo.imageUrl);
+  const quantity = await customerTurn(client,conversation(structuredClone(memory)),'Nataka nne',history);
+  assert.equal(quantity.memory.product.id,ids[index]);
+  assert.match(quantity.body,/Vitengo 4/);
+  const target = index===3 ? 1 : 3;
+  assert.ok(ids[target]);
+  const other = await turn(String(target+1));
+  assert.equal(other.memory.product.id,ids[target]);
+  assert.equal(other.imageUrl,undefined);
+  assert.deepEqual(other.memory.lastOptionIds,ids);
+  const outside = await turn('Eneo la nje');
+  assert.match(outside.body,/mita ngapi/);
+  assert.equal(outside.memory.requirements.environment,'outdoor');
+});
