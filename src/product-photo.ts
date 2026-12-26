@@ -147,7 +147,7 @@ export function labelModel(text: string) {
   return codes.size === 1 ? [...codes.values()][0] : undefined;
 }
 
-async function readLabel(bytes: Buffer) {
+export async function readLabel(bytes: Buffer) {
   const image = await sharp(bytes, { limitInputPixels: 24_000_000 }).rotate()
     .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).grayscale().png().toBuffer();
   // Pipe both ways. No receipt or device photo is written to disk or sent to an AI service.

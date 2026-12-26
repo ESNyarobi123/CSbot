@@ -426,3 +426,23 @@ test('a quoted expiry reply survives intervening group topics and language switc
     assert.doesNotMatch(await ask('Naiwashaje?','other') ?? '',/Automations|kuwasha SMS/);
   }
 });
+
+test('untagged screen errors respect group platform and private content', async () => {
+  const {groupScreenIssue} = await import('../dist/group-help.js');
+  for (const screen of ['WoteFy Device Offline', 'Device pending', 'Portal error']) {
+    const issue = groupScreenIssue(screen, 'wotefy');
+    assert.ok(issue && groupHelp(issue, 'wotefy', false), screen);
+  }
+  for (const screen of ['OTP Device offline', 'LubFy Device offline', 'Receipt Portal error'])
+    assert.equal(groupScreenIssue(screen, 'wotefy'), undefined);
+});
+
+test('implicit follow-ups stay with the member who received the answer', async () => {
+  const g = new GroupDiscussion('wotefy');
+  const text = groupHelp('Je wateja wanapata SMS muda wa kifurushi ukiisha?', 'wotefy', false);
+  g.record({id:'sms',member:'bot',bot:true,replyingTo:'a',text,seenAt:1000});
+  g.record({id:'chat',member:'b',text:'Habari',seenAt:1200});
+  const ask = member => g.suggest({id:member,member,text:'Naiwashaje?',seenAt:1400},undefined,false,async()=>undefined);
+  assert.doesNotMatch(await ask('b') ?? '', /Automations/);
+  assert.match(await ask('a'), /Automations/);
+});

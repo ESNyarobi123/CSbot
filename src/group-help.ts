@@ -61,7 +61,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
     return dashboardHelp(topic, platform, say, text);
   }
   const symptom = symptomOf(text);
-  if (symptom === 'voucher_creation' || symptom === 'redirect' || symptom === 'device_pending' || symptom === 'wifi_join' ||
+  if (symptom === 'offline' || symptom === 'voucher_creation' || symptom === 'redirect' || symptom === 'device_pending' || symptom === 'wifi_join' ||
       symptom === 'intermittent_connection' || symptom === 'wifi_no_internet') {
     return firstSupportStep({ system: platform, problem: text }, say);
   }
@@ -69,15 +69,29 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
 
 
 export function groupImageHelp(image: UnderstoodImage, caption: string, platform: GroupPlatform) {
-  if (image.confidence < 0.75 || (image.screenSystem && image.screenSystem !== platform)) return;
-  const issue = image.screenProblem === 'device_pending' ? 'Mbona kifaa kiko pending?' :
+  if (image.kind !== 'error' || image.confidence < 0.75 || (image.screenSystem && image.screenSystem !== platform)) return;
+  if (image.screenProblem === 'login_error') return messageLanguage(caption) === 'en'
+    ? 'Does sign-in fail on the dashboard or the guest Wi-Fi page? Keep credentials private.'
+    : 'Tatizo la kuingia linatokea kwenye dashboard au kwenye ukurasa wa Wi-Fi wa mteja? Usitume taarifa za kuingia hapa.';
+  const issue = image.screenProblem === 'device_offline' ? 'Router iko offline' : image.screenProblem === 'device_pending' ? 'Mbona kifaa kiko pending?' :
     image.screenProblem === 'portal_error' ? 'Portal haifunguki, nifanyeje?' : undefined;
   if (!issue) return;
   const say = (sw: string, en: string) => messageLanguage(caption) === 'en' ? en : sw;
   return firstSupportStep({ system: platform, problem: issue }, say);
 }
 
-type GroupTurn = { id: string; member: string; text: string; seenAt: number; bot?: boolean };
+// Keep raw OCR (including any account details) out of history, logs and replies.
+export function groupScreenIssue(raw: string, platform: GroupPlatform) {
+  const text = raw.replace(/\s+/g, ' ');
+  const system = systemFrom(text);
+  if (system && system !== platform || /\b(?:receipt|transaction id|risiti|otp|payment successful)\b/i.test(text)) return;
+  if (/\b(?:router|device|access point|gateway|eap\d*)\b.{0,24}\boffline\b/i.test(text)) return 'Router iko offline';
+  if (/\b(?:device|adoption|access point|eap\d*)\b.{0,20}\bpending\b/i.test(text)) return 'Kifaa kiko pending';
+  if (/\b(?:wi-?fi|hotspot|captive)?\s*portal\b.{0,30}\b(?:error|failed|unavailable|not found)\b/i.test(text)) return 'Portal haifunguki';
+  if (system && /\b(?:login failed|invalid credentials|sign in failed)\b/i.test(text)) return 'Login failed';
+}
+
+type GroupTurn = { id: string; member: string; text: string; seenAt: number; bot?: boolean; replyingTo?: string };
 const contextAge = 8 * 60_000;
 const discussionLookupInterval = 2_000;
 const discussionRepeatInterval = 90_000;
@@ -210,7 +224,7 @@ export function discussionText(value: string) {
 
 export class GroupDiscussion {
   private turns: GroupTurn[] = [];
-  private lastLookup = new Map<string, number>();
+  private lastLookup = new Map<string, { time: number; text: string }>();
   private lastContribution?: { text: string; seenAt: number };
 
   constructor(private readonly platform: GroupPlatform) {}
@@ -244,8 +258,11 @@ export class GroupDiscussion {
     const statedSystem = text && systemFrom(text);
     if (statedSystem && statedSystem !== this.platform) return;
     const recent = this.turns.filter(line => line.seenAt >= turn.seenAt - contextAge && line.id !== turn.id);
-    const botQuote = recent.find(line => line.bot && line.id === quotedId);
-    const replyToBot = Boolean(botQuote);
+    const previous = [...recent].reverse().find(line => line.member === turn.member || line.replyingTo === turn.member);
+    const implicit = !quotedId && !/@\d+/.test(turn.text) && previous?.bot &&
+      turn.seenAt - previous.seenAt < 120_000 ? previous : undefined;
+    const botQuote = recent.find(line => line.bot && line.id === quotedId) ?? implicit;
+    const replyToBot = Boolean(quotedId && botQuote);
     const directReply = addressedBot || replyToBot;
     const mentionOnly = /^\s*@\d+[?!. ]*\s*$/.test(turn.text);
     const contact = text ? normalizedSmallTalk(text).replace(/[?!. ]+$/, '') : '';
@@ -383,10 +400,10 @@ export class GroupDiscussion {
       return dashboardHelp('voucher_creation_package', this.platform, (sw, en) => english ? en : sw);
     }
     for (const [member, time] of this.lastLookup) {
-      if (turn.seenAt - time >= discussionLookupInterval) this.lastLookup.delete(member);
+      if (turn.seenAt - time.time >= discussionLookupInterval) this.lastLookup.delete(member);
     }
-    if (!directReply && !quotedId && this.lastLookup.has(turn.member)) return;
-    this.lastLookup.set(turn.member, turn.seenAt);
+    if (!directReply && !quotedId && this.lastLookup.get(turn.member)?.text === text) return;
+    this.lastLookup.set(turn.member, { time: turn.seenAt, text });
     const members = [...new Set([...recent.map(line => line.member), turn.member])];
     const label = (member: string) => 'member ' + (members.indexOf(member) + 1);
     const result = await decide({
@@ -399,7 +416,7 @@ Do not infer that a new member is following a previous member's issue unless the
 Approved topics: ${JSON.stringify(discussionTopics)}`,
       prompt: JSON.stringify({
         recent: recent.map(line => ({ speaker: line.bot ? 'CSbot' : label(line.member),
-          quoted: Boolean(quotedId && line.id === quotedId), text: line.text })),
+          quoted: Boolean(quotedId && line.id === quotedId), addressedToLatestMember: line === implicit || undefined, text: line.text })),
         latest: { speaker: label(turn.member), addressedBot: directReply, replyToBot, text },
       }),
     });

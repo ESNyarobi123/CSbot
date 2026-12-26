@@ -5,7 +5,8 @@ import { understandImage } from './brain.js';
 import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
-import { discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
+import { readLabel } from './product-photo.js';
+import { groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
@@ -268,22 +269,31 @@ class Session {
       }
     }
     const replyToBot = quotedBot || state.discussion.isBotReply(quotedId, receivedAt);
-    if (recovered && !replyToBot) return skip('recovered_without_bot_quote');
+    if (recovered && elapsed > 120_000 && !replyToBot) return skip('recovered_without_bot_quote');
     const addressedBot = replyToBot || (context?.mentionedJid?.some(isSelf) ?? false);
     const turn = { id, member: message.key.participantAlt ?? message.key.participant ?? id,
       text: body, seenAt: Date.now() };
     let text: string | undefined;
-    if (imageMessage && (addressedBot || caption)) {
+    if (imageMessage) {
       const image = await this.readImage(imageMessage);
-      const seen = image && await understandImage({ mimetype: image.mimetype, base64: image.bytes.toString('base64') });
-      text = seen && groupImageHelp(seen, caption, platform);
+      const issue = image && groupScreenIssue(await readLabel(image.bytes).catch(() => ''), platform);
+      if (issue) {
+        turn.text = caption || issue;
+        text = issue === 'Login failed' ? groupImageHelp({kind:'error',confidence:1,summary:'',brand:'',model:'',screenProblem:'login_error'}, caption, platform)
+          : groupHelp(issue, platform, addressedBot);
+      }
+      const seen = !text && image && (addressedBot || caption) && await understandImage({ mimetype: image.mimetype, base64: image.bytes.toString('base64') });
+      if (seen) text = groupImageHelp(seen, caption, platform);
       if (!text) text = groupHelp(body, platform, addressedBot);
     } else if (audioMessage) {
       const audio = await this.readMedia(audioMessage, 'audio');
       const heard = audio && await transcribe(audio, config.GOOGLE_SPEECH_CREDENTIALS ? 'sw' : 'en');
-      if (heard) {
+      if (heard && /[a-z]{2}/i.test(heard.text) && !/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(heard.text)) {
+        if (!discussionText(heard.text)) return skip('private_voice');
         turn.text = heard.text;
         text = groupHelp(heard.text, platform, addressedBot);
+      } else if (addressedBot) {
+        text = 'Samahani, sijaelewa sauti vizuri. Unaweza kuandika swali lako kwa kifupi hapa?';
       }
     } else {
       text = groupHelp(body, platform, addressedBot);
@@ -308,9 +318,9 @@ class Session {
       ON CONFLICT DO NOTHING`, [this.account.id, jid, id, this.account.session_version, platform]);
     if (!rowCount) return skip('already_claimed_or_group_disabled');
     try {
-      const sent = await socket.sendMessage(jid, { text }, imageMessage || audioMessage ? undefined : { quoted: message });
+      const sent = await socket.sendMessage(jid, { text }, { quoted: message });
       if (sent?.key.id) {
-        state.discussion.record({ id: sent.key.id, member: 'bot', text, seenAt: Date.now(), bot: true });
+        state.discussion.record({ id: sent.key.id, member: 'bot', text, seenAt: Date.now(), bot: true, replyingTo: turn.member });
         await db.query(`UPDATE whatsapp_group_answers SET sent_at=now(),kind=$4,
           question_excerpt=$5,answer_excerpt=$6,quoted_excerpt=$7
           WHERE account_id=$1 AND group_jid=$2 AND inbound_id=$3`,
