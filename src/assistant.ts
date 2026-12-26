@@ -21,7 +21,7 @@ import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, lo
 import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, recentCustomerRequest, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
 import { sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
@@ -1466,6 +1466,38 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const caption = newest.replace(/\[WhatsApp (?:album|image)\]/gi, '').trim();
+    const pointing = /^(?:hii hapa|hiyo hapo|hii|this one|here|☝️?)[.! ]*$/iu.test(caption);
+    const priorPrompt = !newSite && memory.support?.waitingFor === 'check' && memory.support.problem && missingGuestSignIn(memory.support.problem)
+      ? memory.support : undefined;
+    const signInReport = missingGuestSignIn(caption) ? caption
+      : pointing && !newSite && previousRequest && missingGuestSignIn(previousRequest) ? previousRequest : undefined;
+    if (signInReport || priorPrompt && (pointing || priorPrompt.portalLinkPending && supportSystemAnswer(caption))) {
+      const platform = systemFrom(caption) || priorPrompt?.system || memory.systemInUse || memory.system;
+      const problem = [...new Set((signInReport || priorPrompt?.problem || '').split('\n').map(s => s.trim()))].join(' ').slice(0,500);
+      const guidance = guestPortalNavigation('', platform || undefined, say, true);
+      const body = (pointing && !platform) || !guidance
+        ? say('Nimeelewa ni simu inayokosa sehemu ya kuingiza vocha. Kwenye simu hiyo, fungua mipangilio ya Wi-Fi na uguse jina la mtandao. Unaona *Sign in to network*? Kama haipo, niambie kama ni WoteFy au LubFy ili tupate kiungo cha portal.',
+          'I understand the phone has no voucher entry page. Tap the network name in Wi-Fi settings. Is *Sign in to network* available? If not, tell me whether this is WoteFy or LubFy so we can find the guest link.')
+        : say('Kama sehemu ya kuingiza vocha haijitokezi, unaweza kufungua portal ya wageni kwenye browser. ',
+          'If the voucher prompt is missing, you can open the guest portal in a browser. ') + guidance.body;
+      memory.support = { system: platform || undefined, problem, waitingFor: 'check', checkInstruction: body,
+        portalLinkPending: platform ? undefined : true, evidenceMediaId: screenshotMediaId(photo) ?? priorPrompt?.evidenceMediaId };
+      return { body, memory: { ...memory, language } };
+    }
+    const joinFailure = /\b(?:ap|access point|mfumo|router|wi[ -]?fi)\b.{0,45}\b(?:hai(?:wa)?unganishi|(?:ina|una)goma ku(?:wa)?unganisha)\s+(?:wa|m)teja\b/i;
+    const refersToJoin = !newSite && pointing && previousRequest && joinFailure.test(previousRequest);
+    if (!photo && (joinFailure.test(newest) || refersToJoin)) {
+      const problem = refersToJoin ? previousRequest! : newest;
+      const instruction = refersToJoin ? say(
+        'Kwenye simu ya mteja, fungua mipangilio ya Wi-Fi. Jina la mtandao linaonekana? Likionekana, niambie ujumbe unaotokea unapoligusa.',
+        'Open Wi-Fi settings on the guest phone. Is the network listed? If so, what message appears when you tap it?')
+        : say('Wateja wanashindwa kujiunga na Wi-Fi kabisa, au wanaunganishwa lakini ukurasa wa kuingiza vocha haufunguki?',
+          'Are guests unable to join Wi-Fi at all, or do they connect but the voucher page does not open?');
+      memory.support = { system: systemFrom(problem) || memory.systemInUse || memory.system,
+        problem: problem.slice(0,500), waitingFor: 'check', checkInstruction: instruction };
+      return { body: instruction, memory: { ...memory, language } };
+    }
     const scopeError = /\b(?:resource was not found or is outside the current|(?:billing|hotspot|network|pppoe)_resource_not_found)\b/i;
     const pendingResource = memory.missingResource && !newSite;
     delete memory.missingResource;

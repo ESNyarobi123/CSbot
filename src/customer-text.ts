@@ -55,6 +55,13 @@ export function confirmsSystemUse(text: string) {
 const supportWords = /\b(shida|tatizo|matatizo|haifanyi kazi|haifanyi vizuri|haifunguki|haionekani|haiongei|haifikii|umesimama|imesimama|imekwama|imegoma|imefeli|imefail|imekataliwa na mtandao|siwezi kuingia|sijaweza kuingia|haikubali|inaleta error|naipata error|imebadilika ghafla|sina internet|hakuna internet|haipati internet|problem|issue|not working|doesn't work|does not work|can't log ?in|cannot log ?in|can't login|cannot login|failed|stuck|support|troubleshoot)\b/i;
 
 /** A first-line technical report, e.g. "Portal haifunguki kwenye simu". */
+export function missingGuestSignIn(text: string) {
+  const line = text.replace(/\s+/g, ' ');
+  return /\b(?:haini?letei|hainiletei|haileti|haionyeshi|sioni|hakuna|doesn.t show|won.t show|can.t see|no)\b.{0,48}\b(?:ku)?sign[ -]?in\b/i.test(line) &&
+    /\b(?:vocha|voucher|wi[ -]?fi|hotspot|portal|(?:niweke|kuweka|kuingiza|enter) (?:the )?(?:code|kodi|msimbo))\b/i.test(line) &&
+    !/\b(?:otp|password|admin|dashboard|verification|email)\b/i.test(line);
+}
+
 const portalFailure = /\b(?:portal|captive portal)\b.{0,60}\b(?:haifunguki|haifungui|haionekani|inachelewa|inachukua muda|nzito kufunguka|inafunguka taratibu|haitokei|inaonyesha hitilafu|shows an error|(?:doesn.t|won.t) (?:open|load|appear))\b|\b(?:haitoi|hakitoi|haitokei|haimpeleki|haileti|doesn.t open|doesn.t redirect)\b.{0,55}\bportal\b/i;
 const joinAction = /\b(?:(?:uki|niki|waki)(?:bonyeza|jiunga|unganisha)|baada ya ku(?:jiunga|unganisha)|tap(?:s|ping)?|select\w*|(?:after|when) .{0,24}(?:join\w*|connect\w*))\b/i;
 const wifiNetwork = /\b(?:wi-?fi|ssid|mtandao|network)\b/i;
@@ -193,6 +200,7 @@ export function symptomOf(text: string) {
     ((wifiNetwork.test(line) && signInDelay.test(line)) || (joinNetworkName.test(line) && issueOnRedirect.test(line)));
   const slowSignIn = /\b(?:portal|(?:voucher|sign[ -]?in|login) (?:page|screen))\b/i.test(line) &&
     /\b(?:(?:is|has been|still) slow to (?:open|appear|load)|takes? (?:too long|a long time) to (?:open|appear|load))\b/i.test(line);
+  if (missingGuestSignIn(line)) return 'redirect';
   if (portalFailure.test(line) || slowPortalOpening.test(line) || slowSignIn || stuckOnJoin) {
     return 'redirect';
   }

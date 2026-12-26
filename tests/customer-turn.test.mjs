@@ -4568,3 +4568,35 @@ test('requests for more detail progress beyond the previous answer', async () =>
   assert.match((await say('Haifinguki ili wateja walipis')).body,/ukurasa.*ombi la malipo/);
   assert.equal((await say('Nisaidie kutoa hiyo ela imekaa hap mda mrefu sana')).memory.dashboardQuestion,'pending_withdrawal_details');
 });
+
+test('voucher prompt captions take priority over device selection in an album', async () => {
+  const request = 'Kuna simu kama hii aquas hainletei sehemu ya kusign in ili niweke code nafanyaje?';
+  const album = {count:2,images:[{mediaId:'31',base64:''},{mediaId:'32',base64:''}]};
+  const start = await customerTurn(client,chat(),[request,request].join('\n'),[],false,album);
+  assert.match(start.body,/vocha.*WoteFy au LubFy/);
+  assert.equal(start.memory.support.problem, request);
+  assert.equal(start.memory.support.evidenceMediaId,'31');
+  const ref = await customerTurn(client,chat(start.memory),'Hii hapa',[],false,album);
+  assert.match(ref.body,/Sign in to network/);
+  assert.doesNotMatch(ref.body,/kifaa kipi|modeli/);
+  for (const [name,expected] of [['WoteFy',/Profile.*Guest WiFi link/],['LubFy',/Portal.*Open live portal/]]) {
+    const step = await say(name,structuredClone(ref.memory));
+    assert.match(step.body,expected);
+    assert.equal(step.memory.support.evidenceMediaId,'31');
+    assert.equal(step.handoff,undefined);
+  }
+  const {missingGuestSignIn} = await import('../dist/customer-text.js');
+  assert.equal(missingGuestSignIn('My phone does not show the admin sign in to enter the OTP code'),false);
+  assert.equal(missingGuestSignIn('My phone won’t show sign in to enter the voucher'),true);
+});
+
+test('AP failure and pointing back to the customer report stay out of product search', async () => {
+  for (const body of ['Ap yangu haiunganishi wateja','Mfumo unagoma kuunganisha wateja']) {
+    const reply = await say(body);
+    assert.match(reply.body,/kujiunga.*vocha/);
+    assert.doesNotMatch(reply.body,/POS|TZS/);
+    const next = await say('☝️',reply.memory,[{direction:'inbound',body},{direction:'outbound',body:reply.body}]);
+    assert.match(next.body,/Jina la mtandao/);
+    assert.equal(next.memory.support.problem,body);
+  }
+});
