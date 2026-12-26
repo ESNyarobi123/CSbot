@@ -376,3 +376,25 @@ test('guest payment verification uses distinct device and grant views', () => {
   assert.match(groupHelp(q,'lubfy',false),/Clients.*Payment.*Voucher.*Trial/);
   assert.doesNotMatch(groupHelp('How can I tell if a customer paid the invoice?', 'lubfy', false) ?? '', /Trial/);
 });
+
+test('group follow-ups use the quoted fee or session check even after reconnect', async () => {
+  const offline = async () => undefined;
+  for (const platform of ['wotefy','lubfy']) {
+    const g = new GroupDiscussion(platform);
+    const ask = (text, quote) => g.suggest({id:'new',member:'caller',text,seenAt:1020},quote,false,offline);
+    const original = await ask('Mteja amelipia kifurushi lakini mfumo umemtoa kabla muda wake haujaisha');
+    const english = await ask('My customer paid for a package but was disconnected before it expired');
+    assert.match(english,/expiry times/);
+    g.restoreBotQuote('package',original,1000);
+    g.restoreBotQuote('english',english,1001);
+    g.restoreBotQuote('fee',groupHelp('Mteja analipia online anaona makato',platform,false),1002);
+    assert.match(await ask('Bado ipo Active','package'),/asilipe tena/);
+    assert.match(await ask('Expired','english'),/privately/);
+    assert.match(await ask('Still active','english'),/avoid paying again/);
+    assert.match(await ask('Kwenye simu ya mteja','fee'),/ada.*inbox/);
+    assert.match(await ask('Kwenye kiasi ninachopokea','fee'),/ulichoingiziwa/);
+    assert.doesNotMatch(await ask('Bado ipo Active','fee') ?? '',/asilipe tena/);
+    assert.doesNotMatch(await ask('Bado ipo Active') ?? '',/asilipe tena/);
+    assert.equal(await ask('Kwenye simu ya mteja 0712345678','fee'),undefined);
+  }
+});

@@ -3,7 +3,7 @@ import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
-import { firstSupportStep } from './support.js';
+import { firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
@@ -269,6 +269,31 @@ export class GroupDiscussion {
       return response;
     }
     if (!text) return;
+    // Short observations belong only to the quoted diagnostic, never to a nearby member.
+    if (botQuote) {
+      const english = /^(?:Are those payment fees|For a package that ended)/i.test(botQuote.text);
+      const en = /\b(?:still|customer.s|my|phone|amount|it is|the|on)\b/i.test(text) ||
+        (english && !/\b(?:bado|simu|mteja|kwenye|ipo|imeisha|kiasi)\b/i.test(text));
+      if (/\b(?:makato|payment fees)\b/i.test(botQuote.text) && /\b(?:simu ya mteja|customer.s phone)\b/i.test(botQuote.text)) {
+        const customer = /^(?:(?:kwenye|ni|kwa|on|the)\s+)*(?:simu ya mteja|mteja|customer.s phone|customer)[.! ]*$/i.test(text);
+        const seller = /^(?:(?:kwenye|ni|kwa|on|the)\s+)*(?:kiasi (?:ninachopokea|nachopokea)|ninachopokea|kwangu|my end|amount i receive)[.! ]*$/i.test(text);
+        if (customer) return en
+          ? 'Compare the package price with the total and any separate fee on the phone before confirming. We can’t identify the source of a charge from that alone. Send any payment details privately.'
+          : 'Linganisha bei ya kifurushi na jumla inayoonekana kwenye simu kabla ya kuthibitisha. Angalia kama ada imeonyeshwa tofauti. Hatuwezi kuthibitisha chanzo cha makato kwa taarifa hiyo pekee. Tuma maelezo ya malipo inbox tu.';
+        if (seller) return en
+          ? 'Compare the sale amount with the net amount credited for that same payment. Share any discrepancies privately for review.'
+          : 'Linganisha bei ya mauzo na kiasi ulichoingiziwa kwa malipo hayo hayo. Kama kuna tofauti, tuma maelezo inbox tu ili yakaguliwe.';
+      }
+      if (/\b(?:kifurushi kilichokatika mapema|package that ended early|rekodi ya kifurushi|package.{0,35}expiry times)\b/i.test(botQuote.text)) {
+        const status = paidRejoinObservation(text);
+        if (status === 'active') return en
+          ? 'If the package is still active, avoid paying again. Is the phone connected to Wi-Fi without internet, or is the sign-in page appearing again?'
+          : 'Kama kifurushi bado kiko hai, mteja asilipe tena kwa sasa. Simu imeunganishwa na Wi-Fi bila intaneti au inarudishwa kwenye ukurasa wa kuingia?';
+        if (status === 'expired') return en
+          ? 'Compare the recorded start and end times with the purchased duration. If it ended too soon, send those times privately for review.'
+          : 'Linganisha muda wa kuanza na kuisha na muda wa kifurushi alichonunua. Kama kiliisha mapema, tuma nyakati hizo inbox kwa ukaguzi.';
+      }
+    }
     const quotedMember = recent.find(line => !line.bot && line.id === quotedId);
     if (/\b(?:lesen[i]?|leseni|licen[cs](?:e|ing))\b/i.test(text) &&
         /\b(?:naomba|nahitaji|nifanyeje|vipi|vp|how|which|do i need)\b|\?/i.test(text)) {
@@ -294,7 +319,10 @@ export class GroupDiscussion {
     if (/\b(?:amelipia|alilipia|paid)\b/i.test(text) &&
         /\b(?:kabla|before)\b/i.test(text) && /\b(?:muda|kuisha|haujaisha|expir\w*)\b/i.test(text) &&
         /\b(?:umemtoa|ametolewa|amekatwa|disconnected)\b/i.test(text)) {
-      return 'Kwa kifurushi kilichokatika mapema, muda wa kuanza na wa kuisha kwenye rekodi ya kifurushi unaonyesha nini? Kama kinatumia kikomo cha data pia, angalia kama kimefikiwa. Taarifa za mteja unaweza kuzituma inbox kwa ukaguzi.';
+      if (messageLanguage(text) === 'en' || /\bpaid\b.*\bbefore\b/i.test(text)) {
+        return 'For a package that ended early, check its start and expiry times and whether a data limit was reached. Does it show Active or Expired? Share customer details privately only.';
+      }
+      return 'Kwa kifurushi kilichokatika mapema, muda wa kuanza na wa kuisha kwenye rekodi ya kifurushi unaonyesha nini? Angalia pia kama kikomo cha data kimefikiwa. Hali yake ni Active au Expired? Taarifa za mteja zitume inbox tu.';
     }
     if (/\b(?:pay|kulipa|kulipia)\b/i.test(text) && /\b(?:inazunguka|kinazunguka|spinning)\b/i.test(text) &&
         /\b(?:inafeli|inagoma|inashindikana|fails?)\b/i.test(text)) {
