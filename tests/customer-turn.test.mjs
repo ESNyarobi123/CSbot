@@ -4182,6 +4182,15 @@ test('explicit requests for human replies distinguish nearby support questions',
   const {requestsHumanReply} = await import('../dist/support.js');
   assert.equal(requestsHumanReply('Sitaki kujibiwa na AI hapa nataka majibu'),true);
   assert.equal(requestsHumanReply('Naomba kuzungumza na mhudumu'),true);
+  for (const request of ['Ok. Connect me with the real man', 'Connect me with the man', 'Ok. Connection me with real man',
+    'Could you please transfer me to a human agent?', 'Put me through to a representative',
+    'Naomba niunganishe na mtu halisi', 'Niunganishe na mhudumu tafadhali']) {
+    assert.equal(requestsHumanReply(request), true, request);
+  }
+  for (const other of ['Connect me with the router', 'Niunganishe na WiFi', 'Do not transfer me to a human',
+    'Are you a real person?', 'Connect me with the management portal', 'Niunganishe na mtu mwingine kwenye hotspot']) {
+    assert.equal(requestsHumanReply(other), false, other);
+  }
   assert.equal(requestsHumanReply('Nataka kutoa fedha'),false);
 });
 

@@ -169,6 +169,10 @@ export function supportResponseTime(text: string, memory: Conversation['memory']
 }
 
 export function requestsHumanReply(text: string) {
+  // Require a person as the destination, since "connect" also describes device setup.
+  const request = text.trim().replace(/\s+/g, ' ');
+  const transfer = /^(?:(?:ok(?:ay)?|please|kindly|pls|can you|could you|would you|sawa|naomba|tafadhali)[,.! ]+)*(?:(?:connect(?:ion)?|transfer|put) me (?:through )?(?:to|with) (?:the man|(?:the |an? )?(?:(?:real |human |support )?(?:person|agent|representative)|human|real man))|(?:niunganishe|nipitishe) (?:na|kwa) (?:mhudumu|binadamu|mtu(?: halisi)?|fundi))(?:[, ]+(?:please|now|pls|tafadhali|mkuu|sasa))*[.!? ]*$/i;
+  if (transfer.test(request)) return true;
   return /\b(?:sitaki (?:ku(?:jibiwa|saidiwa) na )?(?:ai|bot)|(?:nataka|nahitaji|naomba) (?:ku(?:ongea|zungumza) na |nijibiwe na )(?:mhudumu|mtu|binadamu)|(?:speak|talk) to (?:a |an )?(?:human|real person|human agent))\b/i.test(text);
 }
 
