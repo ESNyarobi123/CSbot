@@ -4992,6 +4992,16 @@ async function answer(
     return result(say('Kwa vifaa ulivyotaja, unapanga hotspot ya ndani au ya nje?',
       'For the equipment you mentioned, are you planning an indoor or outdoor hotspot?'));
   }
+  const clarificationLoop = lastReply?.direction === 'outbound' &&
+    /^(?:Nataka nijibu swali lako vizuri|I want to answer your question accurately)/i.test(lastReply.body);
+  const requestsAgent = /\b(?:connect(?:ion)? me (?:to|with) (?:a |the )?(?:real )?(?:man|person|agent|human)|naomba (?:kuongea na )?mhudumu|no (?:any )?help provided|hatuelewani|kila muda niwe nafafanua)\b/i.test(newest);
+  if (requestsAgent || (clarificationLoop && previousRequest && newest.trim().length > 2 &&
+      !/^(?:ok(?:ay)?|asante|thanks|sawa|ndio|ndiyo|yes|no)[.! ]*$/i.test(newest.trim()))) {
+    memory.documentSummary = [previousRequest, newest].filter(Boolean).join(' · ').slice(-500);
+    return result(say('Nimepeleka mazungumzo yetu kwa mhudumu ili akusaidie hapa. Huhitaji kurudia maelezo uliyotuma.',
+      'I’ve passed our conversation to a team member. You don’t need to repeat what you already shared.'),
+      { handoff: true, alertTitle: 'Mteja anahitaji msaada wa mhudumu' });
+  }
   return result(say('Nataka nijibu swali lako vizuri. Unaweza kufafanua sehemu unayotaka nieleze?',
     'I want to answer your question accurately. Which part would you like me to explain?'));
 }

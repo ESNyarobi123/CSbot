@@ -4198,3 +4198,14 @@ test('returning package price question keeps the price and clarifies availabilit
     assert.match((await say(text)).body,/200.*portal.*bei hiyo/);
   }
 });
+
+test('unanswered requests retain the original question for a human', async () => {
+  const history = [
+    { direction: 'inbound', body: 'Nataka mfumo uoneshe namba yangu' },
+    { direction: 'outbound', body: 'Nataka nijibu swali lako vizuri. Unaweza kufafanua sehemu unayotaka nieleze?' },
+  ];
+  const reply = await say('Kila muda niwe nafafanua swali au sio', {}, history);
+  assert.equal(reply.handoff, true);
+  assert.match(reply.memory.documentSummary, /namba yangu/);
+  assert.equal((await say('Connect me with the man')).handoff, true);
+});

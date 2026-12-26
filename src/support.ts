@@ -295,7 +295,7 @@ export function reportsWifiIssueAtDistance(text: string, wifiContext = false) {
 
 export function wifiReachReport(text: string) {
   const network = /\b(?:wi[ -]?fi|mawimbi|signal|access point|ap)\b/i.test(text);
-  const range = /\b(?:radius|coverage|umbali|mita|meters?|metres?|\d+\s*m\b)/i.test(text);
+  const range = /\b(?:radius|coverage|umbali|mbali|mita|meters?|metres?|\d+\s*m\b)/i.test(text);
   const short = /\b(?:haifiki|haifikii|hayafiki|inafika (?:tu|mpaka)|(?:only|pnly) (?:reach(?:es|ing)?|covers?)|(?:isn.?t|doesn.?t|won.?t|cannot|can.?t|not) (?:(?:(?:my|our|the) )?(?:wi[ -]?fi|signal|access point|ap|it) )?(?:reaching|reach|covering|cover))\b/i.test(text);
   return network && range && short;
 }
