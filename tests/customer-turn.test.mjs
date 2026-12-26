@@ -4501,3 +4501,22 @@ test('guest payment checks progress across language changes without assuming non
     history.push({direction:'inbound',body},{direction:'outbound',body:reply.body});
   }
 });
+
+test('a voucher business purchase keeps the seller access concern separate from buying a pass', async () => {
+  const first = await say('Nimechukua wifi kwa mt inafaa');
+  assert.match(first.body,/vocha.*mfumo mzima/);
+  const pass = await say('vocha tu',structuredClone(first.memory));
+  assert.match(pass.body,/portal/);
+  const concern = await say('Kuna jamaa kuniuzia ile wifi yakuza vourcher hawezi kuniletea utapeli wowote',first.memory);
+  assert.match(concern.body,/umiliki.*akaunti/);
+  const answer = await say('Yeah yaani manisha huo mfumo anauwezo wa kwingiliya kutumia ile account yake ya zmn',concern.memory);
+  assert.match(answer.body,/ikiwa.*ruhusa.*Siwezi kuona/);
+  for (const system of ['WoteFy','LubFy']) {
+    const guidance = await say(system, structuredClone(answer.memory));
+    assert.match(guidance.body,system==='LubFy'?/Staff/:/Omada Controller/);
+    assert.match(guidance.body,/Usitume.*OTP/);
+  }
+  assert.match((await say('Can the previous owner still sign in?',{language:'en'})).body,/if their account retains access/);
+  const {sellerAccessHelp} = await import('../dist/support.js');
+  assert.equal(sellerAccessHelp('Muuzaji wa access point anapatikana wapi?',undefined,sw=>sw),undefined);
+});

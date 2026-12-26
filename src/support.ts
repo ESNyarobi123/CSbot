@@ -728,3 +728,45 @@ export function firstSupportStep(
     'Tuanzie kwenye ujumbe unaoonekana unapojaribu kuingia. Unaweza kunakili ujumbe huo au kutuma picha yake, bila kutuma nenosiri au OTP.',
     'Let’s start with the message you see when you try to sign in. You can copy it or send a screenshot. Keep your password and one-time code private.');
 }
+
+type SellerStep = 'purchase' | 'ownership' | 'platform';
+
+export function sellerAccessHelp(text: string, pending: SellerStep | undefined, say: Say):
+  { body: string; step?: SellerStep } | undefined {
+  const line = text.trim().replace(/\s+/g, ' ');
+  const seller = /\b(?:muuzaji|aliyen(i)?uzia|kuniuzia|mmiliki wa (?:zamani|awali)|seller|(?:previous|former|old) owner)\b/i.test(line);
+  const service = /\b(?:wi[ -]?fi|hotspot|vocha|vou?r?chers?|mfumo|wotefy|lubfy|system)\b/i.test(line);
+  const account = /\b(?:akaunti|account|login|dashboard|admin|access(?! points?\b)|kuingia|kwingili[ay]\w*|log in|sign in)\b/i.test(line);
+  const risk = /\b(?:utapeli|kunitapeli|kunidhulumu|salama|scam|fraud|safe)\b/i.test(line);
+  if (pending === 'purchase' && /^(?:ni )?(?:vocha|voucher|wifi pass)(?: tu| only)?[.! ]*$/i.test(line)) {
+    return { body: say('Kwa vocha pekee, hakiki jina la Wi-Fi na muda wa kifurushi kwa muuzaji. Je, vocha imekubali kwenye portal?',
+      'For a pass, confirm the Wi-Fi name and duration with the seller. Did the portal accept the voucher?') };
+  }
+  if (pending === 'ownership' && /^(?:(?:ni|natumia|bado|ile|ya|akaunti|account|yake|muuzaji|mimi|mwenyewe|yangu|mkuu)\s*)+[.! ]*$/i.test(line) &&
+      /\b(?:yangu|yake|muuzaji)\b/i.test(line)) {
+    return { step: 'platform', body: say(
+      'Hakikisha timu imethibitisha akaunti yako kama mmiliki wa site. Kubadilisha nenosiri pekee hakuthibitishi uhamisho wa umiliki. Unatumia WoteFy au LubFy?',
+      'Ask support to confirm your account owns the site. A password change alone does not confirm a transfer. Is this WoteFy or LubFy?') };
+  }
+  if (seller && account || pending && account && /\b(?:yake|zamani|zmn|old|still|his|her|their)\b/i.test(line)) {
+    return { step: 'platform', body: say(
+      'Anaweza kuingia ikiwa akaunti yake bado ina ruhusa kwenye site hiyo. Siwezi kuona ruhusa zake hapa. Hakiki nani ni mmiliki na nani ana ruhusa za usimamizi. Kama huna uhakika, omba timu ihakiki uhamisho wa umiliki. Unatumia WoteFy au LubFy?',
+      'The seller could still sign in if their account retains access to the site. I can’t see those permissions here. Check who owns the site and who has management access. If unsure, ask support to verify the transfer. Is this WoteFy or LubFy?') };
+  }
+  if (pending === 'platform' && supportSystemAnswer(line)) {
+    const lub = systemFrom(line) === 'lubfy';
+    return { body: say(
+      (lub ? 'Kwenye LubFy, hakiki akaunti ya mmiliki na orodha ya *Staff*.' : 'Kwa WoteFy, omba timu ihakiki mmiliki wa site na ruhusa za Omada Controller.') +
+        ' Taja jina la site kwenye inbox ya msaada. Usitume nenosiri, PIN wala OTP.',
+      (lub ? 'In LubFy, verify the owner account and review the *Staff* list.' : 'Ask WoteFy support to verify the site owner and Omada Controller permissions.') +
+        ' Give support the site name privately. Never share a password, PIN or OTP.') };
+  }
+  if ((seller && service || pending === 'purchase') && risk ||
+      pending === 'purchase' && /^(?:ni )?(?:mfumo|system)(?: mzima| wa (?:kuuza )?vocha)?[.! ]*$/i.test(line)) return { step: 'ownership', body: say(
+    'Siwezi kuthibitisha uaminifu wa muuzaji kupitia ujumbe huu. Kwa mfumo wa kuuza vocha, hakiki umiliki wa site na akaunti inayopokea malipo. Umepewa akaunti yako kama mmiliki au bado unatumia akaunti ya muuzaji?',
+    'I can’t verify the seller from this chat. For a voucher business, check site ownership and which account receives payments. Do you have your own owner account or are you using the seller’s login?') };
+  if (service && /\b(?:nimechukua|nimenunua|nilinunua)\b.*\bkwa (?:mtu|mt|jamaa)\b/i.test(line) && line.split(' ').length <= 10) {
+    return { step: 'purchase', body: say('Umenunua vocha ya kutumia Wi-Fi au mfumo mzima wa kuuza Wi-Fi kwa wateja?',
+      'Did you buy a Wi-Fi pass for yourself or a whole system for selling Wi-Fi to customers?') };
+  }
+}
