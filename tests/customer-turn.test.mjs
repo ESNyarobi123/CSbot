@@ -4483,3 +4483,21 @@ test('promotional vouchers stay separate from paid sales across the reseller con
   const answer = await say('LubFy',ask.memory);
   assert.match(answer.body,/LubFy.*Staff.*Add voucher/);
 });
+
+test('guest payment checks progress across language changes without assuming nonpayment', async () => {
+  let memory = {};
+  const history = [];
+  for (const [body,expected] of [
+    ['I disable the client',/restore.*paid/],
+    ['Pls , how can I know if a person has not paid on time',/does not prove payment/],
+    ['Nawezaje kujua kama mtu amejiunganisha bila malipo',/vocha.*jaribio/],
+    ['Inakuwa ngumu kujua mtu hajalipia . Nisaidie nitajuaje kama mtu hajalipia',/Live clients.*LubFy.*Trial/s],
+    ['WoteFy',/Devices.*Live clients.*MAC/],
+  ]) {
+    const reply = await say(body,memory,history);
+    assert.match(reply.body,expected);
+    assert.equal(reply.handoff,undefined);
+    memory = reply.memory;
+    history.push({direction:'inbound',body},{direction:'outbound',body:reply.body});
+  }
+});

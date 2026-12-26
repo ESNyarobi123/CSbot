@@ -369,3 +369,10 @@ test('group guidance for free vouchers uses the configured platform and excludes
   assert.doesNotMatch(groupHelp('My free trial voucher failed', 'lubfy', true) ?? '',/Staff/);
   assert.equal(groupHelp('LubFy free vouchers?', 'wotefy', true),undefined);
 });
+
+test('guest payment verification uses distinct device and grant views', () => {
+  const q = 'Nawezaje kujua kama mtu amejiunganisha bila malipo?';
+  assert.match(groupHelp(q,'wotefy',false),/Devices.*Live clients.*MAC/);
+  assert.match(groupHelp(q,'lubfy',false),/Clients.*Payment.*Voucher.*Trial/);
+  assert.doesNotMatch(groupHelp('How can I tell if a customer paid the invoice?', 'lubfy', false) ?? '', /Trial/);
+});

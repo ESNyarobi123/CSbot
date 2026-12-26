@@ -691,3 +691,21 @@ export function complimentaryVoucherHelp(platform: string, say: (sw: string, en:
     `Kwenye ${systemLabel(platform)}, fungua *Packages*, tengeneza kifurushi kipya cha *Staff*, weka muda na uhifadhi. Kisha fungua ${route} na uchague kifurushi hicho. Vocha za Staff hazihesabiwi kama mauzo ya vocha za kulipia.`,
     `In ${systemLabel(platform)}, open *Packages*, create a new *Staff* package, set its duration and save. Then open ${route} and select that package. Staff vouchers are excluded from paid voucher sales.`);
 }
+
+export function asksGuestPaymentCheck(text: string) {
+  return /\b(?:nitajuaje|nitajuwa?je|kuju[aw]+|naangaliaje|kuangalia|kuhakiki|kutambua|how (?:can|do|would) (?:i|we) (?:know|tell|check|verify|see))\b/i.test(text) &&
+    /\b(?:mtu|wateja|mteja|wageni|mgeni|clients?|person|customers?|guests?|someone|users?)\b/i.test(text) &&
+    /\b(?:haja(?:lipia|lipa)|ame(?:lipia|lipa)|hawaja(?:lipia|lipa)|bila (?:malipo|kulipa|kulipia)|(?:not |hasn.t )?paid|without paying)\b/i.test(text) &&
+    !/\b(?:withdraw\w*|subscription|invoice|refund|deni|marejesho|kodi|rent)\b/i.test(text);
+}
+
+export function guestPaymentCheck(platform: string, say: (sw: string, en: string) => string) {
+  if (platform === 'wotefy') return say(
+    'Kwenye WoteFy, fungua *Devices*, chagua AP husika na angalia *Live clients*. Tambua kifaa kwa MAC, kisha linganisha na rekodi ya malipo au vocha ya site hiyo. Kuonekana hapo pekee hakuthibitishi malipo.',
+    'In WoteFy, open *Devices*, select the AP and check *Live clients*. Identify the device by MAC, then compare it with the site’s payment or voucher records. Being listed alone does not prove payment.');
+  if (platform === 'lubfy') return say(
+    'Kwenye LubFy, fungua *Clients* na angalia aina ya ruhusa ya kifaa. *Payment* ni malipo, *Voucher* ni vocha na *Trial* ni jaribio. Linganisha na rekodi ya malipo au vocha kabla ya kumzuia mteja.',
+    'In LubFy, open *Clients* and check the access type. Look for *Payment*, *Voucher* or *Trial*. Compare it with the payment or voucher record before blocking anyone.');
+  return say('Kuonekana kwenye Wi-Fi pekee hakuthibitishi malipo. Linganisha rekodi ya malipo au vocha na kifaa cha mteja. Unatumia WoteFy au LubFy?',
+    'Being connected to Wi-Fi alone does not prove payment. Compare the device with the payment or voucher record. Are you using WoteFy or LubFy?');
+}

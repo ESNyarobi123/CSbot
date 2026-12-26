@@ -7,7 +7,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
@@ -1577,13 +1577,28 @@ async function answer(
         return { body, memory: { ...memory, language } };
       }
     }
+    if (!photo && /^(?:i (?:disabled?|block(?:ed)?) (?:the |a )?client|nimem(?:zuia|block) mteja)[.! ]*$/i.test(newest.trim())) {
+      return { body: say('Umemzuia mteja. Unataka kumruhusu tena au kuhakiki kama alikuwa amelipia?',
+        'You mentioned disabling a client. Do you want to restore their access or check whether they paid?'), memory: { ...memory, language } };
+    }
+    if (!photo && asksGuestPaymentCheck(newest)) {
+      const platform = systemFrom(newest) || memory.systemInUse || memory.system;
+      memory.dashboardQuestion = platform ? undefined : 'connected_clients_platform';
+      if (platform) memory.system = platform;
+      const repeated = !platform && pendingDashboard === 'connected_clients_platform';
+      if (repeated && lastReply?.direction === 'outbound' && /Chagua kifaa kimoja|Check one device/i.test(lastReply.body)) {
+        return { body: ['wotefy','lubfy'].map(name => guestPaymentCheck(name, say)).join('\n\n'), memory: { ...memory, language } };
+      }
+      const body = repeated ? say(
+        'Chagua kifaa kimoja na uhakiki kama muda wa vocha au kifurushi bado upo. Mteja anaweza kuwa ametumia vocha au jaribio la bure. Unaona jina gani la mfumo juu kwenye dashboard?',
+        'Check one device for an unexpired voucher or package. A guest may have used a voucher or free trial. Which platform name appears on your dashboard?')
+        : guestPaymentCheck(platform || '', say);
+      return { body, memory: { ...memory, language } };
+    }
     const clientPlatform = systemFrom(newest);
     if (pendingDashboard === 'connected_clients_platform' && clientPlatform &&
         /^(?:ni |natumia |kwenye |i use )?(?:wote\s*fy|lub\s*fy)(?: mkuu| tu)?[.! ]*$/i.test(newest.trim())) {
-      const page = clientPlatform === 'wotefy' ? 'Live clients' : 'Clients';
-      const body = say(
-        `Kwenye ${systemLabel(clientPlatform)}, fungua *${page}* kwenye site husika. Chagua kifaa unachokagua na linganisha muda kilipounganishwa na rekodi ya malipo au vocha ya mteja.`,
-        `In ${systemLabel(clientPlatform)}, open *${page}* for the site. Select the device and compare its connection time with the customer’s payment or voucher record.`);
+      const body = guestPaymentCheck(clientPlatform, say);
       return { body, memory: { ...memory, language, system: clientPlatform, dashboardQuestion: undefined } };
     }
     const portugueseAccess = /\b(?:internet|wi[ -]?fi)\b/i.test(newest) &&
