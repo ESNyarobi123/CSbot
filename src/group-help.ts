@@ -3,7 +3,7 @@ import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
-import { firstSupportStep, paidRejoinObservation } from './support.js';
+import { asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
@@ -34,6 +34,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  if ((question || addressedBot || requestingAction) && asksSessionNotification(text)) return sessionNotificationHelp(platform, say);
   if (asksGuestPaymentCheck(text)) return guestPaymentCheck(platform, say);
   if ((question || requestingAction || addressedBot) && complimentaryVoucher(text)) {
     return complimentaryVoucherHelp(platform, say);

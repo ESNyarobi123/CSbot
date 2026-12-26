@@ -816,3 +816,21 @@ export function sellerAccessHelp(text: string, pending: SellerStep | undefined, 
       'Did you buy a Wi-Fi pass for yourself or a whole system for selling Wi-Fi to customers?') };
   }
 }
+
+export function asksSessionNotification(text: string) {
+  return /\b(?:notif(?:y|ied|ications?)|alerts?|remind\w*|sms|arifa|\w*(?:pata|pew[a]|tuma|tumiwa|pokea) (?:ujumbe|taarifa)|\w*kumbush\w*|\w*julish\w*)\b/i.test(text) &&
+    /\b(?:sessions?|packages?|bundles?|vouchers?|wi[ -]?fi|vocha|kifurushi|muda|wateja|clients?)\b/i.test(text) &&
+    /\b(?:ends?|expir\w*|(?:ku|u|wa|iki|uki|ki|kiki|ukiwa ume|una|kina|unapo|kinapo|inapo|zinapo)isha|kumalizika)\b/i.test(text) &&
+    !/\b(?:subscription|reseller plan|ada ya mfumo|otp|failed|not receiving|hayafiki|hazifiki|haifiki|sijapokea)\b/i.test(text);
+}
+
+export function sessionNotificationHelp(system: string, say: Say) {
+  if (system === 'wotefy') return say(
+    'WoteFy inaweza kutuma SMS kabla ya muda wa kifurushi kuisha. Kwenye *Notifications → Customer SMS*, angalia kama kikumbusho kimewashwa na dakika zilizowekwa. Hii haithibitishi kuwa SMS itatumwa muda unapoisha.',
+    'WoteFy can send an SMS before a package expires. In *Notifications → Customer SMS*, check whether the reminder is enabled and how many minutes before expiry it is set to run. That does not guarantee a message at the exact end of the session.');
+  if (system === 'lubfy') return say(
+    'Kwenye LubFy, mteja anaweza kuona muda uliobaki kwenye ukurasa wa Wi-Fi baada ya kuunganishwa. Sijathibitisha kuwa SMS hutumwa moja kwa moja muda unapoisha.',
+    'In LubFy, customers can see the remaining time on the Wi-Fi portal after connecting. I can’t confirm that an SMS is sent automatically when the session ends.');
+  return say('Unaulizia arifa za kuisha kwa kifurushi kwenye WoteFy au LubFy?',
+    'Are you asking about session expiry notifications in WoteFy or LubFy?');
+}

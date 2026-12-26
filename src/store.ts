@@ -38,6 +38,7 @@ export interface Conversation {
     ssidHelp?: import('./installation-guide.js').SsidHelpContext;
     omadaExpansion?: import('./installation-guide.js').OmadaExpansionContext;
     omadaCapacityCheck?: import('./installation-quote.js').OmadaCapacityCheck;
+    expiryPlatformPending?: true;
     gatewaySetup?: string;
     paymentSettingsPending?: true;
     paymentHelp?: import('./payment-help.js').PaymentHelpContext;

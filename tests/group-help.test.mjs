@@ -406,3 +406,10 @@ test('guest disconnects need evidence of an early end before diagnosing a packag
   const answer = await g.suggest({id:'d',member:'m',text:'Wateja wanakuwa disconnected kabla ya mda wao kuisha',seenAt:1000},undefined,false,async()=>undefined);
   assert.match(answer,/kikomo cha data.*Active/);
 });
+
+test('expiry reminders differentiate guest portal time from SMS settings', () => {
+  const q = 'Do clients get notified when the session ends?';
+  assert.match(groupHelp(q,'wotefy',false),/Customer SMS/);
+  assert.match(groupHelp(q,'lubfy',false),/remaining time/);
+  assert.equal(groupHelp('WoteFy session expiry SMS?', 'lubfy',true),undefined);
+});

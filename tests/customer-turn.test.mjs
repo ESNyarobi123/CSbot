@@ -4791,3 +4791,14 @@ test('late business and site names enrich an open case without replacing the ori
   assert.ok(!pendingCaseName('Brand name ABC',{...memory,supportUpdate:{status:'resolved'}}));
   assert.ok(!pendingCaseName('Brand name ABC',{lastSupport:original}));
 });
+
+test('guest expiry notifications use the support greeting platform without assuming SMS delivery', async () => {
+  const first = await say('Hi Boke, I need help with LubFy.');
+  const q = 'I want to know if clients connected to my WI-FI get notified when the session ends';
+  const r = await say(q,first.memory);
+  assert.match(r.body,/LubFy.*remaining time.*can’t confirm/);
+  assert.ok(!r.handoff && !r.memory.support);
+  const ask = await say('Je wateja wanapata SMS muda wa kifurushi ukiisha?');
+  assert.match(ask.body,/WoteFy au LubFy/);
+  assert.match((await say('WoteFy',ask.memory)).body,/kabla.*Customer SMS/);
+});
