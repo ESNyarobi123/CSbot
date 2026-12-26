@@ -4443,3 +4443,11 @@ test('operator contact requests and unclassified questions take different review
   const unknown = await say('Kipengele xyzabc hakieleweki kwangu');
   assert.equal(unknown.unresolvedQuestion,true);
 });
+
+test('restating why customers need a phone number does not repeat the platform prompt', async () => {
+  const one = await say('Nataka niweke namba yangu kama ya mtoa huduma');
+  const two = await say('Mfano mteja akiwa na changamoto anitafute kwa namba yangu',one.memory);
+  assert.notEqual(one.body,two.body);
+  assert.match(two.body,/dashboard/);
+  assert.match((await say('LubFy',two.memory)).body,/LubFy.*kuhariri|LubFy.*unapohariri/);
+});

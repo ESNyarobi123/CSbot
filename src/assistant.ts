@@ -1758,6 +1758,15 @@ async function answer(
         return { body: say('Unataka namba ionekane wapi, kwenye portal ya kujiunga na Wi-Fi au kwenye dashboard yako?',
           'Where should the phone number appear, on the guest Wi-Fi portal or in your dashboard?'), memory: { ...memory, language } };
       }
+      if (providerContact && contactStep === 'portal') {
+        memory.contactDisplay = 'portal';
+        return { body: system ? say(
+          `Ili wateja wakupate moja kwa moja, angalia kama sehemu ya kuhariri portal kwenye ${systemLabel(system)} ina chaguo la mawasiliano. Ukiwa hulioni, tuma picha ya menyu ukiwa umeficha taarifa binafsi.`,
+          `Check whether the ${systemLabel(system)} portal editor has a contact option. If it’s missing, share a screenshot of the menu with private details hidden.`)
+          : say('Nimeelewa unataka wateja wakupigie moja kwa moja wakikwama. Huhitaji kutuma namba yako hapa. Ni jina gani linaonekana juu kwenye dashboard yako?',
+            'You want customers to call you directly for help. No need to send your number here. What platform name appears at the top of your dashboard?'),
+          memory: { ...memory, language } };
+      }
       memory.contactDisplay = 'portal';
       return { body: say(
         'Unataka wateja waone namba yako ya msaada kwenye ukurasa wa kujiunga na Wi-Fi. ' +
