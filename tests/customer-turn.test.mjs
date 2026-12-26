@@ -4209,3 +4209,12 @@ test('unanswered requests retain the original question for a human', async () =>
   assert.match(reply.memory.documentSummary, /namba yangu/);
   assert.equal((await say('Connect me with the man')).handoff, true);
 });
+
+test('delayed withdrawals in informal Swahili enter payout review without confusing missing SMS', async () => {
+  const { pendingWithdrawalTurn } = await import('../dist/payment-help.js');
+  for (const question of ['nime withdraw kwenye wallet 10:56 sijapata pesa', 'Nimetoa pesa lakini sijaipata', 'nishatoa pesa lakn haifiki kwenye cm']) {
+    assert.equal(pendingWithdrawalTurn(question), 'report');
+    assert.doesNotMatch((await say(question)).body, /Nataka nijibu|I want to answer/);
+  }
+  assert.equal(pendingWithdrawalTurn('Nimetoa pesa lakini sijapata sms'), undefined);
+});
