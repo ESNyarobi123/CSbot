@@ -117,6 +117,7 @@ async function shortSupportInstruction(entry: Knowledge, question: string, langu
     sendImage: false, ...selected }, [entry], question, true))?.answer;
 }
 export interface Outcome {
+  unresolvedQuestion?: true;
   body: string;
   confirmedSupportCheck?: true;
   stage?: Stage;
@@ -1719,6 +1720,9 @@ async function answer(
     }
     const contactStep = !newSite && !photo && memory.contactDisplay;
     delete memory.contactDisplay;
+    const providerContact = /\b(?:namba yangu|my (?:contact |phone )?number)\b/i.test(newest) &&
+      /\b(?:mtoa huduma|anitafute|wanitafute|wanipate|anipate|customers? (?:can )?(?:call|reach|contact) me)\b/i.test(newest) &&
+      !/\b(?:malipo|otp|pin|payment|withdraw\w*|kutoa pesa)\b/i.test(newest);
     const displayNumber = !/\b(?:otp|pin|vocha|voucher|malipo|payment|mteja wangu)\b/i.test(newest) && /\b(?:namba|phone number|simu ya (?:mhusika|mmiliki))\b/i.test(newest) &&
       /\b(?:mt?awasiliano|simu|contact|support|phone)\b/i.test(newest) &&
       /\b(?:mteja anapo jiunga|anapojiunga|portal|zi display|zionekane|(?:i|u|zi)ony?eshe|show|display)\b/i.test(newest);
@@ -1735,7 +1739,7 @@ async function answer(
         'The portal is visible but the number field is missing. Which options appear when editing the portal?'), memory: { ...memory, language } };
     }
     const contactPlatform = contactStep && supportSystemAnswer(newest);
-    if (!photo && (displayNumber || portalAnswer || missingPortal || contactPlatform)) {
+    if (!photo && (providerContact || displayNumber || portalAnswer || missingPortal || contactPlatform)) {
       const system = systemFrom(newest) || memory.systemInUse || memory.support?.system || memory.system;
       if (system) memory.system = system;
       if (missingPortal || contactStep === 'missing') {
@@ -1749,7 +1753,7 @@ async function answer(
             `In ${systemLabel(system)}, check that the owner account has the correct site open. If Portal is still missing, tell me which menus are visible so we can locate the support number settings.`);
         return { body, memory: { ...memory, language } };
       }
-      if (!portalMention && !portalAnswer && (!contactStep || contactStep === 'location')) {
+      if (!providerContact && !portalMention && !portalAnswer && (!contactStep || contactStep === 'location')) {
         memory.contactDisplay = 'location';
         return { body: say('Unataka namba ionekane wapi, kwenye portal ya kujiunga na Wi-Fi au kwenye dashboard yako?',
           'Where should the phone number appear, on the guest Wi-Fi portal or in your dashboard?'), memory: { ...memory, language } };
@@ -5259,7 +5263,7 @@ async function answer(
       { handoff: true, alertTitle: 'Mteja anahitaji msaada wa mhudumu' });
   }
   return result(say('Nataka nijibu swali lako vizuri. Unaweza kufafanua sehemu unayotaka nieleze?',
-    'I want to answer your question accurately. Which part would you like me to explain?'));
+    'I want to answer your question accurately. Which part would you like me to explain?'), { unresolvedQuestion: true });
 }
 
 async function uploadedPhoto(client: PoolClient, query: string) {

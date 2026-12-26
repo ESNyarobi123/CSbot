@@ -23,7 +23,7 @@ import { asksAboutUnreadVoice, audioAllowed, pendingVoice, transcribe } from './
 import { offerDiagnostic } from './support-diagnostics.js';
 import { passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
-import { queueTurnFeedback, queueKnowledgeReview } from './learning.js';
+import { queueTurnFeedback, queueKnowledgeReview, queueUnansweredQuestion } from './learning.js';
 import { referencedPhotoIds, referencesImageContext, type IncomingPhoto } from './product-photo.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, openWithdrawalCase, paymentDetailsForReview, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsUnauthorizedPayment, voucherCheckoutObservation } from './payment-help.js';
 
@@ -462,6 +462,9 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const replyStarted = Date.now();
       const outcome = await respond(client, conversation, newest,
         history.map(line => ({ ...line, body: line.body.slice(0, 700) })), !canReply, photo, spoken, `${conversation.account_id}:${firstMessage}`);
+      if (canReply && !resume && outcome.unresolvedQuestion) {
+        await queueUnansweredQuestion(client, conversation, pending);
+      }
       if (canReply && outcome.retryCommercial) {
         if (mode === 'bot' && !['paid', 'completed', 'ready_to_pay', 'payment_reported'].includes(conversation.stage)) {
           await client.query(`INSERT INTO commercial_retries (conversation_id,last_inbound_id,question)

@@ -39,7 +39,7 @@ export async function writeKnowledgeReply(
   return written;
 }
 
-const misunderstood = /\b(?:unielewi|hunielewi|haunielewi|huelewi|hujaelewa|hujanielewa|haujanielewa|that(?:['’]s| is) not what i asked|you misunderstood|you (?:don['’]t|do not|didn['’]t|did not) understand|you(?:['’]re| are) not (?:answering|understanding))\b/i;
+const misunderstood = /\b(?:unielewi|hunielewi|haunielewi|huelewi|hujae[lr]ewa|hujanielewa|haujanielewa|that(?:['’]s| is) not what i asked|you misunderstood|you (?:don['’]t|do not|didn['’]t|did not) understand|you(?:['’]re| are) not (?:answering|understanding))\b/i;
 const correctionOpening = new RegExp(
   `^(?:(?:mbona|wewe|mkuu|kaka|ndugu|swahiba|samahani|no|sorry|bado)[, ]+)*${misunderstood.source}(?:\\s+(?:kabisa|tena|at all))?[\\p{S}\\s,.;:!?–—-]*`,
   'iu',
@@ -142,4 +142,17 @@ export async function queueTurnFeedback(client: PoolClient, conversation: Conver
 export function paidUsageFeedbackPlatform(text: string) {
   return /^(?:(?:ni|kwa|kwenye|on|it is)\s+)*(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)(?:\s+(?:mkuu|kaka|boss))?[.!? ]*$/i.test(text.trim())
     ? systemFrom(text) || undefined : undefined;
+}
+
+/** A missed answer is a review candidate, never an approved training answer. */
+export async function queueUnansweredQuestion(client: PoolClient, conversation: Conversation,
+  messages: readonly { id: string; body: string; kind: string }[]) {
+  const message = messages.at(-1);
+  if (!message || message.kind !== 'text' || learningSignal(message.body) ||
+      smallTalkOnly(message.body) || conversationalReaction(message.body)) return;
+  const text = message.body.trim();
+  if (!/\p{L}{3}/u.test(text) || text.split(/\s+/).length < 2 ||
+      /\b(?:password|nenosiri|pin|otp|token|api[ -]?key|credential|passcode|vocha|voucher|withdraw\w*|malipo|payment|muamala)\b|@|https?:\/\/|\d{5}/i.test(text)) return;
+  await queueKnowledgeReview(client, conversation, message.id, 'correction',
+    'CSbot iliomba ufafanuzi • ' + learningExcerpt(text));
 }

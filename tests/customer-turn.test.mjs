@@ -4433,3 +4433,13 @@ test('system list follow-ups distinguish equipment ownership from unrelated conf
     assert.doesNotMatch(unrelated.body,/chapa na modeli|brands and models/i);
   }
 });
+
+test('operator contact requests and unclassified questions take different review paths', async () => {
+  for (const text of ['Nataka niweke namba yangu kama ya mtoa huduma','Mfano mteja akiwa na changamoto anitafute kwa namba yangu']) {
+    const reply = await say(text);
+    assert.match(reply.body,/namba yako ya msaada.*WoteFy au LubFy/);
+    assert.equal(reply.unresolvedQuestion,undefined);
+  }
+  const unknown = await say('Kipengele xyzabc hakieleweki kwangu');
+  assert.equal(unknown.unresolvedQuestion,true);
+});

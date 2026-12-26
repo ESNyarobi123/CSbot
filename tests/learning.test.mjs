@@ -469,3 +469,17 @@ test('support guidance selects a short verified step in the customer language', 
   assert.doesNotMatch(fallback.body,/Jaribu|msimamizi/);
   assert.equal(checks,2);
 });
+
+test('unanswered requests go to review without treating a clarification as knowledge', async () => {
+  const {queueUnansweredQuestion} = await import('../dist/learning.js');
+  const writes = [];
+  const client = {query:async(sql,values)=>{assert.match(sql,/INSERT INTO knowledge_review_items/);writes.push(values)}};
+  const conversation = {id:'1',memory:{system:'lubfy'}};
+  for (const body of ['🙏🙏','Jj','Namba yangu 0755123456','PIN yangu 1234','Email me@example.com','Hujaerewa swali','Nataka huduma ya ziada']) {
+    await queueUnansweredQuestion(client,conversation,[{kind:'text',id:'8',body}]);
+  }
+  assert.equal(writes.length,1);
+  assert.deepEqual(writes[0].slice(0,4),['1','8','correction','lubfy']);
+  assert.match(writes[0][4],/huduma ya ziada/);
+  assert.equal(learningSignal('Hujaerewa swali'),'correction');
+});
