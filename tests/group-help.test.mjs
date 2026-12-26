@@ -446,3 +446,17 @@ test('implicit follow-ups stay with the member who received the answer', async (
   assert.doesNotMatch(await ask('b') ?? '', /Automations/);
   assert.match(await ask('a'), /Automations/);
 });
+
+test('known payment side gets the relevant check on the first turn', async () => {
+  const {discussionText} = await import('../dist/group-help.js');
+  for (const platform of ['wotefy', 'lubfy']) {
+    for (const q of ['Naomba kuuliza inshu ya kukwatwa mteja Hela mda analipia online ni inshu ya mtandao maana Kuna wengine wanakua wakali kweli wakiona makato', 'Mbona mteja anakatwa anapolipa?']) {
+      const reply = groupHelp(q, platform, false);
+      assert.match(reply, /bei ya kifurushi.*ada.*inbox/);
+      assert.equal(discussionText(reply), reply);
+    }
+    assert.match(groupHelp('Makato ya malipo kwenye kiasi ninachopokea', platform, false), /ulichoingiziwa/);
+    assert.match(groupHelp('Why is the customer charged extra at checkout?', platform, false), /package price/);
+    assert.match(groupHelp('Makato ya malipo ni kwa mteja anakatwa au kwenye kiasi ninachopokea?', platform, false), /Makato hayo/);
+  }
+});

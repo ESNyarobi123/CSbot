@@ -23,6 +23,15 @@ function missingSystemHelp(platform: GroupPlatform) {
   return `Ukiingia ${name}, dashboard inafunguka lakini site au vifaa havionekani, au unakwama kuingia kwenye akaunti?`;
 }
 
+function feeAdvice(customer: boolean, en: boolean) {
+if (customer) return en
+  ? 'Compare the package price with the total and any separate fee on the phone before confirming. We can’t identify the source of a charge from that alone. Send any payment details privately.'
+  : 'Linganisha bei ya kifurushi na jumla inayoonekana kwenye simu kabla ya kuthibitisha. Angalia kama ada imeonyeshwa tofauti. Hatuwezi kuthibitisha chanzo cha makato kwa taarifa hiyo pekee. Tuma maelezo ya malipo inbox tu.';
+return en
+  ? 'Compare the sale amount with the net amount credited for that same payment. Share any discrepancies privately for review.'
+  : 'Linganisha bei ya mauzo na kiasi ulichoingiziwa kwa malipo hayo hayo. Kama kuna tofauti, tuma maelezo inbox tu ili yakaguliwe.';
+}
+
 export function groupHelp(body: string, platform: GroupPlatform, addressedBot: boolean) {
   const text = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
@@ -39,9 +48,11 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if ((question || requestingAction || addressedBot) && complimentaryVoucher(text)) {
     return complimentaryVoucherHelp(platform, say);
   }
-  if (/\b(?:makato|ada|fees?|deductions?)\b/i.test(text) &&
-      /\b(?:payment|malipo|kulipia|analipia|anaelipia|mobile money)\b/i.test(text) &&
-      /\b(?:makato|deductions?|processing fees?)\b/i.test(text)) {
+  const payerFee = /\b(?:kukw?atwa (?:kwa )?(?:mteja|wateja)|mteja (?:analipia .{0,20})?(?:anakatwa|amekatwa)|wateja wanakatwa|customer (?:is |was )?charged (?:extra|a fee))\b/i.test(text);
+  const sellerFee = /\b(?:kiasi (?:ninachopokea|nachopokea|ninachopata)|kwenye mauzo yangu|amount i receive|my payout)\b/i.test(text);
+  if (/\b(?:payment|malipo|kulipia|analipia|anaelipia|mobile money|checkout|anapolipa|wakilipa)\b/i.test(text) &&
+      (payerFee || /\b(?:makato|deductions?|processing fees?)\b/i.test(text))) {
+    if (payerFee !== sellerFee) return feeAdvice(payerFee, language === 'en');
     return say('Unaongelea makato ya malipo. Makato hayo yanaonekana kwenye simu ya mteja anapolipa, au kwenye kiasi unachopokea wewe? Kwa ukaguzi wa malipo husika, tuandikie inbox.',
       'Are those payment fees shown on the customer’s phone at checkout, or deducted from the amount you receive? Message us privately to check an individual transaction.');
   }
@@ -298,12 +309,7 @@ export class GroupDiscussion {
       if (/\b(?:makato|payment fees)\b/i.test(botQuote.text) && /\b(?:simu ya mteja|customer.s phone)\b/i.test(botQuote.text)) {
         const customer = /^(?:(?:kwenye|ni|kwa|on|the)\s+)*(?:simu ya mteja|mteja|customer.s phone|customer)[.! ]*$/i.test(text);
         const seller = /^(?:(?:kwenye|ni|kwa|on|the)\s+)*(?:kiasi (?:ninachopokea|nachopokea)|ninachopokea|kwangu|my end|amount i receive)[.! ]*$/i.test(text);
-        if (customer) return en
-          ? 'Compare the package price with the total and any separate fee on the phone before confirming. We can’t identify the source of a charge from that alone. Send any payment details privately.'
-          : 'Linganisha bei ya kifurushi na jumla inayoonekana kwenye simu kabla ya kuthibitisha. Angalia kama ada imeonyeshwa tofauti. Hatuwezi kuthibitisha chanzo cha makato kwa taarifa hiyo pekee. Tuma maelezo ya malipo inbox tu.';
-        if (seller) return en
-          ? 'Compare the sale amount with the net amount credited for that same payment. Share any discrepancies privately for review.'
-          : 'Linganisha bei ya mauzo na kiasi ulichoingiziwa kwa malipo hayo hayo. Kama kuna tofauti, tuma maelezo inbox tu ili yakaguliwe.';
+        if (customer || seller) return feeAdvice(customer, en);
       }
       if (/\b(?:kifurushi kilichokatika mapema|package that ended early|rekodi ya kifurushi|package.{0,35}expiry times)\b/i.test(botQuote.text)) {
         const status = paidRejoinObservation(text);
