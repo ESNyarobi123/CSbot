@@ -1635,12 +1635,16 @@ async function answer(
       /^(?:Ili Wi-Fi iendelee kufanya kazi umeme ukikatika|To keep the Wi-Fi running during a power cut)/i.test(lastReply.body);
     const intakeState = memory.support;
     const explicitSystem = systemFrom(newest);
-    if (!newSite && !photo && intakeState?.problem && voucherPaymentPrompt(intakeState.problem) &&
+    if (!newSite && !photo && intakeState?.problem &&
+        (voucherPaymentPrompt(intakeState.problem) || symptomOf(intakeState.problem) === 'early_package_disconnect') &&
         !/\b(?:subscription|plan|domain|leseni|license|password|passwords|account|akaunti|invoice|warranty|activation)\b/i.test(newest) &&
         (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system)) {
       const status = paidRejoinObservation(newest);
       if (status === 'expired') {
-        const body = say('Ikiwa vocha inaonyesha *Expired*, linganisha muda wa kuisha na muda wa kifurushi. Vocha ilikuwa ya muda gani na ilifanya kazi kwa muda gani?',
+        const body = symptomOf(intakeState.problem) === 'early_package_disconnect' ? say(
+          'Kifurushi kinaonyesha *Expired*. Kilikuwa cha muda gani, na mteja alitumia kwa muda gani kabla ya kukatika?',
+          'The package shows *Expired*. What was its advertised duration, and how long did the customer actually have access?')
+          : say('Ikiwa vocha inaonyesha *Expired*, linganisha muda wa kuisha na muda wa kifurushi. Vocha ilikuwa ya muda gani na ilifanya kazi kwa muda gani?',
           'If the voucher shows *Expired*, compare its expiry with the package duration. How long was it meant to last and how long did it work?');
         memory.support = { ...intakeState, waitingFor: 'check', checkInstruction: body };
         return { body, memory: { ...memory, language } };

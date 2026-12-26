@@ -398,3 +398,11 @@ test('group follow-ups use the quoted fee or session check even after reconnect'
     assert.equal(await ask('Kwenye simu ya mteja 0712345678','fee'),undefined);
   }
 });
+
+test('guest disconnects need evidence of an early end before diagnosing a package', async () => {
+  const {earlyPackageDisconnect} = await import('../dist/customer-text.js');
+  assert.equal(earlyPackageDisconnect('Customer disconnected before the router rebooted'),false);
+  const g = new GroupDiscussion('lubfy');
+  const answer = await g.suggest({id:'d',member:'m',text:'Wateja wanakuwa disconnected kabla ya mda wao kuisha',seenAt:1000},undefined,false,async()=>undefined);
+  assert.match(answer,/kikomo cha data.*Active/);
+});

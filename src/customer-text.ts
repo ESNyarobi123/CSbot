@@ -139,6 +139,16 @@ export function paidUsageFeedback(text: string) {
   if (/\b(?:isome|ionyeshe|yaonyeshe|iweze|ingeonyesha|should (?:show|count)|please (?:show|add)|fanyeni marekebisho|make (?:it|the report) show)\b/i.test(text)) return 'proposal';
 }
 
+export function earlyPackageDisconnect(text: string) {
+  const disconnected = /\b(?:disconnected|cut off|logged out|kicked off|umemtoa|ametolewa|amekatwa|anakatwa|wanakatwa|imekatika|kimemtoa|wamekatika|wanatolewa|anakatika)\b/i;
+  const early = /\b(?:kabla (?:ya )?(?:mu?da|kuisha|kifurushi)|mu?da (?:wake |wao )?haujaisha|before (?:expiry|expiration|(?:it|the|my|their|his|her)\b.{0,32}\b(?:expire[sd]?|ends?|ended|runs? out))|ended early)\b/i;
+  const duration = /\b(?:combo|kifurushi|vifurushi|packages?|bundles?|vocha|vouchers?)\b/i;
+  const customer = /\b(?:mteja|wateja|guests?|customers?|users?)\b/i;
+  const payment = /\b(?:paid|alilipia|amelipia|malipo|kalipia)\b/i;
+  return disconnected.test(text) && (early.test(text) && (customer.test(text) || duration.test(text)) ||
+    duration.test(text) && payment.test(text) && /\b(?:week[s]?|wiki|siku|days?|hours?|saa|mwezi|months?)\b/i.test(text));
+}
+
 export function symptomOf(text: string) {
   const line = text.replace(/\n/g, ' ');
   if (paidUsageFeedback(line) === 'issue') return 'paid_usage_period';
@@ -162,6 +172,7 @@ export function symptomOf(text: string) {
   if (/\b(?:akiingiza|wakiingiza|anayoingiza|after (?:entering|submitting))\b/i.test(line) &&
       /\b(?:tokeni?s?|vocha|vouchers?)\b/i.test(line) &&
       /\b(?:haikubali|haifunguki|inakataa|imekataliwa|invalid|rejected|doesn.t work)\b/i.test(line)) return 'voucher_redemption';
+  if (earlyPackageDisconnect(line)) return 'early_package_disconnect';
   const connectedWithoutInternet = wifiConnectedWithoutInternet(line);
   if (reportsPayment.test(line) && (connectedWithoutInternet || accessAfterPayment.test(line) ||
       (/\b(?:internet|intaneti|wi-?fi|portal|hotspot|voucher|package|kifurushi|subscription)\b/i.test(line) &&

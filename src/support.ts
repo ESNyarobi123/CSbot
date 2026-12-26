@@ -672,6 +672,9 @@ export function firstSupportStep(
   const symptom = symptomOf(support.problem ?? '');
   if (symptom === 'paid_access_rejoin' && support.system) return paidRejoinCheck(say);
   if (symptom === 'unexpected_guest_access' && support.system) return guestAccessCheck(say);
+  if (symptom === 'early_package_disconnect') return say(
+    'Kwanza linganisha muda wa kuanza na kuisha kwa kifurushi kwenye dashboard. Kama kina kikomo cha data, angalia pia matumizi. Wakati mteja anakatikiwa, kifurushi kinaonyesha *Active* au *Expired*?',
+    'Compare the package start and expiry times on the dashboard. If it has a data cap, check usage too. Does it show *Active* or *Expired* when the customer loses access?');
   if (symptom === 'voucher_redemption') return say(
     'Nimeelewa, mteja anapata token lakini anakwama baada ya kuiingiza. Portal inaonyesha ujumbe gani baada ya kubonyeza kuingia, au ukurasa unabaki vilevile? Tuma maandishi ya hitilafu bila kutuma token yenyewe.',
     'I understand the guest receives a code but gets stuck after entering it. Does the portal show an error or stay on the same page after they submit it? Send the error text without sharing the code.');

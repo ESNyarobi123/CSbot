@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
-import { messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
+import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
 import { firstSupportStep, paidRejoinObservation } from './support.js';
 
@@ -316,9 +316,7 @@ export class GroupDiscussion {
     }
     if (quotedMember && !directReply && /\b(?:tupe msaada|tusaidie)\b/i.test(quotedMember.text) &&
         /\b(?:kifaa kinakosa|connection kati ya)\b/i.test(text) && !/[?？]|\b(?:naomba|mbona|msaada)\b/i.test(text)) return;
-    if (/\b(?:amelipia|alilipia|paid)\b/i.test(text) &&
-        /\b(?:kabla|before)\b/i.test(text) && /\b(?:muda|kuisha|haujaisha|expir\w*)\b/i.test(text) &&
-        /\b(?:umemtoa|ametolewa|amekatwa|disconnected)\b/i.test(text)) {
+    if (earlyPackageDisconnect(text)) {
       if (messageLanguage(text) === 'en' || /\bpaid\b.*\bbefore\b/i.test(text)) {
         return 'For a package that ended early, check its start and expiry times and whether a data limit was reached. Does it show Active or Expired? Share customer details privately only.';
       }

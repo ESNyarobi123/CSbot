@@ -4750,3 +4750,22 @@ test('a payment provider setup question survives a vague opening and a platform-
   const issue = await say('Mteja amelipa AzamPay lakini hawezi kuunga WiFi');
   assert.doesNotMatch(issue.body,/Payment gateways/);
 });
+
+test('early disconnection is separate from an earlier missing dashboard payment', async () => {
+  const initial = {handoffPending:true,lastSupport:{system:'wotefy',problem:'Mteja kalipia na hajaunganishwa',checkResult:'Hela haijasoma kwenye dashboard'}};
+  const q = 'Pia Kuna changamoto wateja wanakuwa disconnected kabla ya mda wao kuisha';
+  const first = await say(q, initial);
+  assert.match(first.body,/kikomo cha data.*Active.*Expired/);
+  assert.equal(first.memory.lastSupport.checkResult,initial.lastSupport.checkResult);
+  assert.equal(first.memory.support.system,'wotefy');
+  const example = 'Kuna mteja alifanya malipo Tarehe 17/12/2026 ya combo ya week mbili Leo amekuwa disconnected';
+  const next = await say(example,structuredClone(first.memory));
+  assert.equal(next.handoff,true);
+  assert.equal(next.memory.lastSupport.checkResult,example);
+  assert.match(next.memory.lastSupport.problem,/kabla ya mda/);
+  assert.doesNotMatch(next.body,/haijasoma|ufafanue/);
+  const active = await say('Bado ipo Active',structuredClone(first.memory));
+  assert.equal(active.handoff,true);
+  assert.match(active.body,/asilipe tena/);
+  assert.match((await say('Expired',first.memory)).body,/muda gani/);
+});
