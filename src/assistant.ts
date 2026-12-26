@@ -1,5 +1,5 @@
 import { appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
-import { extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
+import { apReplacement, extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, updateInstallationQuote,
@@ -2603,6 +2603,8 @@ async function answer(
         return { body: followUp.body, memory: { ...memory, language } };
       }
     }
+    const swap = !photo && !quotationWords.test(newest) && apReplacement(newest, memory, pendingExpansion, say);
+    if (swap) return { body: swap.body, memory: { ...memory, language, omadaExpansion: swap.context } };
     const currentCapacity = !photo && !supportQuestion(newest) && !quotationWords.test(newest) && !cableWords.test(newest) &&
       await checkOmadaExpansionCapacity(newest, say, pendingCapacityCheck,
         pendingExpansion ?? (memory.systemInUse ? { site: 'same', system: memory.systemInUse } : undefined));

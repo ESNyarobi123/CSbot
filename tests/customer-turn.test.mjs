@@ -4363,3 +4363,17 @@ test('missing internet reports ask for scope without assuming payment or success
     }
   }
 });
+
+test('WoteFy AP replacement after shopping keeps the new device separate from the old quote', async () => {
+  const first = await say('Je kama account ya wotefy nnayo nataka nitoe acces point niweke nyingine',
+    {product:{name:'Cudy AP 3000',id:'old'}}, [{direction:'inbound',body:'Vifaa na nunua kwenu'}]);
+  assert.match(first.body,/akaunti.*WoteFy.*modeli gani/);
+  assert.doesNotMatch(first.body,/TZS|Packages/);
+  const next = await say('EAP650',structuredClone(first.memory));
+  assert.match(next.body,/Devices.*Adopt.*portal/);
+  const other = await say('Cudy AP3000',structuredClone(first.memory));
+  assert.match(other.body,/si cha Omada/);
+  assert.doesNotMatch(other.body,/Adopt/);
+  const english = await say('Can I replace my AP on WoteFy?', {language:'en'});
+  assert.match(english.body,/replacement AP.*Which model/);
+});

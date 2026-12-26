@@ -18,7 +18,7 @@ export type OmadaCompatibilityContext = { model: string; system: System; hardwar
 type SsidAction = 'hide' | 'stop';
 export type SsidHelpContext = { omada: boolean; action?: SsidAction };
 export type SharedNetworkContext = true | 'model' | 'mobile_model';
-export type OmadaExpansionContext = { site: 'same' | 'different'; system?: System; checkingController?: true };
+export type OmadaExpansionContext = { site: 'same' | 'different'; system?: System; replacementModel?: true; checkingController?: true };
 
 export function networkEquipmentRoles(text: string, say: Say) {
   const router = /\brouter\b/i.test(text);
@@ -233,6 +233,30 @@ function omadaAdoptionHelp(say: Say) {
   return say(
     'Fungua site husika kwenye Omada Controller na uangalie *Devices*. Linganisha kifaa na MAC iliyo kwenye lebo. Kikionekana kama *Pending*, chagua *Adopt* kwenye kifaa hicho. Kama hakionekani, niambie kama Controller ipo kwenye mtandao uleule au iko mbali.',
     'Open the correct site in Omada Controller and check *Devices*. Match the device to the MAC on its label. If it appears as *Pending*, select *Adopt* for that device. If it doesn’t appear, tell me whether the controller is on the same network or remote.');
+}
+
+export function apReplacement(text: string, memory: Conversation['memory'], pending: OmadaExpansionContext | undefined, say: Say) {
+  if (pricing.test(text) || emailOf(text)) return;
+  const platform = systemFrom(text) || pending?.system || memory.systemInUse || memory.system;
+  if (platform !== 'wotefy') return;
+  const replacement = /\b(?:access?\s*point|ap|eap)\b/i.test(text) &&
+    (/\b(?:replace|swap|(?:ku|ni|na|niki)?badilish[ae])\s+(?:(?:my|the|an|existing|hii)\s+)?(?:ap|access?\s*point|eap)\b/i.test(text) ||
+     /\b(?:ni|ku|niki)to[ae]\b.*\b(?:ni|ku)wek[ae]\b/i.test(text));
+  const modelAnswer = pending?.replacementModel && /^(?:(?:ni|mpya|ya|modeli?|the|new|is|tp[ -]?link|omada)\s+)*eap[ -]?\d{3,4}(?:[ -](?:indoor|outdoor|wall|hd))?[.! ]*$/i.test(text.trim());
+  const otherDevice = pending?.replacementModel && familyOf(text) && familyOf(text) !== 'omada' &&
+    text.trim().split(/\s+/).length <= 5 && !supportQuestion(text);
+  if (otherDevice) return { context: { site: 'same', system: platform } as OmadaExpansionContext, body: say(
+    'Kifaa hicho si cha Omada. Kabla ya kuondoa AP ya zamani, hakiki na timu ya WoteFy kama modeli hiyo inaweza kutumia portal ya site yako. AP ya zamani bado inafanya kazi?',
+    'That device is outside the Omada family. Before removing the old AP, check with the WoteFy team whether that model can use your site portal. Is the old AP still working?') };
+  if (!replacement && !modelAnswer) return;
+  const context: OmadaExpansionContext = { site: 'same', system: platform };
+  if (modelAnswer) return { context, body: say(
+    'Kwa EAP hiyo, hakiki kwanza kama toleo lake linakubalika kwenye Omada Controller yako. Kwenye site ileile, fungua *Devices* na ulinganishe MAC ya AP mpya kabla ya kuichagua kwa *Adopt*. Jaribu Wi-Fi na portal ya wageni kabla ya kuondoa AP ya zamani.',
+    'Check the EAP hardware version against your Omada Controller first. On the same site, open *Devices*, match the new AP by MAC and choose *Adopt*. Test guest Wi-Fi and the portal before removing the old AP.') };
+  context.replacementModel = true;
+  return { context, body: say(
+    'Kwa akaunti yako ya WoteFy, kwanza hakiki kama AP mpya inaweza kusajiliwa kwenye site ileile ya Omada Controller. Usiondoe AP ya zamani kabla ya kuhakiki hilo. Unataka kuweka modeli gani?',
+    'For your existing WoteFy account, first check whether the replacement AP can join the same Omada Controller site. Keep the old AP in place until you confirm compatibility. Which model are you switching to?') };
 }
 
 export function extraOmadaAccessPoint(text: string, memory: Conversation['memory'], say: Say, previous?: string, pending?: OmadaExpansionContext) {
