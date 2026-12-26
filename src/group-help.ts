@@ -296,6 +296,10 @@ export class GroupDiscussion {
         /\b(?:inafeli|inagoma|inashindikana|fails?)\b/i.test(text)) {
       return 'Baada ya kubonyeza Pay, ombi la kuthibitisha malipo linafika kwenye simu au ukurasa unaendelea kuzunguka hadi ushindwe?';
     }
+    if (replyToBot && /\b(?:anakatwa|amekatwa|makato)\b/i.test(text) &&
+        /\b(?:malipo|akilipia|amelipia)\b/i.test(text) && /\d/.test(text)) {
+      return 'Nimekuelewa kuhusu makato ya mteja. Kwenye ujumbe wa malipo, makato yanaonyeshwa kama ada ya ziada au yamepunguzwa kwenye kiasi cha kifurushi? Tuma maelezo ya muamala inbox tu kwa ukaguzi.';
+    }
     const controllerDisconnected = (value: string) => /\bomada controller\b/i.test(value) &&
       /\b(?:lost|disconnected|unreachable|offline)\b/i.test(value);
     const asksForHelp = /\b(?:msa+ada|help|nisaidie|naombeni)\b/i.test(text);
