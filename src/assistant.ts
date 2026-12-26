@@ -3493,6 +3493,12 @@ async function answer(
         : 'Unauliza gharama ya kusanidi portal kwenye kifaa chako mara moja, au ada ya mfumo kwa mwezi? Kama ni usanidi, niambie modeli ya kifaa ili niangalie kinachohitajika.',
       memory: { ...memory, language } };
     }
+    if (pendingBillingChoice && !photo &&
+        /^(?:tayari )?(?:ninavyo|ninacho|ninazo|nina vifaa|nina kifaa|tunavyo|i have equipment|i do)(?: tayari| mkuu)?[.! ]*$/i.test(newest.trim())) {
+      memory.billingChoicePending = true;
+      return { body: language === 'sw' ? 'Una vifaa vya chapa na modeli gani? Hilo litasaidia kuchagua mfumo wa vocha unaoendana navyo. ' :
+        'What brands and models do you have? That will help identify a compatible voucher system.', memory: { ...memory, language } };
+    }
     const equipment = !photo && await billingEquipment(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (equipment) return { body: equipment, memory: { ...memory, language } };
     const recommendation = billingRecommendation(newest, memory, (sw, en) => language === 'en' ? en : sw);
@@ -3657,6 +3663,7 @@ async function answer(
   const splitVoucherEnquiry = previousRequest && systemEnquiry.test(previousRequest.trim()) && voucherSubject.test(newest.trim());
   if (!onlyDetect && !photo && (splitVoucherEnquiry ||
       /^(?:mfumo|system)[,\s]+(?:wa[,\s]+)?(?:kuuza\s+)?(?:vocha|vouchers?)[.!? ]*$/i.test(newest.trim()))) {
+    memory.billingChoicePending = true;
     return result(say('WoteFy na LubFy zinakusaidia kuuza Wi-Fi kwa vocha. Mteja akiunganisha simu kwenye Wi-Fi anaingiza vocha ili kupata muda au data ya kifurushi chake. Una vifaa tayari au unaanza bila vifaa?',
       'WoteFy and LubFy let you sell Wi-Fi vouchers. Customers join your Wi-Fi and enter a voucher to use their package. Do you already have equipment or are you starting from scratch?'));
   }

@@ -4295,3 +4295,15 @@ test('a short voucher clarification completes the system enquiry without escalat
   assert.equal(reply.handoff, undefined);
   assert.match((await say('Mfumo wa,vocha')).body, /WoteFy na LubFy/);
 });
+
+test('voucher enquiries carry equipment answers into the billing choice flow', async () => {
+  const first = await say('Mfumo wa vocha');
+  const history = [{direction:'inbound', body:'Mfumo wa vocha'}, {direction:'outbound', body:first.body}];
+  const empty = await say('Sina vifaa', {...first.memory}, history);
+  assert.equal(empty.memory.survey?.waitingFor, 'site');
+  const existing = await say('Ninavyo', {...first.memory}, history);
+  assert.match(existing.body, /modeli/);
+  assert.equal(existing.memory.billingChoicePending, true);
+  const brand = await say('Nina Cudy', {...first.memory}, history);
+  assert.match(brand.body, /LubFy|firmware|modeli/);
+});
