@@ -333,7 +333,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         !hasPhoto && Boolean(conversation.memory.documentRequest?.order) &&
           (awaitsProforma(newest) || confirmsProforma(newest)) ||
         Boolean(conversation.memory.installationQuote?.order || conversation.memory.documentReviewPending) && requestsOrderPdf(newest);
-      if (canReply && !resume && !unansweredVoice && !asksAboutVoice && !justAsksForSupport &&
+      if (canReply && !resume && !unansweredVoice && !asksAboutVoice && !hasPhoto &&
         await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
       const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw) ||
         !hasPhoto && supportResponseTime(newest, conversation.memory, sw => sw,

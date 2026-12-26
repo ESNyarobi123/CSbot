@@ -50,4 +50,10 @@ SELECT coalesce(a.help_groups->>g.group_jid,'unmapped') AS current_platform,
   count(quoted_excerpt) AS with_quote, max(g.created_at) AS latest_claim
 FROM whatsapp_group_answers g JOIN accounts a ON a.id=g.account_id
 WHERE g.created_at >= date_trunc('week', now()) GROUP BY 1 ORDER BY 1;
+-- Submission and delivery are distinct. A missing receipt does not prove failure.
+SELECT origin, CASE WHEN jid LIKE '%@g.us' THEN 'group' ELSE 'direct' END AS destination,
+  count(*) AS queued, count(sent_at) AS submitted, count(delivered_at) AS delivered,
+  count(*) FILTER (WHERE sent_at < now() - interval '5 minutes' AND delivered_at IS NULL) AS missing_receipt
+FROM outbound WHERE created_at >= date_trunc('week', now())
+GROUP BY 1,2 ORDER BY 1,2;
 COMMIT;

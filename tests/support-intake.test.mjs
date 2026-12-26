@@ -205,3 +205,26 @@ test('a portal symptom leads to a browser check without relying on generated gui
   assert.equal(second.handoff, undefined);
   assert.equal(second.memory.support.waitingFor, 'check');
 });
+
+test('a direct request for more help after a check-in alerts both channels with the existing issue', async () => {
+  for (const text of ['Still need assistance','I still need help please','Bado nahitaji msaada','Naomba msaada','Hapana, bado naitaji msaada mkuu']) {
+    assert.equal(handoffPromptResponse(text,handoffPrompt.en),'waiting',text);
+    assert.equal(handoffPromptResponse(text,'Which part needs help?'),undefined);
+  }
+  for (const text of ['I no longer need help','I still need help with a different account','Naomba msaada wa bei ya router']) {
+    assert.equal(handoffPromptResponse(text,handoffPrompt.en),undefined);
+  }
+  const queued = [];
+  const client = {query:async(sql,values)=>{
+    if (sql.startsWith('INSERT INTO outbound')) queued.push(values);
+    return {rows:sql.startsWith('SELECT phone') ? [{phone:'255700000001'}] :
+      sql.startsWith('SELECT configured.jid') ? [{jid:'example@g.us'}] : []};
+  }};
+  const chat = {id:'7',account_id:'test',customer_jid:'example@s.whatsapp.net',mode:'human',
+    memory:{handoffPending:true,lastSupport:{system:'lubfy',problem:'Customer session expiry notification'}}};
+  assert.equal(await handleHandoffFeedback(client,chat,'Still need assistance',
+    {direction:'outbound',actor:'bot',body:handoffPrompt.en},['5']),true);
+  assert.deepEqual(queued.map(row=>row[4]),['alert','alert','handoff']);
+  for (const row of queued.slice(0,2)) assert.match(row[3],/LubFy.*session expiry notification/s);
+  assert.match(queued[2][3],/reminded the team/);
+});

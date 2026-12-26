@@ -134,6 +134,10 @@ export function handoffPromptResponse(text: string, previousReply: string) {
   if (previousReply !== handoffPrompt.sw && previousReply !== handoffPrompt.en) return;
   const reply = text.trim().replace(/[\p{S}\uFE0F\u200D.! ]+$/u, '')
     .replace(/[,.! ]+(?:mkuu|kaka|boss|ndugu|asante(?: sana)?|thanks|thank you)[.! ]*$/i, '');
+  // The check-in explicitly invites requests for further assistance. Match only
+  // a complete answer so a new question still reaches normal routing.
+  if (/^(?:(?:no|yes)[, ]+)?(?:(?:i|we) )?(?:still )?need (?:more )?(?:help|assistance|support)(?:[, ]+please)?$/i.test(reply) ||
+      /^(?:(?:hapana|ndiyo|ndio)[, ]+)?(?:bado )?(?:nahitaji|naitaji|ninahitaji|naomba|tunahitaji|tunaomba) msaada(?: bado| zaidi| tafadhali)?$/i.test(reply)) return 'waiting';
   if (/^(?:hapana(?:[, ]+bado)?|bado|no(?:[, ]+not yet)?|not yet)$/i.test(reply) ||
       /^(?:hapana[, ]+)?(?:bado\s+)?(?:sijapata(?: msaada)?|sijasaidiwa|sijajibiwa|nasubiri(?:a)?)(?:\s+bado)?$/i.test(reply) ||
       /^(?:no[, ]+)?(?:(?:i(?:['’]m| am) )?still waiting(?: for (?:help|a reply))?|i haven['’]t (?:received help|heard back)(?: yet)?)$/i.test(reply)) return 'waiting';
