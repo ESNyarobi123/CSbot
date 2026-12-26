@@ -300,6 +300,10 @@ export class GroupDiscussion {
         /\b(?:malipo|akilipia|amelipia)\b/i.test(text) && /\d/.test(text)) {
       return 'Nimekuelewa kuhusu makato ya mteja. Kwenye ujumbe wa malipo, makato yanaonyeshwa kama ada ya ziada au yamepunguzwa kwenye kiasi cha kifurushi? Tuma maelezo ya malipo inbox tu kwa ukaguzi.';
     }
+    if (/\b(?:inazima|kinazima|vinazima)\b/i.test(text) && /\bswitch\b/i.test(text) &&
+        /\b(?:ukiwasha|nikiwasha|ikiwashwa|restart)\b/i.test(text)) {
+      return 'Kabla ya kuwasha switch upya, taa za kifaa zinakuwa zimezimika kabisa au bado zinawaka lakini intaneti inakatika? Tatizo linatokea kwa kifaa kimoja au vyote kwenye switch hiyo?';
+    }
     const controllerDisconnected = (value: string) => /\bomada controller\b/i.test(value) &&
       /\b(?:lost|disconnected|unreachable|offline)\b/i.test(value);
     const asksForHelp = /\b(?:msa+ada|help|nisaidie|naombeni)\b/i.test(text);

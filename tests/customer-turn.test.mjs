@@ -4255,3 +4255,14 @@ test('backup equipment and runtime do not become a new product search', async ()
   assert.equal(reply.handoff, undefined);
   assert.match((await say('saa 6', first.memory, history)).body, /saa 6.*modeli/);
 });
+
+test('LubFy setup on an existing Cudy stays in setup after an account update', async () => {
+  const question = 'Nahitaji kuwekewa mfumo kwenye Access point ya Cudy';
+  const history = [{direction:'inbound',body:'Nataka kuwekewa Biling system ya lubfy'}];
+  const first = await say(question, {}, history);
+  assert.match(first.body, /firmware/);
+  history.push({direction:'inbound', body:question}, {direction:'outbound', body:first.body});
+  const next = await say('Tyr account nimesajili na nimelipia', first.memory, history);
+  assert.match(next.body, /umesajili.*Cudy/);
+  assert.doesNotMatch(next.body, /TZS/);
+});

@@ -1465,6 +1465,22 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const cudySetup = (line: string) => /\bcudy\b/i.test(line) &&
+      /\b(?:kuwekewa|kuweka|kuseti|kufunga|install|configure|set up)\b/i.test(line) &&
+      /\b(?:mfumo|billing|lubfy|portal|system)\b/i.test(line);
+    const accountReady = /\b(?:nimesajili|nimeshajisajili|registered)\b/i.test(newest) &&
+      /\b(?:nimelipia|nimelipa|paid)\b/i.test(newest);
+    if (!photo && !priceWords.test(newest) && !quotationWords.test(newest) &&
+        (cudySetup(newest) || (accountReady && previousRequest && cudySetup(previousRequest)))) {
+      const platform = systemFrom(newest) || systemFrom(previousRequest ?? '') ||
+        history.slice(-8).reverse().filter(line => line.direction === 'inbound').map(line => systemFrom(line.body)).find(Boolean) ||
+        memory.systemInUse || memory.system;
+      if (platform === 'lubfy') {
+        const intro = accountReady ? say('Nimeelewa kuwa tayari umesajili akaunti na kulipia. ', 'I understand you already registered and paid. ') : '';
+        return { body: intro + say('Ili tuangalie kama Cudy yako inaweza kutumia portal ya LubFy, ni modeli gani na toleo gani la firmware? Angalia pia kama kuna chaguo la *External Portal Server*.',
+          'To check whether your Cudy can run the LubFy portal, what model and firmware version do you have? Is *External Portal Server* available?'), memory: { ...memory, language, system: platform } };
+      }
+    }
     const requestedHours = lastReply?.direction === 'outbound' &&
       /^(?:Unahitaji vifaa hivyo viendelee|How many hours should those devices)/i.test(lastReply.body);
     const knownHours = lastReply?.direction === 'outbound' &&
