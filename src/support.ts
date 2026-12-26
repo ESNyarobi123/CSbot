@@ -18,6 +18,15 @@ export function supportIntroductionOnly(text: string) {
   return !rest || unfinished || smallTalkOnly(rest) || supportSystemAnswer(rest);
 }
 
+// A bare platform can complete a pending case, but must not rewrite a known platform.
+export function pendingCasePlatform(text: string, memory: Conversation['memory']) {
+  const status = memory.supportUpdate?.status;
+  if (!memory.handoffPending || !memory.lastSupport?.problem || memory.support || memory.documentSummary ||
+      status && !['details', 'progress', 'reopened'].includes(status) || !platformSelection(text)) return;
+  const system = systemFrom(text);
+  if (system && (!memory.lastSupport.system || memory.lastSupport.system === system)) return system;
+}
+
 export const supportSystemAnswer = platformSelection;
 
 export function requestsOmadaRecovery(text: string) {

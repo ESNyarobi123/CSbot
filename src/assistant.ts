@@ -24,7 +24,7 @@ import {
   missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -3138,6 +3138,21 @@ async function answer(
         if (paymentAnswer.review === 'pending_withdrawal_details') memory.withdrawalReportedStatus = 'Pending';
       }
       return { body: paymentAnswer.body, memory: { ...memory, language, paymentHelp: paymentAnswer.pending } };
+    }
+    const confirmedCaseSystem = !newSite && !photo && !pendingDashboard && !memory.onboarding && !memory.setup &&
+      !memory.documentRequest && !memory.installationQuote?.awaiting && !memory.awaitingService &&
+      pendingCasePlatform(newest, memory);
+    if (confirmedCaseSystem && memory.lastSupport) {
+      const changed = !memory.lastSupport.system;
+      const label = systemLabel(confirmedCaseSystem);
+      const details = { ...memory.lastSupport, system: confirmedCaseSystem };
+      return { body: changed
+        ? say(`Nimeongeza *${label}* kwenye taarifa za tatizo lako. Timu ina maelezo ya awali, huhitaji kuyarudia.`,
+          `I’ve added *${label}* to your support case. The team has your earlier details.`)
+        : say(`Ombi lako la *${label}* lipo kwa timu. Kuna taarifa nyingine ungependa kuongeza?`,
+          `Your *${label}* case is with the team. Is there anything else you’d like to add?`),
+        memory: { ...memory, language, system: confirmedCaseSystem, lastSupport: details },
+        ...(changed && { notify: true, supportAlert: 'handoff' as const, alertTitle: 'Mteja amethibitisha mfumo wa kesi' }) };
     }
     if (inUse && !supportQuestion(newest) && !memory.support && !priceWords.test(newest) && !quotationWords.test(newest) &&
         !deviceQuery(newest) && !modelQuery(newest) && !asksForExplanation(newest) &&

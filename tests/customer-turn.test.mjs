@@ -4707,3 +4707,25 @@ test('a voucher payment prompt gets a check before the platform is known and a d
   assert.match((await say('After entering a voucher the portal asks me to pay again')).body,/expiry/i);
   assert.doesNotMatch((await say('Vocha inakata mapema')).body,/alipe tena/);
 });
+
+test('a late platform selection enriches the pending case once and preserves voucher evidence', async () => {
+  const {pendingCasePlatform} = await import('../dist/support.js');
+  const original = {problem:'Vocha inamdai tena kulipia',checkResult:'Bado ipo Active',evidenceMediaId:'proof'};
+  for (const [text, system] of [['LubFy','lubfy'],['Natumia WoteFy','wotefy']]) {
+    const memory = {handoffPending:true,lastSupport:{...original}};
+    const reply = await say(text,memory);
+    assert.equal(reply.notify,true);
+    assert.equal(reply.supportAlert,'handoff');
+    assert.ok(!reply.handoff);
+    assert.deepEqual(reply.memory.lastSupport,{...original,system});
+    assert.equal(pendingCasePlatform(text,{...memory,supportUpdate:{status:'details'}}),system);
+    const repeated = await say(text,reply.memory);
+    assert.ok(!repeated.notify);
+    assert.doesNotMatch(repeated.body,/kujiunga/);
+    const resolved = await say(text,{...memory,supportUpdate:{status:'resolved'}});
+    assert.ok(!resolved.notify);
+    assert.equal(resolved.memory.lastSupport?.system,undefined);
+  }
+  assert.ok(!pendingCasePlatform('LubFy',{handoffPending:true,lastSupport:{...original,system:'wotefy'}}));
+  assert.ok(!pendingCasePlatform('Bei ya LubFy?',{handoffPending:true,lastSupport:original}));
+});

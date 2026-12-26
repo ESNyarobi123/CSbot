@@ -1,6 +1,6 @@
 import { appSupportRequest, asksWhichDevicesOnline, wotefySignupTurn } from './app-support.js';
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
+import { pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -396,7 +396,13 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         delete memory.documentSummary;
         const attachment = [...pending].reverse().find(message => message.kind === 'image' && message.media_id)?.media_id;
         const summary = newest === '[WhatsApp image]' ? 'Mteja ametuma picha' : newest.slice(0, 280);
-        memory.lastSupport = { ...memory.lastSupport, checkResult: summary };
+        const platform = !hasPhoto && pendingCasePlatform(newest, conversation.memory);
+        if (platform) {
+          memory.system = platform;
+          memory.lastSupport = { ...memory.lastSupport, system: platform };
+        } else {
+          memory.lastSupport = { ...memory.lastSupport, checkResult: summary };
+        }
         await client.query('UPDATE conversations SET memory=$2,updated_at=now() WHERE id=$1', [conversationId, memory]);
         await alertAdmins(client, { ...conversation, memory }, 'Mteja ametuma taarifa za ziada',
           attachment ? 'csbot-media:' + attachment : undefined, 'handoff');
