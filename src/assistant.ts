@@ -1710,6 +1710,11 @@ async function answer(
       return { body: acknowledgement + next, memory: { ...memory, language, dashboardQuestion: pendingDashboard } };
     }
     const openIssue = !newSite && memory.handoffPending && memory.supportUpdate?.status !== 'resolved' ? memory.lastSupport : undefined;
+    if (openIssue?.problem && !photo && /\b(?:msa+ada|nisaidieni|naomba msaada)\b/i.test(newest) &&
+        /\b(?:siku|wiki|mwezi|miezi|saa)\s+(?:ya\s+)?\w+\s+hii\b/i.test(newest)) {
+      return { body: 'Pole kwa kusubiri. Nimeongeza ujumbe wako kwenye ombi la msaada lililopo ili timu ifuatilie. Huhitaji kurudia maelezo.',
+        memory: { ...memory, language }, notify: true, alertTitle: 'Mteja bado anasubiri msaada' };
+    }
     const ongoingSafety = openIssue?.problem && hardwareHazardOf(openIssue.problem);
     const reportedSafety = hardwareHazardOf(newest);
     const safety = reportedSafety ?? (ongoingSafety && hardwareHazardOf(newest, true));

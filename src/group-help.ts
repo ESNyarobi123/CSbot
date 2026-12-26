@@ -304,6 +304,10 @@ export class GroupDiscussion {
         /\b(?:ukiwasha|nikiwasha|ikiwashwa|restart)\b/i.test(text)) {
       return 'Kabla ya kuwasha switch upya, taa za kifaa zinakuwa zimezimika kabisa au bado zinawaka lakini intaneti inakatika? Tatizo linatokea kwa kifaa kimoja au vyote kwenye switch hiyo?';
     }
+    if (/\b(?:simu|samsung|iphone)\b/i.test(text) && /\b(?:kuunga|kujiunga|kuunganisha)\b/i.test(text) &&
+        /(?:\d+\s*(?:min|dakika)|dakika\s*\d+|muda mrefu)/i.test(text)) {
+      return 'Simu ikichelewa kujiunga, inakwama kabla ya kuunganishwa na Wi-Fi au inasubiri ukurasa wa kuingia ufunguke? Simu nyingine zikiwa eneo hilo zinaunganishwa haraka?';
+    }
     const controllerDisconnected = (value: string) => /\bomada controller\b/i.test(value) &&
       /\b(?:lost|disconnected|unreachable|offline)\b/i.test(value);
     const asksForHelp = /\b(?:msa+ada|help|nisaidie|naombeni)\b/i.test(text);

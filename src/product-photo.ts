@@ -211,7 +211,8 @@ export function fleetSnapshotReference(text: string) {
 }
 
 export function referencesImageContext(text: string) {
-  return asksImageMeaning(text) || usingPicturedItem(text) || fleetSnapshotReference(text) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(text) ||
+  const reference = text.replace(/\b(?:siku|wiki|mwezi|miezi|saa|dakika)(?:\s+ya\s+\w+)?\s+hii\b/gi, '');
+  return asksImageMeaning(reference) || usingPicturedItem(reference) || fleetSnapshotReference(reference) || /\b(?:hii|hiki|hiyo|huyu|this|that)\b/i.test(reference) ||
     /\b(?:kwenye|katika|on|in)\s+(?:(?:the|that)\s+)?(?:picha|screenshot|photo)\b/i.test(text) ||
     /\b(?:picha (?:io|iyo|ile|niliyotuma)|(?:screenshot|photo) i sent)\b/i.test(text) ||
     /\b(?:nabonyeza|bonyeza|tap|click)\b.{0,25}\b(?:hapo|apo|there)\b/i.test(text);

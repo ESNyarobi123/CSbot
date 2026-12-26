@@ -4266,3 +4266,13 @@ test('LubFy setup on an existing Cudy stays in setup after an account update', a
   assert.match(next.body, /umesajili.*Cudy/);
   assert.doesNotMatch(next.body, /TZS/);
 });
+
+test('waiting for support for days does not reattach a recent receipt', async () => {
+  const { referencesImageContext } = await import('../dist/product-photo.js');
+  const question = 'Naomba msaaada Tafadhali siku ya tatu hii';
+  assert.equal(referencesImageContext(question), false);
+  assert.equal(referencesImageContext('siku ya tatu hii, picha hii ina maana gani?'), true);
+  const reply = await say(question, {handoffPending:true,lastSupport:{system:'wotefy',problem:'Internet baada ya malipo'}});
+  assert.equal(reply.notify, true);
+  assert.doesNotMatch(reply.body, /risiti/);
+});
