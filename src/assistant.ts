@@ -3622,7 +3622,14 @@ async function answer(
         : 'Unauliza gharama ya kusanidi portal kwenye kifaa chako mara moja, au ada ya mfumo kwa mwezi? Kama ni usanidi, niambie modeli ya kifaa ili niangalie kinachohitajika.',
       memory: { ...memory, language } };
     }
-    const systemList = /^(?:(?:je|na|ni|mna|mnauza|mnatoa|mifumo yenu)\s+)*(?:mifumo (?:ipi|gani)|(?:which|what) (?:billing )?(?:systems|platforms))(?: (?:mnazo|mnauza|mnatoa|hiyo|mkuu|do you (?:sell|offer|have)))?[.!? ]*$/i;
+    const offersSystems = /^(?:je[ ,]+)?(?:(?:unauza|mnauza|mnatoa|mnayo|mna) mifumo(?: ya (?:wi-?fi|billing|vocha))?|do you (?:offer|sell|have) (?:wi-?fi )?(?:billing )?systems)[.!? ]*$/i;
+    if (!photo && offersSystems.test(newest.trim())) {
+      return { body: language === 'en'
+        ? 'Yes, we offer WoteFy and LubFy for selling Wi-Fi access through vouchers or online payments.'
+        : 'Ndiyo, tuna WoteFy na LubFy kwa kuuza Wi-Fi kupitia vocha au malipo ya mtandaoni.',
+        memory: { ...memory, language } };
+    }
+    const systemList = /^(?:(?:je|na|ni|mna|mnauza|mnatoa)\s+)*(?:mifumo (?:yenu )?(?:ipi|gani)|(?:which|what) (?:billing )?(?:systems|platforms))(?: (?:mnazo|mnauza|mnatoa|hiyo|mkuu|do you (?:sell|offer|have)))?[.!? ]*$/i;
     if (!photo && systemList.test(newest.trim())) {
       memory.billingChoicePending = true;
       return { body: language === 'en'

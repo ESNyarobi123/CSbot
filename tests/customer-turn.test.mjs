@@ -4419,7 +4419,10 @@ test('contact display keeps the owner portal issue through short location and pl
 
 test('system list follow-ups distinguish equipment ownership from unrelated confirmations', async () => {
   for (const [query,language,yes,no] of [['Mifumo ipi','sw','Ndio','Hapana'],['Which systems do you offer?','en','Yes','Not yet']]) {
-    const list = await say(query,{language},[{direction:'inbound',body:'Unauza mifumo'},{direction:'outbound',body:'WoteFy na LubFy'}]);
+    const opening = language === 'sw' ? 'Unauza mifumo' : 'Do you offer billing systems?';
+    const offer = await say(opening,{language});
+    assert.match(offer.body,/WoteFy.*LubFy/);
+    const list = await say(query,offer.memory,[{direction:'inbound',body:opening},{direction:'outbound',body:offer.body}]);
     assert.match(list.body,/WoteFy.*LubFy.*router/i);
     const history = [{direction:'inbound',body:query},{direction:'outbound',body:list.body}];
     const owns = await say(yes,structuredClone(list.memory),history);
