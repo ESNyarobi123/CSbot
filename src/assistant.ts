@@ -5001,6 +5001,20 @@ async function answer(
     return result(say('Kwa vifaa ulivyotaja, unapanga hotspot ya ndani au ya nje?',
       'For the equipment you mentioned, are you planning an indoor or outdoor hotspot?'));
   }
+  const backupRequest = /\b(?:paw[ae]\s*b[ae]nk|power\s*bank|back\s*(?:up|pu)|mini ups)\b/i;
+  const wifiLoad = /\b(?:wi[ -]?fi|rauta|router|modem|access point|poe)\b/i;
+  const outage = /\b(?:umeme|power cut|outage|blackout)\b/i;
+  const backupFollowUp = lastReply?.direction === 'outbound' &&
+    /^(?:Unatafuta betri ya dharura|Are you looking for backup power)/i.test(lastReply.body);
+  if (wifiLoad.test(newest) && (backupFollowUp || backupRequest.test(newest) ||
+      (outage.test(newest) && /\b(?:betri|battery|ups)\b/i.test(newest)))) {
+    return result(say('Ili Wi-Fi iendelee kufanya kazi umeme ukikatika, tunahitaji kujua vifaa vyote vitakavyotumia betri. Ni modeli gani za vifaa ulivyonavyo, na ungependa viendelee kufanya kazi kwa saa ngapi?',
+      'To keep the Wi-Fi running during a power cut, which device models need backup power and for how many hours?'));
+  }
+  if (backupRequest.test(newest) && /\b(?:nataka|nahitaji|napata|mnayo|need|looking for)\b/i.test(newest)) {
+    return result(say('Unatafuta betri ya dharura kwa simu au kwa vifaa vya Wi-Fi?',
+      'Are you looking for backup power for a phone or Wi-Fi equipment?'));
+  }
   const connectedClients = /\bconnected clients?\b/i;
   const asksAboutPayment = /\b(?:hajalipia|hajalipa|has not paid|hasn.t paid|without paying)\b/i.test(newest);
   const asksAboutBlocking = /\b(?:nikiblock|nikishai block|if i block)\b/i.test(newest);

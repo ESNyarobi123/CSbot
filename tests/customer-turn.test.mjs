@@ -4235,3 +4235,13 @@ test('a short platform selection continues the connected clients question', asyn
     assert.equal(next.memory.dashboardQuestion, undefined);
   }
 });
+
+test('backup power enquiry clarifies the load and follows a short Wi-Fi reply', async () => {
+  const first = await say('Nataka pawabenk');
+  assert.match(first.body, /simu au.*Wi-Fi/);
+  const next = await say('Kwa wifi', first.memory, [
+    {direction:'inbound', body:'Nataka pawabenk'}, {direction:'outbound', body:first.body},
+  ]);
+  assert.match(next.body, /modeli.*saa ngapi/);
+  assert.match((await say('Nataka betri ya kutumia kwenye wifi umeme ukikatika niendelee kufanya kazi')).body, /saa ngapi/);
+});
