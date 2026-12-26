@@ -4276,3 +4276,11 @@ test('waiting for support for days does not reattach a recent receipt', async ()
   assert.equal(reply.notify, true);
   assert.doesNotMatch(reply.body, /risiti/);
 });
+
+test('standalone links ask for context without echoing private URL parameters', async () => {
+  const { standaloneLinkPrompt } = await import('../dist/reply-policy.js');
+  const url = 'https://example.test/page?private=123';
+  assert.match(standaloneLinkPrompt(url), /kiungo/);
+  assert.doesNotMatch(standaloneLinkPrompt(url, 'en'), /private|123/);
+  assert.equal(standaloneLinkPrompt('Portal haifunguki ' + url), undefined);
+});

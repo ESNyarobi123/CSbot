@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { customerTurn as respond, type Outcome } from './assistant.js';
-import { replyEligible } from './reply-policy.js';
+import { replyEligible, standaloneLinkPrompt } from './reply-policy.js';
 import { emptyWhatsAppRichMessage } from './whatsapp-message.js';
 import { awaitsProforma, confirmsProforma, requestsOrderPdf } from './quotation.js';
 import { config } from './config.js';
@@ -278,6 +278,14 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       if (hasRideShare && !newest.trim() && !hasPhoto) {
         if (canReply) await enqueue(client, { accountId: conversation.account_id, conversationId, jid: recipient(conversation),
           origin: awaitingAgent ? 'handoff' : 'bot', body: rideShareReceipt(conversation.memory.language) });
+        await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
+        return;
+      }
+      const linkPrompt = pending.every(message => message.kind === 'text') &&
+        standaloneLinkPrompt(newest, conversation.memory.language);
+      if (linkPrompt && canReply && eligible) {
+        await enqueue(client, { accountId: conversation.account_id, conversationId, jid: recipient(conversation),
+          origin: awaitingAgent ? 'handoff' : 'bot', body: linkPrompt });
         await client.query("UPDATE messages SET processing='done' WHERE id=ANY($1::bigint[])", [ids]);
         return;
       }

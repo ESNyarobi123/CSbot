@@ -36,3 +36,10 @@ export function replyEligible(text: string, photo: boolean) {
   const value = text.trim();
   return photo || (/[\p{L}\p{N}\p{S}]/u.test(value) && !pendingVoice(value) && !emptyWhatsAppRichMessage(value));
 }
+
+export function standaloneLinkPrompt(text: string, language?: string) {
+  if (!/^https?:\/\/\S+$/i.test(text.trim())) return;
+  return language === 'en'
+    ? 'What would you like help with regarding this link? Please leave out passwords and verification codes.'
+    : 'Unahitaji msaada gani kuhusu kiungo hiki? Tafadhali usitume nenosiri au namba za uthibitisho.';
+}
