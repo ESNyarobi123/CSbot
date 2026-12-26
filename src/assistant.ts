@@ -1472,11 +1472,30 @@ async function answer(
         const { users } = memory.requirements;
         const site = memory.survey.site;
         memory.requirements.internetMbps = mbps;
-        delete memory.survey;
+        memory.survey.waitingFor = 'layout';
         const share = (mbps / users).toLocaleString('en-US', { maximumSignificantDigits: 3 });
         return { body: say(
           `Kwa ${site}, watu ${users} wakigawana Mbps ${mbps} sawa kwa wakati mmoja, ni takribani Mbps ${share} kila mmoja. Kasi halisi inaweza kutofautiana. Ili tupange access point, watumiaji wako sehemu moja wazi au wametenganishwa na kuta au sakafu?`,
           `At the ${site}, sharing ${mbps} Mbps equally among ${users} simultaneous users would give about ${share} Mbps each. Actual speeds vary. Are users in one open area or separated by walls or floors?`), memory: { ...memory, language } };
+      }
+    }
+    if (memory.survey?.waitingFor === 'layout' && memory.requirements?.users) {
+      const site = memory.survey.site;
+      const { users } = memory.requirements;
+      delete memory.survey;
+      // Only consume a direct layout answer. Let other requests use normal routing.
+      const answer = newest.trim().replace(/[.! ]+$/, '');
+      const open = /^(?:(?:ni|wako|ipo|it is|it's) )?(?:wazi|(?:sehemu|eneo)(?: moja| la)? wazi|hakuna (?:kuta|vizuizi)|bila (?:kuta|vizuizi)|(?:one |an )?open(?: area| space)?|no walls)$/i.test(answer);
+      const separated = /^(?:(?:kuna|wana|wako|wametenganishwa na|kuna vyumba na|there are|separated by|different) )?(?:kuta|ukuta|vyumba|sakafu|ghorofa|walls|floors|rooms)(?: (?:nyingi|mbili|tofauti|kadhaa|vingi|viwili|tatu|\d+))?$/i.test(answer);
+      if (!photo && site && (open || separated)) {
+        memory.requirements.obstacles = open ? 'open' : 'obstructed';
+        memory.planning = 'coverage';
+        const body = open ? say(
+          `Kwa watu ${users} kwenye eneo la wazi la ${site}, anza kwa kujaribu access point katikati ya eneo la watumiaji. Pima kasi pembezoni wakati watu wengi wameunganishwa kabla ya kuongeza vifaa.`,
+          `For ${users} people in an open area at the ${site}, test a centrally placed access point. Check speeds at the edges during busy hours before buying more equipment.`) : say(
+          `Kwa watu ${users} kwenye ${site}, kuta na sakafu zinaweza kudhoofisha Wi-Fi. Pima mawimbi katika kila sehemu wanayotumia. Ikiwa kuna sehemu zenye mawimbi dhaifu, unaweza kuongeza access point huko na kuiunganisha kwa waya kwenye mtandao wako.`,
+          `For ${users} people at the ${site}, walls and floors can weaken Wi-Fi. Check signal in each occupied area. Where coverage is weak, consider an additional access point connected by cable to your network.`);
+        return { body, memory: { ...memory, language } };
       }
     }
     const cudySetup = (line: string) => /\bcudy\b/i.test(line) &&

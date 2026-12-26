@@ -4330,3 +4330,15 @@ test('internet speed after the site survey stays in network planning', async () 
     assert.equal(reply.handoff, undefined);
   }
 });
+
+test('site layout follows bandwidth without consuming a new shopping question', async () => {
+  for (const [answer, expected] of [['sehemu moja wazi','open'], ['hakuna kuta','open'], ['kuna kuta nyingi','obstructed'], ['vyumba tofauti','obstructed'], ['Hamna kifaa kingine?',undefined]]) {
+    const speed = await say('Fiber 50 Mbps', {survey:{waitingFor:'internet_speed', site:'Hostel'}, requirements:{users:30}});
+    const result = await say(answer, speed.memory, [{direction:'outbound',body:speed.body}]);
+    assert.equal(result.memory.requirements.obstacles, expected);
+    assert.equal(result.memory.requirements.internetMbps, 50);
+    assert.equal(result.memory.survey, undefined);
+    if (expected) assert.match(result.body, /30.*Hostel.*access point/i);
+    else assert.doesNotMatch(result.body, /Hostel/);
+  }
+});
