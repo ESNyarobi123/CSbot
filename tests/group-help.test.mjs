@@ -413,3 +413,16 @@ test('expiry reminders differentiate guest portal time from SMS settings', () =>
   assert.match(groupHelp(q,'lubfy',false),/remaining time/);
   assert.equal(groupHelp('WoteFy session expiry SMS?', 'lubfy',true),undefined);
 });
+
+test('a quoted expiry reply survives intervening group topics and language switches', async () => {
+  for (const platform of ['wotefy','lubfy']) {
+    const g = new GroupDiscussion(platform);
+    const original = groupHelp('Je wateja wanapata SMS muda wa kifurushi ukiisha?',platform,false);
+    g.restoreBotQuote('sms',original,1000);
+    g.restoreBotQuote('other','Which device do you use?',1001);
+    const ask = (text,quote) => g.suggest({id:'reply',member:'peer',text,seenAt:1002},quote,true,async()=>undefined);
+    assert.match(await ask('How do I enable it?','sms'),platform==='wotefy'?/In WoteFy.*Automations/:/haven’t verified.*LubFy/);
+    assert.match(await ask('Naiwashaje?','sms'),platform==='wotefy'?/Kwenye WoteFy.*Automations/:/Sijathibitisha.*LubFy/);
+    assert.doesNotMatch(await ask('Naiwashaje?','other') ?? '',/Automations|kuwasha SMS/);
+  }
+});

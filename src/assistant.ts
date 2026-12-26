@@ -24,7 +24,7 @@ import {
   missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1940,21 +1940,14 @@ async function answer(
     const platformOnly = supportSystemAnswer(newest) ||
       /^(?:what about|how about|na|je(?: kwa)?|vipi kwa)\s+(?:lub[ -]?fy|wote[ -]?fy|ss[ -]?domada)(?: je)?[.!? ]*$/i.test(newest.trim());
     const expiryFollowUp = !newSite && (memory.expiryPlatformPending || expiryTopic) && platformOnly;
-    const enable = /^(?:how (?:do|can) i (?:enable|activate|set up|turn on) (?:it|this|that|the reminder)|(?:na|ni|nina)i?(?:wash|wek|wezesh)(?:aje|e vipi)|nafanyaje)(?: mkuu| please)?[.!? ]*$/i.test(newest.trim());
+    const enable = asksReminderSetup(newest);
     delete memory.expiryPlatformPending;
     if (!photo && (expiryFollowUp || expiryTopic && enable || asksSessionNotification(newest))) {
       const system = systemFrom(newest) || expiryTopic || (!newSite && (memory.support?.system || memory.systemInUse || memory.system)) || '';
       if (!system) memory.expiryPlatformPending = true;
       else memory.expiryTopic = system;
       if (memory.support?.waitingFor === 'problem' && !memory.support.problem) delete memory.support;
-      const body = enable && system === 'wotefy' ? say(
-        'Kwenye WoteFy, fungua *Notifications → Customer SMS → Automations*. Washa *Package ending soon*, weka dakika kwenye *Minutes before expiry*, kisha bonyeza *Save SMS settings*.',
-        'In WoteFy, open *Notifications → Customer SMS → Automations*. Enable *Package ending soon*, set *Minutes before expiry*, then select *Save SMS settings*.')
-        : enable && system === 'lubfy' ? say(
-          'Sijathibitisha sehemu ya kuwasha SMS ya kuisha kwa kifurushi kwenye LubFy. Unahitaji mteja aone muda kwenye portal au apokee ujumbe kwenye simu?',
-          'I haven’t verified an expiry SMS setting in LubFy. Do you want customers to see remaining time on the portal or receive a text on their phone?')
-        : sessionNotificationHelp(system, say);
-      return { body, memory: { ...memory, language } };
+      return { body: sessionNotificationHelp(system, say, enable), memory: { ...memory, language } };
     }
     const smsCampaign = /\b(?:bulk[ -]?sms|sms\s+(?:nyingi|kwa wingi)|(?:sms|message) campaigns?|sender[ -]?id|broadcast[ -]?sms)\b/i.test(newest);
     const smsPlatformQuestion = history.at(-1)?.direction === 'outbound' &&

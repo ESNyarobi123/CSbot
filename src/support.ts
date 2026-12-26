@@ -824,7 +824,17 @@ export function asksSessionNotification(text: string) {
     !/\b(?:subscription|reseller plan|ada ya mfumo|otp|failed|not receiving|hayafiki|hazifiki|haifiki|sijapokea)\b/i.test(text);
 }
 
-export function sessionNotificationHelp(system: string, say: Say) {
+export function asksReminderSetup(text: string) {
+  return /^(?:how (?:do|can) i (?:enable|activate|set up|turn on) (?:it|this|that|the reminder)|(?:na|ni|nina)i?(?:wash|wek|wezesh)(?:aje|e vipi)|nafanyaje)(?: mkuu| please)?[.!? ]*$/i.test(text.trim());
+}
+
+export function sessionNotificationHelp(system: string, say: Say, setup = false) {
+  if (setup && system === 'wotefy') return say(
+        'Kwenye WoteFy, fungua *Notifications → Customer SMS → Automations*. Washa *Package ending soon*, weka dakika kwenye *Minutes before expiry*, kisha bonyeza *Save SMS settings*.',
+        'In WoteFy, open *Notifications → Customer SMS → Automations*. Enable *Package ending soon*, set *Minutes before expiry*, then select *Save SMS settings*.');
+  if (setup && system === 'lubfy') return say(
+          'Sijathibitisha sehemu ya kuwasha SMS ya kuisha kwa kifurushi kwenye LubFy. Unahitaji mteja aone muda kwenye portal au apokee ujumbe kwenye simu?',
+          'I haven’t verified an expiry SMS setting in LubFy. Do you want customers to see remaining time on the portal or receive a text on their phone?');
   if (system === 'wotefy') return say(
     'WoteFy inaweza kutuma SMS kabla ya muda wa kifurushi kuisha. Kwenye *Notifications → Customer SMS*, angalia kama kikumbusho kimewashwa na dakika zilizowekwa. Hii haithibitishi kuwa SMS itatumwa muda unapoisha.',
     'WoteFy can send an SMS before a package expires. In *Notifications → Customer SMS*, check whether the reminder is enabled and how many minutes before expiry it is set to run. That does not guarantee a message at the exact end of the session.');

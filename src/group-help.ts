@@ -3,7 +3,7 @@ import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
-import { asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
+import { asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
@@ -272,6 +272,9 @@ export class GroupDiscussion {
     if (!text) return;
     // Short observations belong only to the quoted diagnostic, never to a nearby member.
     if (botQuote) {
+      if (asksReminderSetup(text) && systemFrom(botQuote.text) === this.platform && asksSessionNotification(botQuote.text)) {
+        return sessionNotificationHelp(this.platform, (sw, en) => /^how\b/i.test(text) ? en : sw, true);
+      }
       const english = /^(?:Are those payment fees|For a package that ended)/i.test(botQuote.text);
       const en = /\b(?:still|customer.s|my|phone|amount|it is|the|on)\b/i.test(text) ||
         (english && !/\b(?:bado|simu|mteja|kwenye|ipo|imeisha|kiasi)\b/i.test(text));
