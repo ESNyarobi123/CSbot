@@ -285,6 +285,12 @@ export function supportCheckPending(text: string) {
   return /^(?:sawa|ok|okay)$|^(?:(?:ngo\s?ja|ngojea)(?: nijaribu| niangalie)?|nitajaribu|nitaangalia|i(?:'ll| will) (?:check|try)|let me (?:check|try))(?:\s+(?:sasa|tena|baadaye|kesho|nikifika(?: site)?|nikirudi(?: site)?|later|tomorrow|when i get there))?(?:[, ]+(?:halafu )?(?:nitakwambia|nitakujulisha|i'll let you know))?$/i.test(reply);
 }
 
+export function reportsMissingInternet(text: string) {
+  const line = text.toLowerCase().replace(/\bha2/g, 'hatu').replace(/\binternent\b/g, 'internet');
+  if (/\b(?:\w*lip\w*|vocha|voucher|kifurushi|portal|paid|payment|bila|mpaka|isipokuwa|kama|ikiwa)\b/.test(line)) return false;
+  return /\b(?:ha(?:wa|tu|ni|ku)?(?:ku)?pat[ai]?|sipati|hapati|(?:hawezi|hawawezi|hatuwezi|siwezi) ku(?:unganish[a]?|pata))\s+(?:huduma ya |access ya )?(?:internet|intaneti)\b/.test(line);
+}
+
 export function connectivityScopeCheck(say: Say) {
   return say('Simu imejiunga na Wi-Fi lakini bado haina intaneti. Jaribu kufungua tovuti kwa simu nyingine kwenye Wi-Fi ya site hiyo. Tatizo lipo kwenye simu moja au kwa simu nyingine pia?',
     'The phone joined Wi-Fi but has no internet access. Try opening a website on another phone on the same site Wi-Fi. Is it affecting one phone or other phones too?');

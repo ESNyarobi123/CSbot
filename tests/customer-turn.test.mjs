@@ -4351,3 +4351,15 @@ test('site layout follows bandwidth without consuming a new shopping question', 
     else assert.doesNotMatch(result.body, /Hostel/);
   }
 });
+
+test('missing internet reports ask for scope without assuming payment or successful association', async () => {
+  for (const body of ['Wateja hawapat internet','Wateja waliogiunga hawakupata internent','Mteja hawezi kuunganisha internet','Ha2pati internet na devise inahama','Wateja hawapati intaneti']) {
+    const r = await say(body, {system:'wotefy'});
+    assert.match(r.body, /simu moja.*wateja wote/i, body);
+    for (const [answer, step] of [['simu moja', /portal/i], ['wateja wote', /WAN/]]) {
+      const next = await say(answer, structuredClone(r.memory));
+      assert.match(next.body, step);
+      assert.equal(next.memory.support.system, 'wotefy');
+    }
+  }
+});

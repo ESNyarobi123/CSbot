@@ -102,6 +102,7 @@ export interface Conversation {
       portalLinkPending?: true;
       portalConnectivityCheck?: true;
       portalCheckClarified?: true;
+      internetAccessCheck?: true;
       wifiDistanceCheck?: true;
       fleetSnapshot?: { online?: number; total?: number; percent?: number; emptyList?: true };
       deviceObservation?: { state: 'online' | 'missing' | 'adopt'; text: string } };
