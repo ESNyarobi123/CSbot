@@ -3652,6 +3652,14 @@ async function answer(
     memory.trace = supportedReply.evidence?.map(item => `Answered using approved knowledge: ${item.id}`);
     return result(supportedReply.answer, { trace: memory.trace });
   }
+  const systemEnquiry = /^(?:(?:na(?:hi)?taji|nataka|naomba)\s+)?(?:mfumo|system)(?:\s+wenu)?[.!? ]*$/i;
+  const voucherSubject = /^(?:wa\s+)?(?:kuuza\s+)?(?:vocha|vouchers?)[.!? ]*$/i;
+  const splitVoucherEnquiry = previousRequest && systemEnquiry.test(previousRequest.trim()) && voucherSubject.test(newest.trim());
+  if (!onlyDetect && !photo && (splitVoucherEnquiry ||
+      /^(?:mfumo|system)[,\s]+(?:wa[,\s]+)?(?:kuuza\s+)?(?:vocha|vouchers?)[.!? ]*$/i.test(newest.trim()))) {
+    return result(say('WoteFy na LubFy zinakusaidia kuuza Wi-Fi kwa vocha. Mteja akiunganisha simu kwenye Wi-Fi anaingiza vocha ili kupata muda au data ya kifurushi chake. Una vifaa tayari au unaanza bila vifaa?',
+      'WoteFy and LubFy let you sell Wi-Fi vouchers. Customers join your Wi-Fi and enter a voucher to use their package. Do you already have equipment or are you starting from scratch?'));
+  }
   const definition = !onlyDetect && !photo && wifiDefinitionTopic(newest);
   if (definition) return result(definition === 'business' ? say(
     'Biashara ya Wi-Fi ni kuwapa watu intaneti katika eneo unalohudumia na kuwatoza kwa matumizi yao. Kwa mfano, mteja anaweza kununua vocha ya saa moja ili aunganishwe kwa muda huo.',
@@ -4217,7 +4225,7 @@ async function answer(
   // Someone saying "mambo" is a person, not a lead yet. Answer the greeting in
   // kind and let their next message show whether they are a customer at all.
   // Skipped while a question is on the table ("ndio", "sawa" to a quote).
-  if (!onlyDetect && /^(?:mfumo (?:wako|wenu)|your system)[.!? ]*$/i.test(newest.trim())) {
+  if (!onlyDetect && (systemEnquiry.test(newest.trim()) || /^(?:mfumo wako|your system)[.!? ]*$/i.test(newest.trim()))) {
     return result(say('Ungependa kujiunga na mfumo wa kuuza Wi-Fi, au unatumia mfumo tayari na unahitaji msaada?', 'Would you like to register for Wi-Fi billing, or do you already use it and need help?'));
   }
   if (!onlyDetect && placeQuestion.test(newest) && !ownSite.test(newest) && !strongPurchaseWords.test(newest)

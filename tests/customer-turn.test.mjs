@@ -4284,3 +4284,14 @@ test('standalone links ask for context without echoing private URL parameters', 
   assert.doesNotMatch(standaloneLinkPrompt(url, 'en'), /private|123/);
   assert.equal(standaloneLinkPrompt('Portal haifunguki ' + url), undefined);
 });
+
+test('a short voucher clarification completes the system enquiry without escalating', async () => {
+  const first = await say('Mfumo');
+  assert.match(first.body, /kujiunga/);
+  const reply = await say('Wa vocha', first.memory, [
+    { direction: 'inbound', body: 'Mfumo' }, { direction: 'outbound', body: first.body },
+  ]);
+  assert.match(reply.body, /WoteFy na LubFy.*vocha/);
+  assert.equal(reply.handoff, undefined);
+  assert.match((await say('Mfumo wa,vocha')).body, /WoteFy na LubFy/);
+});
