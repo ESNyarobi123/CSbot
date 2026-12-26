@@ -655,3 +655,24 @@ test('a recommendation stays grounded when the customer names mixed or unconfirm
   assert.match(other.body, /Uoanifu wa kifaa ulichotaja unahitaji kuthibitishwa/);
   assert.doesNotMatch(other.body, /ningependekeza/);
 });
+
+test('purchase inflections resume an installation estimate and preserve the quoted device', async () => {
+  const chat = {id:'playground',stage:'quoted',memory:{language:'sw',product:{id:'eap650',name:'TP LINK EAP 650'}}};
+  const first = await customerTurn(client,chat,'Bei ya installation',[]);
+  assert.match(first.body,/utavinunua kwetu/);
+  for (const text of ['Na vinunua kwenu', 'Nitavinunua kwenu', 'Nina ki nunua kwako mkuu']) {
+    const result = await customerTurn(client,{...chat,memory:structuredClone(first.memory)},text,[]);
+    assert.match(result.body,/EAP 650.*Ufungaji TZS 120,000/s);
+  }
+});
+
+test('a WoteFy quote for a non-Omada AP cannot silently include installation or a stale invoice', async () => {
+  const {installationQuote,quoteSupply} = await import('../dist/installation-quote.js');
+  for (const text of ['Sivinunui kwenu','Sitanunua kwenu','Nilivinunua kwenu']) assert.notEqual(quoteSupply(text),'shop');
+  const details = {system:'wotefy',supply:'shop',order:{lines:[]},awaiting:'supply'};
+  const body = await installationQuote({name:'Cudy AP 3000',price:{amount:350000,currency:'TZS'}},'Na vinunua kwenu',say,details);
+  assert.match(body,/WoteFy.*Omada.*Cudy.*LubFy/);
+  assert.doesNotMatch(body,/TZS/);
+  assert.equal(details.order,undefined);
+  assert.equal(details.awaiting,undefined);
+});

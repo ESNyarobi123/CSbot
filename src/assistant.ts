@@ -1465,6 +1465,22 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (memory.installationQuote?.compatibilityChoice) {
+      const draft = memory.installationQuote;
+      delete draft.compatibilityChoice;
+      const choice = !photo && !newSite && memory.product && draft.productId === memory.product.id &&
+        /^(?:(?:naomba|tuangalie|nataka|natumia|ni|kwa|let's try)\s+)*(omada|wote[ -]?fy|lub[ -]?fy)(?:\s+(?:mkuu|please|tafadhali))?[.! ]*$/i.exec(newest.trim());
+      if (choice && memory.product) {
+        delete memory.installationQuote;
+        if (/^lub/i.test(choice[1])) {
+          const model = memory.product.name.replace(/\bAP\s+(?=\d)/i, 'AP');
+          const setup = installationGuide(`Nataka kuunganisha ${model} na LubFy`, memory, say);
+          if (setup) return { body: setup, memory: { ...memory, language } };
+        } else {
+          newest = language === 'en' ? 'Other TP-Link access points' : 'Access point nyingine za TP-Link';
+        }
+      }
+    }
     if (!photo && memory.survey?.waitingFor === 'internet_speed' && memory.requirements?.users) {
       const speed = /^(?:(?:nina|ni|kuna|fiber|fibre|ya|internet|intaneti|yas|ttcl|airtel|vodacom|tigo|starlink)\s+)*(\d{1,5}(?:[.,]\d{1,2})?)\s*(mbps|gbps)(?:\s+(?:fiber|fibre|mkuu))?[.! ]*$/i.exec(newest.trim());
       const mbps = speed && Number(speed[1].replace(',', '.')) * (/^gbps$/i.test(speed[2]) ? 1000 : 1);

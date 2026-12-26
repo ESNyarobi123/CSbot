@@ -670,3 +670,13 @@ test('ambiguous AP upgrade keeps the category and quotes alternatives without cl
     memory = next.memory;
   }
 });
+
+test('compatibility choice keeps the Cudy model or switches to Omada alternatives', async () => {
+  const make = () => conversation({language:'sw',product:{id:'cudy-ap',name:'Cudy AP 3000'},
+    installationQuote:{productId:'cudy-ap',system:'wotefy',compatibilityChoice:true}});
+  const lub = await customerTurn(client,make(),'LubFy',[]);
+  assert.match(lub.body,/AP3000.*firmware/i);
+  const omada = await customerTurn(client,make(),'Omada',[]);
+  assert.match(omada.body,/EAP.*TZS/);
+  assert.doesNotMatch(omada.body,/Cudy/);
+});

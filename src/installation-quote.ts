@@ -37,6 +37,7 @@ export interface InstallationQuoteContext {
   wantsPlan?: boolean;
   system?: System;
   awaiting?: QuoteProgress;
+  compatibilityChoice?: true;
   planNames?: string[];
   fitting?: boolean;
   planName?: string;
@@ -228,6 +229,8 @@ export function cableMeters(text: string) {
 }
 
 export function quoteSupply(text: string) {
+  // Normalize separated Swahili tense and object markers only for purchase verbs.
+  text = text.replace(/\b(na|nina|nita|tuta|tuna|niki|ku)\s*(?:vi|ki)\s*nunua\b/gi, 'nunua');
   const short = text.trim().replace(/[.!]+$/, '').trim()
     .replace(/\s+(?:mkuu|kaka|dada|boss|tafadhali|please)[.! ]*$/i, '');
   if (/^(?:kwenu|kwako|from you|nitachukua kwenu)$/i.test(short)) return 'shop';
@@ -279,6 +282,15 @@ function mentionsPlan(text: string, name: string) {
 export async function installationQuote(product: Device, text: string, say: Say, details: InstallationQuoteContext) {
   delete details.awaiting;
   delete details.order;
+  delete details.compatibilityChoice;
+  // A physical fitting fee must not imply portal compatibility, even on invoice refresh.
+  if (details.system === 'wotefy' && /\b(?:cudy|ruijie|reyee|cambium|unifi|ubiquiti|mikrotik)\b/i.test(product.name) &&
+      /\b(?:access point|ap\s*\d*|rap[- ]?\d+)\b/i.test(product.name + ' ' + (product.category ?? ''))) {
+    details.compatibilityChoice = true;
+    return say(
+      `Kwa WoteFy, tunatumia access point ya Omada inayosimamiwa na Omada Controller. Sijathibitisha kama ${product.name} inaweza kutumia portal hiyo. Kabla ya kukokotoa gharama za ufungaji, ungependa tuangalie Omada kwa WoteFy au tuhakiki kama modeli hii inafaa kwa LubFy?`,
+      `WoteFy uses an Omada access point managed by Omada Controller. I can’t confirm that ${product.name} supports that portal. Before quoting installation, should we look at Omada for WoteFy or check this model for LubFy?`);
+  }
   if (details.fitting === false && details.wantsPlan && !installationWords.test(text)) {
     const order = await hardwareCableOrder(product, details).catch(() => undefined);
     if (!order) {
