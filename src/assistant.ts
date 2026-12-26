@@ -3622,7 +3622,19 @@ async function answer(
         : 'Unauliza gharama ya kusanidi portal kwenye kifaa chako mara moja, au ada ya mfumo kwa mwezi? Kama ni usanidi, niambie modeli ya kifaa ili niangalie kinachohitajika.',
       memory: { ...memory, language } };
     }
-    if (pendingBillingChoice && !photo &&
+    const systemList = /^(?:(?:je|na|ni|mna|mnauza|mnatoa|mifumo yenu)\s+)*(?:mifumo (?:ipi|gani)|(?:which|what) (?:billing )?(?:systems|platforms))(?: (?:mnazo|mnauza|mnatoa|hiyo|mkuu|do you (?:sell|offer|have)))?[.!? ]*$/i;
+    if (!photo && systemList.test(newest.trim())) {
+      memory.billingChoicePending = true;
+      return { body: language === 'en'
+        ? 'We offer WoteFy and LubFy for Wi-Fi billing. WoteFy works with TP-Link Omada. LubFy also supports other brands, depending on the model. Do you already have a router or access point?'
+        : 'Tuna WoteFy na LubFy kwa biashara ya Wi-Fi. WoteFy hutumia TP-Link Omada. LubFy pia inafanya kazi na chapa nyingine kulingana na modeli. Tayari una router au access point?',
+        memory: { ...memory, language } };
+    }
+    const answeringEquipment = pendingBillingChoice && !photo && lastReply?.direction === 'outbound' &&
+      /(?:tayari una|do you already have a) router (?:au|or) access point\?/i.test(lastReply.body);
+    const hasEquipment = answeringEquipment && /^(?:ndiyo|ndio|yes|yeah)(?:[, ]+(?:mkuu|kaka|boss|i do))?[.! ]*$/i.test(newest.trim());
+    const noEquipment = answeringEquipment && /^(?:hapana|bado|sina|no|not yet)(?:[, ]+(?:mkuu|kaka|boss))?[.! ]*$/i.test(newest.trim());
+    if (hasEquipment || pendingBillingChoice && !photo &&
         /^(?:tayari )?(?:ninavyo|ninacho|ninazo|nina vifaa|nina kifaa|tunavyo|i have equipment|i do)(?: tayari| mkuu)?[.! ]*$/i.test(newest.trim())) {
       memory.billingChoicePending = true;
       return { body: language === 'sw' ? 'Una vifaa vya chapa na modeli gani? Hilo litasaidia kuchagua mfumo wa vocha unaoendana navyo. ' :
@@ -3632,7 +3644,7 @@ async function answer(
     if (equipment) return { body: equipment, memory: { ...memory, language } };
     const recommendation = billingRecommendation(newest, memory, (sw, en) => language === 'en' ? en : sw);
     if (recommendation) return { body: recommendation, memory: { ...memory, language } };
-    if (pendingBillingChoice && !photo && !priceWords.test(newest) && !quotationWords.test(newest) &&
+    if (noEquipment || pendingBillingChoice && !photo && !priceWords.test(newest) && !quotationWords.test(newest) &&
         /^(?:(?:bado|mimi|sisi)\s+)*(?:sina|hatuna|sijapata|sijanunua|(?:i|we) don.t have|(?:i|we) haven.t bought)\s+(?:vifaa|kifaa|router|ap|(?:any |a )?(?:equipment|hardware|router|access point))(?:\s+(?:bado|yet|mkuu|kaka|boss))?[.! ]*$/i.test(newest.trim())) {
       memory.survey = { waitingFor: 'site', needsEquipment: true };
       return { body: language === 'en'

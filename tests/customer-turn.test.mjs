@@ -4416,3 +4416,17 @@ test('contact display keeps the owner portal issue through short location and pl
     assert.equal(answer.handoff,undefined);
   }
 });
+
+test('system list follow-ups distinguish equipment ownership from unrelated confirmations', async () => {
+  for (const [query,language,yes,no] of [['Mifumo ipi','sw','Ndio','Hapana'],['Which systems do you offer?','en','Yes','Not yet']]) {
+    const list = await say(query,{language},[{direction:'inbound',body:'Unauza mifumo'},{direction:'outbound',body:'WoteFy na LubFy'}]);
+    assert.match(list.body,/WoteFy.*LubFy.*router/i);
+    const history = [{direction:'inbound',body:query},{direction:'outbound',body:list.body}];
+    const owns = await say(yes,structuredClone(list.memory),history);
+    assert.match(owns.body,/model/i);
+    const starts = await say(no,structuredClone(list.memory),history);
+    assert.equal(starts.memory.survey?.needsEquipment,true);
+    const unrelated = await say(yes,structuredClone(list.memory),[{direction:'outbound',body:'Nikueleze zaidi?'}]);
+    assert.doesNotMatch(unrelated.body,/chapa na modeli|brands and models/i);
+  }
+});
