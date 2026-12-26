@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
-import { dashboardHelp, dashboardTopic } from './dashboard-help.js';
+import { complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
 import { firstSupportStep } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
@@ -34,6 +34,9 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  if ((question || requestingAction || addressedBot) && complimentaryVoucher(text)) {
+    return complimentaryVoucherHelp(platform, say);
+  }
   if (/\b(?:makato|ada|fees?|deductions?)\b/i.test(text) &&
       /\b(?:payment|malipo|kulipia|analipia|anaelipia|mobile money)\b/i.test(text) &&
       /\b(?:makato|deductions?|processing fees?)\b/i.test(text)) {

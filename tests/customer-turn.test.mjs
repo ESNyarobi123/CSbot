@@ -4469,3 +4469,17 @@ test('backup sizing retains full-site context across brand, runtime and total po
   const changed = await say('Mfumo wa vocha',single.memory);
   assert.equal(changed.memory.backupSizing,undefined);
 });
+
+test('promotional vouchers stay separate from paid sales across the reseller conversation', async () => {
+  const first = await say('Hi SSDomada support, I need help with: naomba nionyeshe namna ya kutengeneza free vocha bila kuingia kwenye mahesabu');
+  assert.match(first.body,/WoteFy.*Packages.*Staff.*Generate vouchers.*mauzo/);
+  const next = await say('vocha za bure',first.memory);
+  assert.match(next.body,/msimbo mmoja kwa kila mtu.*mauzo/);
+  const check = await say('yani kuna watu nataka niwape offer ya vocha za bure kwanza',next.memory);
+  assert.match(check.body,/Unaona.*Staff/);
+  assert.equal(check.handoff,undefined);
+  const ask = await say('Vocha za bure');
+  assert.match(ask.body,/WoteFy au LubFy/);
+  const answer = await say('LubFy',ask.memory);
+  assert.match(answer.body,/LubFy.*Staff.*Add voucher/);
+});

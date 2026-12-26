@@ -7,7 +7,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
@@ -1712,6 +1712,22 @@ async function answer(
         'I received the image again. Does payment stop before the prompt reaches the customer’s phone or after they approve it?'),
         memory: { ...memory, language, support: { ...memory.support, evidenceMediaId: screenshotMediaId(photo) ?? memory.support.evidenceMediaId } } };
     }
+    const giftStep = !newSite && memory.freeVoucherStep;
+    delete memory.freeVoucherStep;
+    if (!photo && (complimentaryVoucher(newest) || giftStep && supportSystemAnswer(newest))) {
+      const platform = systemFrom(newest) || (giftStep && memory.system) || memory.systemInUse || memory.support?.system || memory.system;
+      if (!platform) {
+        memory.freeVoucherStep = 'platform';
+        return { body: say('Ili vocha za bure zisitokee kama mauzo, unatumia WoteFy au LubFy?',
+          'To keep free vouchers out of paid sales, are you using WoteFy or LubFy?'), memory: { ...memory, language } };
+      }
+      const step = giftStep === 'instructions' ? 'distribution' : 'instructions';
+      const body = giftStep === 'distribution' ? say(
+        'Unaona chaguo la *Staff* kwenye Packages, au umekwama kuchagua kifurushi hicho kwenye Vouchers?',
+        'Is the *Staff* option visible in Packages, or are you stuck selecting that package in Vouchers?')
+        : complimentaryVoucherHelp(platform, say, step === 'distribution');
+      return { body, memory: { ...memory, language, system: platform, freeVoucherStep: giftStep === 'distribution' ? undefined : step } };
+    }
     const guestGift = /\b(?:free (?:wi[ -]?fi|(?:internet )?access)|access ya free|(?:intaneti|wi[ -]?fi|vocha) (?:ya )?bure|(?:bila malipo|bure) kwa (?:muda|saa|dakika))\b/i.test(newest) &&
       /\b(?:kumpa|kuwapa|mpatie|mpe|give|offer|provide|allow)\b/i.test(newest) &&
       /\b(?:mteja|wateja|mgeni|wageni|customer|guest|client)\b/i.test(newest);
@@ -1725,8 +1741,8 @@ async function answer(
         'For a voucher for a guest, are you using WoteFy or LubFy? I can show you where to choose the duration and create a single voucher.'), memory: nextMemory };
       const route = system === 'wotefy' ? '*Vouchers → Generate vouchers*' : '*Vouchers → Add voucher → Single*';
       return { body: say(
-        `Kwa mgeni mmoja, fungua ${route}. Chagua kifurushi chenye muda unaotaka kisha tengeneza vocha moja. Mpe mteja msimbo wa kuingiza kwenye portal badala ya kupitia hatua ya kununua kifurushi. Je, tayari una kifurushi chenye muda huo?`,
-        `For one guest, open ${route}. Select a package with the duration you want and create one voucher. Give the guest the code to enter on the portal instead of going through package checkout. Do you already have a package for that duration?`), memory: nextMemory };
+        `Kwa mgeni mmoja, fungua ${route}. Chagua kifurushi cha *Staff* chenye muda unaotaka kisha tengeneza vocha moja. Mpe mteja msimbo wa kuingiza kwenye portal badala ya kupitia hatua ya kununua kifurushi. Je, tayari una kifurushi chenye muda huo?`,
+        `For one guest, open ${route}. Select a *Staff* package with the duration you want and create one voucher. Give the guest the code to enter on the portal instead of going through package checkout. Do you already have a package for that duration?`), memory: nextMemory };
     }
     const smsCampaign = /\b(?:bulk[ -]?sms|sms\s+(?:nyingi|kwa wingi)|(?:sms|message) campaigns?|sender[ -]?id|broadcast[ -]?sms)\b/i.test(newest);
     const smsPlatformQuestion = history.at(-1)?.direction === 'outbound' &&

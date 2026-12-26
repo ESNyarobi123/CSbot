@@ -362,3 +362,10 @@ test('public fee guidance survives quote restoration while private details stay 
   assert.equal(discussionText(next), next);
   assert.equal(discussionText('muamala wangu ABC123'), undefined);
 });
+
+test('group guidance for free vouchers uses the configured platform and excludes trial support', () => {
+  assert.match(groupHelp('Nawezaje kutengeneza vocha za bure?', 'wotefy', false),/Staff.*Generate vouchers/);
+  assert.match(groupHelp('How do I create free vouchers?', 'lubfy', false),/Staff.*Add voucher/);
+  assert.doesNotMatch(groupHelp('My free trial voucher failed', 'lubfy', true) ?? '',/Staff/);
+  assert.equal(groupHelp('LubFy free vouchers?', 'wotefy', true),undefined);
+});

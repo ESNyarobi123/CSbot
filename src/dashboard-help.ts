@@ -674,3 +674,20 @@ export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, t
     `${where} Tumia tarehe zilezile kwa kila site na linganisha mapato na idadi ya malipo. Ukiangalia faida, toa gharama za kila site kwa kipindi hicho.`,
     `${where} Use the same date range for each site and compare revenue and completed transactions. To compare profit, subtract each site’s costs for that period.`);
 }
+
+// Staff vouchers and public free trials have different redemption and sales paths.
+export function complimentaryVoucher(text: string) {
+  return /\b(?:vocha|vouchers?)\b/i.test(text) &&
+    /\b(?:bure|free (?:vocha|vouchers?)|complimentary|bila (?:malipo|kuingia kwenye (?:mahesabu|mauzo))|without (?:counting|recording) (?:as )?sales)\b/i.test(text) &&
+    !/\b(?:trial|jaribio|haifanyi|imekataa|not working|failed|refund)\b/i.test(text);
+}
+
+export function complimentaryVoucherHelp(platform: string, say: (sw: string, en: string) => string, followUp = false) {
+  const route = platform === 'wotefy' ? '*Vouchers → Generate vouchers*' : '*Vouchers → Add voucher*';
+  if (followUp) return say(
+    `Kwa watu uliochagua, fungua ${route}, chagua kifurushi cha *Staff* na utengeneze msimbo mmoja kwa kila mtu. Ukigawa vocha ya kifurushi cha kulipia bure, bado inaweza kuhesabiwa kama mauzo ikitumika.`,
+    `For selected guests, open ${route}, choose the *Staff* package and generate one code per person. Giving away a paid voucher can still count as a sale when redeemed.`);
+  return say(
+    `Kwenye ${systemLabel(platform)}, fungua *Packages*, tengeneza kifurushi kipya cha *Staff*, weka muda na uhifadhi. Kisha fungua ${route} na uchague kifurushi hicho. Vocha za Staff hazihesabiwi kama mauzo ya vocha za kulipia.`,
+    `In ${systemLabel(platform)}, open *Packages*, create a new *Staff* package, set its duration and save. Then open ${route} and select that package. Staff vouchers are excluded from paid voucher sales.`);
+}
