@@ -67,7 +67,7 @@ const slowPortalOpening = /\b(?:kuchelewa|inachelewa|kinachelewa|unachelewa|haif
 const joinNetworkName = /\b(?:jina(?:\s+(?:lako|langu|lake))? la (?:site|wi[ -]?fi|mtandao)|network name|ssid)\b/i;
 const issueOnRedirect = /\b(?:tatizo (?:linakuja|linatokea)|shida (?:inakuja|inatokea)|ina(?:kuja|tokea) (?:hivyo|iv[y]?o|vile)|something (?:goes wrong|happens))\b/i;
 export const voucherCreationRequested = (text: string) =>
-  /\b(?:ku(?:tengeneza|unda|zalisha)|tengeneza|create|creating|generat(?:e|ing)|add)\b[^.!?\n]{0,48}\b(?:vocha|vo?ucher|vocher)s?\b/i.test(text);
+  /\b(?:ku(?:tengeneza|unda|zalisha)|tengeneza|(?:na|ni)(?:tengeneza|unda|zalisha)je|create|creating|generat(?:e|ing)|add)\b[^.!?\n]{0,48}\b(?:vocha|vo?ucher|vocher)s?\b/i.test(text);
 const voucherCreationBlocked = /\b(?:can't|cannot|can not|unable|fail(?:s|ed|ing)?|siwezi|nashindwa|imeshindwa|inagoma|error|hitilafu)\b/i;
 const paymentPage = /\b(?:(?:sehemu|ukurasa)\b.{0,24}\b(?:malipo|kulipi[ae])|(?:payment|checkout) (?:page|screen))\b/i;
 const pageBlocked = /\b(?:ha(?:zi|i)fung(?:ui|uki)|haziwezi kufungua|haionekani|hautokei|(?:won.t|doesn.t|don.t|cannot|can.t|does not|do not) (?:open|load|show|see|reach)|not (?:opening|loading|appearing)|never (?:opens?|loads?|appears?))\b/i;

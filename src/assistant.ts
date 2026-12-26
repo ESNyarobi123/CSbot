@@ -4992,6 +4992,21 @@ async function answer(
     return result(say('Kwa vifaa ulivyotaja, unapanga hotspot ya ndani au ya nje?',
       'For the equipment you mentioned, are you planning an indoor or outdoor hotspot?'));
   }
+  const connectedClients = /\bconnected clients?\b/i;
+  const asksAboutPayment = /\b(?:hajalipia|hajalipa|has not paid|hasn.t paid|without paying)\b/i.test(newest);
+  const asksAboutBlocking = /\b(?:nikiblock|nikishai block|if i block)\b/i.test(newest);
+  if (asksAboutBlocking && /\b(?:device|kifaa|client|mteja|simu)\b/i.test(newest + ' ' + (previousRequest ?? ''))) {
+    return result(say('Ukimzuia mteja kwenye orodha ya vifaa vilivyounganishwa, unaweza kumkatia ufikiaji wa mtandao. Unataka kuzuia simu ya mteja au kifaa kinachosambaza Wi-Fi?',
+      'Blocking a client can stop its network access. Do you mean a customer’s phone or the access point serving customers?'));
+  }
+  if (connectedClients.test(newest) || (asksAboutPayment && /\b(?:mtu|mteja|person|customer)\b/i.test(newest))) {
+    const platform = systemFrom(newest) || memory.systemInUse || memory.system;
+    const page = platform === 'wotefy' ? 'Live clients' : 'Clients';
+    const nextStep = platform ? say(' Angalia *' + page + '* kwenye ' + systemLabel(platform) + '.', ' Check *' + page + '* in ' + systemLabel(platform) + '.')
+      : say(' Unatumia WoteFy au LubFy?', ' Are you using WoteFy or LubFy?');
+    return result(say('*Connected clients* inaonyesha vifaa vilivyounganishwa. Idadi hiyo pekee haithibitishi malipo. Linganisha kipindi cha matumizi cha kifaa husika na rekodi ya malipo au vocha ya site hiyo.',
+      '*Connected clients* lists connected devices. The count alone cannot confirm payment. Compare the device session with the site’s payment or voucher records.') + nextStep);
+  }
   const clarificationLoop = lastReply?.direction === 'outbound' &&
     /^(?:Nataka nijibu swali lako vizuri|I want to answer your question accurately)/i.test(lastReply.body);
   const requestsAgent = /\b(?:connect(?:ion)? me (?:to|with) (?:a |the )?(?:real )?(?:man|person|agent|human)|naomba (?:kuongea na )?mhudumu|no (?:any )?help provided|hatuelewani|kila muda niwe nafafanua)\b/i.test(newest);

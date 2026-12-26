@@ -4218,3 +4218,9 @@ test('delayed withdrawals in informal Swahili enter payout review without confus
   }
   assert.equal(pendingWithdrawalTurn('Nimetoa pesa lakini sijapata sms'), undefined);
 });
+
+test('operator questions distinguish connected devices from paid sessions and voucher creation', async () => {
+  assert.match((await say('Elezea kwenye connected clients')).body, /haithibitishi malipo/);
+  assert.match((await say('Nitajuaje kama mtu hajalipia')).body, /rekodi ya malipo/);
+  assert.match((await say('Natengenezaje vouchers')).body, /WoteFy|LubFy/);
+});
