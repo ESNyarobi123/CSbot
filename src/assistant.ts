@@ -1099,6 +1099,9 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
         'Which product or message do you mean? You can share its name, a photo, or a link here.'),
         memory: { ...quote, language, replyStatus: 'answered' } };
     }
+    if (!onlyDetect && /^(?:🙏[🏻-🏿\uFE0F]?\s*)+$/u.test(newest.trim())) {
+      return { body: say('Karibu 🙏', 'You’re welcome 🙏'), memory: { ...quote, language, replyStatus: 'answered' } };
+    }
     const reaction = conversationalReaction(newest);
     if (!onlyDetect && /^(?:nimeongeza email kwenye ombi lako la msaada[. ]+timu tayari ina maelezo ya tatizo|i added the email to your support request[. ]+the team already has the issue details)[.! ]*$/i.test(newest.trim())) {
       return { body: say(
@@ -1643,6 +1646,19 @@ async function answer(
     if (!photo && /^(?:i (?:disabled?|block(?:ed)?) (?:the |a )?client|nimem(?:zuia|block) mteja)[.! ]*$/i.test(newest.trim())) {
       return { body: say('Umemzuia mteja. Unataka kumruhusu tena au kuhakiki kama alikuwa amelipia?',
         'You mentioned disabling a client. Do you want to restore their access or check whether they paid?'), memory: { ...memory, language } };
+    }
+    if (!photo && !newSite) {
+      const complaint = correctionQuestion(newest, history);
+      const blocking = /^(?:na |je |what happens )?(?:niki\s*block|nikiwazuia|nikimzuia|if i block)\b/i.test(newest.trim());
+      const context = complaint || (blocking ? recentCustomerRequest(history.slice(-6)) : '');
+      if (/\bconnected clients?\b/i.test(context ?? '') && (complaint || !/\b(?:account|akaunti|whatsapp|router|ap|vocha|voucher)\b/i.test(newest))) {
+        const body = complaint ? say(
+          'Samahani. Kila mstari kwenye Connected Clients unawakilisha kifaa kilichounganishwa. Linganisha anwani ya MAC ya kila kifaa na ile iliyo kwenye orodha. Kuonekana hapo pekee hakuthibitishi malipo.',
+          'Sorry. Each Connected Clients entry represents a connected device. Compare its MAC address with the list to identify it. Being listed does not prove payment.')
+          : say('Ukiblock kifaa kwenye Connected Clients, kinaweza kukosa intaneti kwenye mtandao wako hadi ukiondoe kwenye orodha ya waliozuiwa. Hakiki anwani ya MAC na hali ya malipo kwanza ili usimkatie mteja aliyelipa.',
+            'Blocking a device in Connected Clients may prevent it from using your network until you unblock it. Check its MAC address and payment status first so you don’t disconnect a paying customer.');
+        return { body, memory: { ...memory, language } };
+      }
     }
     if (!photo && asksGuestPaymentCheck(newest)) {
       const platform = systemFrom(newest) || memory.systemInUse || memory.system;

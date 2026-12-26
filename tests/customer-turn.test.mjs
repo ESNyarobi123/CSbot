@@ -4600,3 +4600,23 @@ test('AP failure and pointing back to the customer report stay out of product se
     assert.equal(next.memory.support.problem,body);
   }
 });
+
+test('a missed answer complaint preserves the device topic until the customer switches subjects', async () => {
+  const history = [];
+  let memory = {};
+  for (const text of ['Elezea kwenye connected clients', 'Mbona hujibu?']) {
+    const reply = await say(text, memory, history);
+    memory = reply.memory;
+    history.push({ direction: 'inbound', body: text }, { direction: 'outbound', body: reply.body });
+    if (text.startsWith('Mbona')) assert.match(reply.body, /MAC/);
+  }
+  assert.match((await say('Nikiblock Nini kitatokea', memory, history)).body, /hakiki anwani/i);
+  history.push({ direction: 'inbound', body: 'Nataka kubadili password ya akaunti' });
+  assert.doesNotMatch((await say('Nikiblock nini kitatokea', memory, history)).body, /Connected Clients/i);
+});
+
+test('thanks alone do not approve an order', async () => {
+  const reply = await say('🙏🏽 🙏', { awaitingService: true });
+  assert.match(reply.body, /Karibu/);
+  assert.equal(reply.memory.awaitingService, true);
+});
