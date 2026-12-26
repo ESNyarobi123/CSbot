@@ -76,6 +76,7 @@ export interface Conversation {
     comparingEquipment?: true;
     alternativePhotos?: { category: string; previousProductId?: string; shownIds: string[] };
     billingAccess?: { system: 'wotefy' | 'lubfy' };
+    lineDiagnosis?: 'stage' | 'wifi' | 'connected';
     backupSizing?: { equipment?: boolean; hours?: number; totalWatts?: number };
     solarSizing?: { model?: string; hours?: number };
     deviceIdentification?: { purpose: 'help' | 'catalog'; brand?: string; model?: string };

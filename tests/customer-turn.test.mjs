@@ -4620,3 +4620,30 @@ test('thanks alone do not approve an order', async () => {
   assert.match(reply.body, /Karibu/);
   assert.equal(reply.memory.awaitingService, true);
 });
+
+test('carrier examples clarify the failed step without assuming an unpaid voucher', async () => {
+  let memory = {};
+  const history = [];
+  for (const [q, expected] of [
+    ['Nilinunua asespoint hapo asa inichagua baaz ya line kuunga', /router/],
+    ['Kama jana vodaa na tigoo ilikua inagoma', /kulipia/],
+    ['Hujaerewa swali', /inaungana na Wi-Fi/],
+    ['Ndio', /ukurasa/],
+    ['Mgandao unasumbua', /data ya simu/],
+    ['Unauza nn', /Tunauza/]
+  ]) {
+    const r = await say(q, memory, history);
+    assert.match(r.body, expected);
+    assert.ok(!r.handoff);
+    memory = r.memory;
+    history.push({direction:'inbound',body:q}, {direction:'outbound',body:r.body});
+  }
+  assert.equal(memory.lineDiagnosis, undefined);
+});
+
+test('router SIM clarification and a new price request diverge', async () => {
+  const r = await say('WiFi inagoma kwa baadhi ya laini');
+  assert.equal(r.memory.lineDiagnosis, 'stage');
+  assert.match((await say('kwenye router', r.memory)).body, /itambua SIM/);
+  assert.doesNotMatch((await say('Bei ya EAP650?', r.memory)).body, /laini|SIM/);
+});

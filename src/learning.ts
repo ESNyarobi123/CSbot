@@ -39,7 +39,7 @@ export async function writeKnowledgeReply(
   return written;
 }
 
-const misunderstood = /\b(?:(?:mbona (?:hu|hau)jibu|why aren['’]t you answering)(?=[.!? ]*$)|unielewi|hunielewi|haunielewi|huelewi|hujae[lr]ewa|hujanielewa|haujanielewa|that(?:['’]s| is) not what i asked|you misunderstood|you (?:don['’]t|do not|didn['’]t|did not) understand|you(?:['’]re| are) not (?:answering|understanding))\b/i;
+const misunderstood = /\b(?:(?:mbona (?:hu|hau)jibu|why aren['’]t you answering)(?=[.!? ]*$)|unielewi|hunielewi|haunielewi|huelewi|hujae[lr]ewa(?: swali(?: langu)?)?|hujanielewa|haujanielewa|that(?:['’]s| is) not what i asked|you misunderstood|you (?:don['’]t|do not|didn['’]t|did not) understand|you(?:['’]re| are) not (?:answering|understanding))\b/i;
 const correctionOpening = new RegExp(
   `^(?:(?:mbona|wewe|mkuu|kaka|ndugu|swahiba|samahani|no|sorry|bado)[, ]+)*${misunderstood.source}(?:\\s+(?:kabisa|tena|at all))?[\\p{S}\\s,.;:!?–—-]*`,
   'iu',

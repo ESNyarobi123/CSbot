@@ -1603,6 +1603,48 @@ async function answer(
       lastReply.body.match(/^(?:Kwa saa (\d+), ni vifaa gani|For (\d+) hours of backup, which devices)/i);
     const sizingReply = lastReply?.direction === 'outbound' &&
       /^(?:Ili Wi-Fi iendelee kufanya kazi umeme ukikatika|To keep the Wi-Fi running during a power cut)/i.test(lastReply.body);
+    const diagnosis = !newSite && memory.lineDiagnosis;
+    delete memory.lineDiagnosis;
+    if (!photo && !memory.support && !memory.documentRequest && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const line = newest.trim();
+      const carrier = /\b(?:voda+(?:com)?|tigo+|yas|airtel|halotel|ttcl)\b/i.test(line);
+      const lines = carrier || /\b(?:laini|lines?|sim cards?)\b/i.test(line);
+      const trouble = /(?:chagua|goma|sumbua|baaz|baadh|haikubali|hakuna signal|doesn.t work|only some|fail)/i.test(line);
+      const hardware = /\b(?:a[cs]+e[cs]+\s*point|router|rauta|modem|wi[ -]?fi|ap)\b/i.test(line);
+      const payment = /\b(?:malipo|kulipa|vocha|payment|voucher|pesa|nimelipa|kukatwa)\b/i.test(line);
+      const yes = /^(?:ndiyo|ndio|naam|yes)(?: mkuu)?[.! ]*$/i.test(line);
+      const no = /^(?:hapana|la|no)[.! ]*$/i.test(line);
+      if (diagnosis && !payment && /^(?:ni |kwenye |za |ya |laini ya )?(?:router|rauta|modem)(?: yangu)?[.! ]*$/i.test(line)) {
+        return { body: say('Router inaonyesha kuwa imeitambua SIM? Niambie modeli ya router na ujumbe unaoonekana ukiweka laini hiyo.',
+          'Does the router detect the SIM? What router model and status message do you see with that SIM?'), memory: { ...memory, language } };
+      }
+      if (diagnosis === 'connected' && /^(?:m[tg]andao|network) (?:unasumbua|unagoma|is down)[.! ]*$/i.test(line)) {
+        return { body: say('Zima data ya simu kwa muda, kisha jaribu kufungua ukurasa kwenye Wi-Fi. Simu nyingine ikijiunga na Wi-Fi hiyo hiyo, nayo inakosa intaneti?',
+          'Temporarily turn off mobile data and try opening a page over Wi-Fi. Does another phone on the same Wi-Fi also lack internet?'), memory: { ...memory, language } };
+      }
+      if (diagnosis === 'wifi' && (yes || no)) {
+        if (yes) memory.lineDiagnosis = 'connected';
+        return { body: yes ? say(
+          'Simu inaungana na Wi-Fi. Je, ukurasa wa kuingia haufunguki, malipo yanakwama au intaneti haipatikani baada ya kuingia?',
+          'The phone joins Wi-Fi. Does the login page fail to open, does payment fail, or is there no internet after login?')
+          : say('Jaribu simu nyingine karibu na access point. Jina la Wi-Fi halionekani au linaonekana lakini simu inashindwa kujiunga?',
+            'Try another phone near the access point. Is the Wi-Fi name missing, or is it visible but the phone cannot join?'), memory: { ...memory, language } };
+      }
+      if (!payment && diagnosis && (yes || no || /^(?:ni |za )?simu(?: za wateja)?[.! ]*$/i.test(line) || correctionQuestion(line, history) ||
+          /^(?:m[tg]andao|network) (?:unasumbua|unagoma|is down)[.! ]*$/i.test(line))) {
+        memory.lineDiagnosis = 'wifi';
+        return { body: say('Samahani, tuanze na hatua moja. Simu yenye laini inayosumbua inaungana na Wi-Fi kabla ya kujaribu kutumia intaneti?',
+          'Let’s check one step. Does the phone with the affected SIM connect to Wi-Fi before you try to use the internet?'), memory: { ...memory, language } };
+      }
+      if (!payment && lines && (hardware && trouble || diagnosis && carrier)) {
+        memory.lineDiagnosis = 'stage';
+        return { body: diagnosis ? say(
+          'Kwa laini ulizotaja, tatizo linatokea wakati simu inaungana na Wi-Fi, wakati wa kulipia kifurushi, au laini inapowekwa kwenye router?',
+          'For those carriers, does it fail when a phone joins Wi-Fi, when buying a package, or when the SIM is in the router?')
+          : say('Pole kwa usumbufu. Hizo ni laini za simu za wateja au laini unayoweka kwenye router ili kusambaza intaneti?',
+            'Sorry about that. Are these SIMs in customers’ phones or in the router providing internet?'), memory: { ...memory, language } };
+      }
+    }
     const backup = !newSite && memory.backupSizing;
     delete memory.backupSizing;
     if ((backup || sizingReply || requestedHours || knownHours) && !photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
