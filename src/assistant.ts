@@ -1465,6 +1465,27 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const requestedHours = lastReply?.direction === 'outbound' &&
+      /^(?:Unahitaji vifaa hivyo viendelee|How many hours should those devices)/i.test(lastReply.body);
+    const knownHours = lastReply?.direction === 'outbound' &&
+      lastReply.body.match(/^(?:Kwa saa (\d+), ni vifaa gani|For (\d+) hours of backup, which devices)/i);
+    const sizingReply = lastReply?.direction === 'outbound' &&
+      /^(?:Ili Wi-Fi iendelee kufanya kazi umeme ukikatika|To keep the Wi-Fi running during a power cut)/i.test(lastReply.body);
+    if ((sizingReply || requestedHours || knownHours) && !photo && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const hours = newest.match(/\bsaa\s+(\d{1,2})\b/i)?.[1] ?? newest.match(/\b(\d{1,2})\s*(?:hrs?|hours?)\b/i)?.[1];
+      const equipment = /\b(?:eap\s*\d+|router|rauta|modem|access point|poe|mikrotik|cudy|omada)\b/i.test(newest);
+      const runtime = hours ?? (equipment && knownHours ? knownHours[1] ?? knownHours[2] : undefined);
+      if (runtime && Number(runtime) > 0 && !/\bsaa\s+\d+[:.]\d|\d[.,]\d+\s*(?:hr|hour)/i.test(newest)) {
+        const body = equipment || requestedHours ? say(
+          `Kwa saa ${runtime}, tunahitaji kujua matumizi ya umeme ya kila kifaa. Unaweza kutuma picha ya lebo inayoonyesha W au V na A kwa kila kifaa? Ficha nywila na namba za utambulisho.`,
+          `For ${runtime} hours of backup, what power rating does each device show in W or V and A? Please hide passwords and identifiers if sharing a label photo.`)
+          : say(`Kwa saa ${runtime}, ni vifaa gani vinahitaji kuendelea kufanya kazi? Taja modeli na idadi yake.`,
+            `For ${runtime} hours of backup, which devices need power? Please list the models and quantities.`);
+        return { body, memory: { ...memory, language } };
+      }
+      if (equipment && !/[?]/.test(newest)) return { body: say('Unahitaji vifaa hivyo viendelee kufanya kazi kwa saa ngapi umeme ukikatika?',
+        'How many hours should those devices keep running during a power cut?'), memory: { ...memory, language } };
+    }
     const clientPlatform = systemFrom(newest);
     if (pendingDashboard === 'connected_clients_platform' && clientPlatform &&
         /^(?:ni |natumia |kwenye |i use )?(?:wote\s*fy|lub\s*fy)(?: mkuu| tu)?[.! ]*$/i.test(newest.trim())) {

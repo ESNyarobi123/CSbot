@@ -4245,3 +4245,13 @@ test('backup power enquiry clarifies the load and follows a short Wi-Fi reply', 
   assert.match(next.body, /modeli.*saa ngapi/);
   assert.match((await say('Nataka betri ya kutumia kwenye wifi umeme ukikatika niendelee kufanya kazi')).body, /saa ngapi/);
 });
+
+test('backup equipment and runtime do not become a new product search', async () => {
+  const question = 'Nataka betri ya kutumia kwenye wifi umeme ukikatika';
+  const first = await say(question);
+  const history = [{ direction: 'inbound', body: question }, { direction: 'outbound', body: first.body }];
+  const reply = await say('EAP 650 na router saa 4', first.memory, history);
+  assert.match(reply.body, /saa 4.*lebo/);
+  assert.equal(reply.handoff, undefined);
+  assert.match((await say('saa 6', first.memory, history)).body, /saa 6.*modeli/);
+});
