@@ -4377,3 +4377,23 @@ test('WoteFy AP replacement after shopping keeps the new device separate from th
   const english = await say('Can I replace my AP on WoteFy?', {language:'en'});
   assert.match(english.body,/replacement AP.*Which model/);
 });
+
+test('a debit with missing credit asks which transaction before following the withdrawal', async () => {
+  const first = await say('Ela nmekatwa ijaingia kwenye acount', {system:'wotefy'});
+  assert.match(first.body,/unatoa pesa.*malipo/);
+  const again = await say('Iyo bada ijaingia',structuredClone(first.memory));
+  assert.match(again.body,/salio la mfumo/);
+  for (const text of ['Nkmetoa ela kwenye mfumo naimesha toka bado ijafika kwenye acont namba yangu','Kwenye salio la mfumo','kutoa pesa']) {
+    const payout = await say(text,structuredClone(again.memory));
+    assert.equal(payout.memory.dashboardQuestion,'pending_withdrawal_details',text);
+    assert.equal(payout.memory.missingCreditKindPending,undefined);
+    assert.match(payout.body,/Withdraw/);
+    const missing = await say('Completed lakini bado ijaingia',payout.memory);
+    assert.equal(missing.memory.withdrawalReportedStatus,'CompletedNotReceived');
+  }
+  const checkout = await say('malipo',first.memory);
+  assert.equal(checkout.memory.dashboardQuestion,'pending_payment_details');
+  assert.doesNotMatch(checkout.body,/withdraw/i);
+  const {pendingWithdrawalTurn} = await import('../dist/payment-help.js');
+  assert.equal(pendingWithdrawalTurn('Nmetoa pesa ila SMS ijaingia'),undefined);
+});

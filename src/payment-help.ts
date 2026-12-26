@@ -29,10 +29,12 @@ export function withdrawalDestinationConcern(text: string) {
 }
 
 export function pendingWithdrawalTurn(text: string, question?: string, photo = false, completedPreviously = false) {
+  text = text.replace(/\bnk?metoa\b/gi, 'nimetoa').replace(/\b(?:ha|a)?ija(fika|ingia)\b/gi, 'haija$1');
+  if (/\b(?:sms|otp|ujumbe)\s+(?:bado\s+)?haija(?:ingia|fika)\b|\bhaija(?:ingia|fika)\s+(?:sms|otp|ujumbe)\b/i.test(text)) return;
   const ongoing = question === 'pending_withdrawal_details';
   const missingCredit = /\bsijaona\s+(?:(?:pesa|fedha|h?era|h?ela)\b|(?:m[u]?amala|muhama)\s+wa\s+pesa\b)/i.test(text);
   const missingPayout = /\b(?:sijapata (?:pesa|fedha|h?ela)|sijaipata|haifiki kwenye (?:cm|simu|laini))\b/i.test(text);
-  const late = missingPayout || /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i.test(text) || missingCredit;
+  const late = missingPayout || /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|haijaingia|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i.test(text) || missingCredit;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
   const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li|sha)\s*(?:toa\s+(?:pesa|fedha|salio|h?e[lr]a)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\bnm(?:e)?toa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nime|nili)ja[rl]ib(?:u)?\s+kutoa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nilo|niliyo)\s+withdraw\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
   const notReceived = /\b(?:sijapokea|hajapokea|haija(?:fika|ingia|toka)|(?:haven.t|hasn.t|have not|has not|didn.t|did not) received?|(?:not|never) received|nothing (?:arrived|has arrived))\b/i;

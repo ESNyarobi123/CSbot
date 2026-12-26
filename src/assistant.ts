@@ -2030,6 +2030,8 @@ async function answer(
         memory: { ...memory, language, dashboardQuestion: 'pending_payment_details',
           support: { system, problem: newest.slice(0, 500), waitingFor: 'check' } } };
     }
+    const awaitingCreditKind = memory.missingCreditKindPending && !newSite;
+    delete memory.missingCreditKindPending;
     const unexpectedPayment = reportsUnauthorizedPayment(newest);
     if (!newSite && !unexpectedPayment && !quotationWords.test(newest)) {
       const prior = pendingPaymentHelp?.kind === 'balance' ? pendingPaymentHelp : undefined;
@@ -2159,6 +2161,27 @@ async function answer(
     }
     let withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo),
       withdrawalReportedStatus === 'Completed' || withdrawalReportedStatus === 'CompletedNotReceived');
+    if (!photo && !unexpectedPayment && !withdrawalStatus && !pendingDashboard && !openPayout) {
+      const line = newest.trim().replace(/[.! ]+$/, '');
+      const debited = /\b(?:nimekatwa|nmekatwa|zimekatwa|imekatwa|imenikata)\b/i.test(line);
+      const absent = /\b(?:(?:ha|a)?ija(?:fika|ingia)|hazija(?:fika|ingia))\b/i.test(line);
+      const unclearDebit = debited && absent && !/\b(?:vocha|voucher|\w*lip\w*|withdraw\w*|refund|sms|otp|portal|kifurushi)\b/i.test(line);
+      if (awaitingCreditKind && /^(?:ni )?(?:kutoa(?: (?:pesa|h?ela|fedha))?|withdraw(?:al)?|nimetoa|nmetoa|(?:kwenye )?(?:salio la )?mfumo)$/i.test(line)) {
+        withdrawalStatus = 'report';
+      } else if (awaitingCreditKind && /^(?:ni )?(?:kulipa|malipo|nimelipa|payment|kwenye simu nilipolipa)$/i.test(line)) {
+        return { body: say('Ulipokuwa unalipa, ilikuwa kwa ajili ya vocha ya Wi-Fi au ada ya mfumo? Usitume PIN wala OTP.',
+          'Was the payment for a Wi-Fi voucher or the platform subscription? Do not share your PIN or OTP.'),
+          memory: { ...memory, language, dashboardQuestion: 'pending_payment_details' } };
+      } else if (unclearDebit || awaitingCreditKind && absent && line.split(/\s+/).length <= 5) {
+        memory.missingCreditKindPending = true;
+        return { body: awaitingCreditKind
+          ? say('Nimeelewa bado hazijaingia. Pesa zilikatwa kwenye salio la mfumo au kwenye simu ulipolipa?',
+            'I understand the funds are still missing. Was your platform balance debited, or your phone balance during checkout?')
+          : say('Pole, umeeleza pesa zimekatwa lakini hazijaingia. Ulikuwa unatoa pesa kwenye mfumo au unafanya malipo?',
+            'Sorry the funds were debited but haven’t arrived. Were you withdrawing from the platform or making a payment?'),
+          memory: { ...memory, language } };
+      }
+    }
     let priorWithdrawalSystem: ReturnType<typeof systemFrom> | undefined;
     let priorWithdrawalPending = false;
     let recoveredDestinationConcern = false;

@@ -52,6 +52,7 @@ export interface Conversation {
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
     withdrawalEvidenceMediaId?: string;
     withdrawalDestinationConcern?: true;
+    missingCreditKindPending?: true;
     withdrawalReportedStatus?: 'Pending' | 'Completed' | 'CompletedNotReceived';
     withdrawalObservations?: { debited?: true; noSms?: true };
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
