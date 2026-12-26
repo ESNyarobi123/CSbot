@@ -1845,6 +1845,14 @@ async function answer(
         return { body: say('Unataka namba ionekane wapi, kwenye portal ya kujiunga na Wi-Fi au kwenye dashboard yako?',
           'Where should the phone number appear, on the guest Wi-Fi portal or in your dashboard?'), memory: { ...memory, language } };
       }
+      if (providerContact && contactStep === 'portal' && lastReply?.direction === 'outbound' &&
+          /wateja wakupigie|customers to call|portal editor has|kuhariri portal kwenye/i.test(lastReply.body)) {
+        memory.contactDisplay = 'portal';
+        return { body: say(
+          'Kama huoni jina la mfumo, unaweza kutuma picha ya menyu ya portal ukiwa umeficha namba, barua pepe na taarifa za wateja. Nitakusaidia kutambua sehemu ya mawasiliano.',
+          'If you cannot see the platform name, share a screenshot of the portal menu with numbers, emails and customer details hidden. I can help identify the contact settings.'),
+          memory: { ...memory, language } };
+      }
       if (providerContact && contactStep === 'portal') {
         memory.contactDisplay = 'portal';
         return { body: system ? say(
@@ -1863,6 +1871,15 @@ async function answer(
           (system ? `Tell me which options appear when you edit your site’s portal in ${systemLabel(system)} so I can guide you from that screen.`
             : 'Is that portal in WoteFy or LubFy?')),
         memory: { ...memory, language } };
+    }
+    if (!photo && /\b(?:haif[ui]nguki|haufunguki|haifungui|haitokei)\b/i.test(newest) &&
+        /\b(?:ili )?(?:wateja|mteja) (?:wa|a)lip(?:e|ie|is|i)\b/i.test(newest)) {
+      const instruction = say(
+        'Kinachokwama ni ukurasa wa Wi-Fi kufunguka baada ya kujiunga, au mteja anaona vifurushi lakini ombi la malipo halifiki kwenye simu?',
+        'Does the Wi-Fi sign-in page fail to open, or can the guest see packages but the payment prompt never reaches their phone?');
+      memory.support = { system: systemFrom(newest) || memory.support?.system || memory.systemInUse || memory.system,
+        problem: newest.slice(0,500), waitingFor: 'check', checkInstruction: instruction };
+      return { body: instruction, memory: { ...memory, language } };
     }
     const checkingPayment = pendingDashboard === 'pending_payment_details' || pendingDashboard === 'pending_balance_details';
     if (!photo && checkingPayment &&
@@ -2632,6 +2649,13 @@ async function answer(
             withdrawalStatus === 'completed_missing' || withdrawalStatus === 'completed_status') {
           return { body: withdrawalTrackingHelp(system, say, withdrawalStatus, memory.withdrawalReportedStatus === 'Pending'), memory: { ...memory, language } };
         }
+      }
+      if (help.withdrawal && pendingDashboard === 'pending_withdrawal_details' &&
+          lastReply?.direction === 'outbound' && lastReply.body.trim() === help.body.trim()) {
+        return { body: say(
+          'Nimeelewa bado unasubiri pesa. Kwenye ombi hilo unaona *Pending*, *Completed* au hali nyingine? Kama huoni ombi kabisa, niambie. Usitume PIN wala OTP.',
+          'I understand you’re still waiting. Does the withdrawal show *Pending*, *Completed* or another status? Let me know if the request is missing. Never send a PIN or OTP.'),
+          memory: { ...memory, language } };
       }
       return { body: help.body, memory: { ...memory, language } };
     }
@@ -3748,6 +3772,12 @@ async function answer(
         ? 'Are you asking for a one-time fee to set up the portal on your device, or the monthly subscription? If you mean setup, share the device model so I can check what it needs.'
         : 'Unauliza gharama ya kusanidi portal kwenye kifaa chako mara moja, au ada ya mfumo kwa mwezi? Kama ni usanidi, niambie modeli ya kifaa ili niangalie kinachohitajika.',
       memory: { ...memory, language } };
+    }
+    if (!photo && /^(?:je[ ,]+)?(?:(?:unauza|mnauza|mnatoa) (?:nn|nini|nini hasa)|what do you (?:sell|offer))[.!? ]*$/i.test(newest.trim())) {
+      return { body: language === 'en'
+        ? 'We offer Wi-Fi equipment, installation and the WoteFy and LubFy billing systems. Are you setting up a new network or adding to one you already have?'
+        : 'Tunauza vifaa vya Wi-Fi kama router na access point, tunafanya ufungaji na tunatoa mifumo ya WoteFy na LubFy ya kuuza intaneti. Unaanza mtandao mpya au unaongeza vifaa kwenye uliopo?',
+        memory: { ...memory, language } };
     }
     const offersSystems = /^(?:je[ ,]+)?(?:(?:unauza|mnauza|mnatoa|mnayo|mna) mifumo(?: ya (?:wi-?fi|billing|vocha))?|do you (?:offer|sell|have) (?:wi-?fi )?(?:billing )?systems)[.!? ]*$/i;
     if (!photo && offersSystems.test(newest.trim())) {
@@ -5370,6 +5400,11 @@ async function answer(
   if (connectedClients.test(newest) || (asksAboutPayment && /\b(?:mtu|mteja|person|customer)\b/i.test(newest))) {
     const platform = systemFrom(newest) || memory.systemInUse || memory.system;
     if (!platform) memory.dashboardQuestion = 'connected_clients_platform';
+    if (lastReply?.direction === 'outbound' && /^\*Connected clients\*/i.test(lastReply.body)) {
+      return result(say(
+        'Mfano, simu na laptop ya mtu mmoja zikijiunga, zinaweza kuonekana kama vifaa viwili. Hivyo “2 connected clients” haimaanishi watu wawili wamelipa. Unataka kujua ni vifaa gani au kama vimepata intaneti?',
+        'For example, one person’s phone and laptop can appear as two devices. “2 connected clients” does not mean two paying customers. Do you want to identify the devices or check internet access?'));
+    }
     const page = platform === 'wotefy' ? 'Live clients' : 'Clients';
     const nextStep = platform ? say(' Angalia *' + page + '* kwenye ' + systemLabel(platform) + '.', ' Check *' + page + '* in ' + systemLabel(platform) + '.')
       : say(' Unatumia WoteFy au LubFy?', ' Are you using WoteFy or LubFy?');

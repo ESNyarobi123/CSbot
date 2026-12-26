@@ -32,6 +32,9 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   text = text.replace(/\bnk?metoa\b/gi, 'nimetoa').replace(/\b(?:ha|a)?ija(fika|ingia)\b/gi, 'haija$1');
   if (/\b(?:sms|otp|ujumbe)\s+(?:bado\s+)?haija(?:ingia|fika)\b|\bhaija(?:ingia|fika)\s+(?:sms|otp|ujumbe)\b/i.test(text)) return;
   const ongoing = question === 'pending_withdrawal_details';
+  if (/\bkutoa\s+(?:(?:hiyo|hizo|ile|zile) )?(?:pesa|fedha|h?ela)\b/i.test(text) &&
+      /\b(?:imekaa|zimekaa|imekwama|zimekwama|imechelewa|zimechelewa)\b/i.test(text) &&
+      /\b(?:m[u]?da mrefu|siku|tangu|bado)\b/i.test(text)) return 'report';
   const missingCredit = /\bsijaona\s+(?:(?:pesa|fedha|h?era|h?ela)\b|(?:m[u]?amala|muhama)\s+wa\s+pesa\b)/i.test(text);
   const missingPayout = /\b(?:sijapata (?:pesa|fedha|h?ela)|sijaipata|haifiki kwenye (?:cm|simu|laini))\b/i.test(text);
   const late = missingPayout || /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|haijaingia|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i.test(text) || missingCredit;

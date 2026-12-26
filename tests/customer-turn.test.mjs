@@ -4546,3 +4546,25 @@ test('a repeated short range report moves to distance instead of repeating the s
   const clear = await say('Hakuna ukuta',three.memory);
   assert.match(clear.body,/70.*simu mbili/);
 });
+
+test('requests for more detail progress beyond the previous answer', async () => {
+  for (const [questions, expected] of [
+    [['Nielezee hao wawili ambao wameandikwa connected clients','Elezea kwenye connected clients'],/simu na laptop/],
+    [['Mambo vp nime withdraw kwenye wallet 10:56 sijapata pesa mpaka mda huu','nime withdraw kwenye wallet 10:56 sijapata pesa mpaka mda huu'],/Pending.*Completed.*OTP/],
+    [['Nahitaji kuseti namba yangu kama mtoa huduma','Nataka niweke namba yangu kama ya mtoa huduma','Mfano mteja akiwa na changamoto anitafute kwa namba yangu'],/picha ya menyu/],
+  ]) {
+    let memory = {};
+    const history = [];
+    for (const body of questions) {
+      const reply = await say(body,memory,history);
+      assert.notEqual(reply.body,history.at(-1)?.body);
+      assert.equal(reply.handoff,undefined);
+      memory = reply.memory;
+      history.push({direction:'inbound',body},{direction:'outbound',body:reply.body});
+    }
+    assert.match(history.at(-1).body,expected);
+  }
+  assert.match((await say('Unauza nn')).body,/router.*WoteFy.*LubFy/);
+  assert.match((await say('Haifinguki ili wateja walipis')).body,/ukurasa.*ombi la malipo/);
+  assert.equal((await say('Nisaidie kutoa hiyo ela imekaa hap mda mrefu sana')).memory.dashboardQuestion,'pending_withdrawal_details');
+});
