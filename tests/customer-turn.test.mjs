@@ -4647,3 +4647,20 @@ test('router SIM clarification and a new price request diverge', async () => {
   assert.match((await say('kwenye router', r.memory)).body, /itambua SIM/);
   assert.doesNotMatch((await say('Bei ya EAP650?', r.memory)).body, /laini|SIM/);
 });
+
+test('a support greeting followed by a withdrawal how-to gets instructions, not a ticket', async () => {
+  for (const system of ['LubFy','WoteFy']) {
+    const greeting = 'Hi Maadam, I need help with ' + system + '.';
+    const first = await say(greeting);
+    const history = [{direction:'inbound',body:greeting},{direction:'outbound',body:first.body}];
+    const r = await say('I want to withdraw my money how I can do', first.memory, history);
+    assert.match(r.body, system === 'LubFy' ? /Payments → Withdraw.*Wallet/ : /Withdrawals → Request payout/);
+    assert.ok(!r.handoff && !r.memory.lastSupport && !r.memory.support);
+    assert.equal(r.memory.paymentHelp.kind,'withdrawal');
+  }
+  assert.match((await say('Nataka kutoa pesa kwenye LubFy')).body,/Payments → Withdraw/);
+  assert.match((await say('How I can withdraw from LubFy?')).body,/Payments → Withdraw/);
+  for (const text of ['I want to withdraw but my last payout is pending', 'I want to withdraw my money but it failed', 'I want to withdraw, how can I cancel my request?']) {
+    assert.doesNotMatch((await say(text, {system:'lubfy',language:'en'})).body,/Enter the amount|Ingiza kiasi/);
+  }
+});

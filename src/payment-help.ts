@@ -360,8 +360,11 @@ export function paymentHelp(
   const asksForWalletFunds = /\b(?:wallet|pochi)\b/i.test(text) && /\b(?:pesa|hela|fedha|money|funds)\b/i.test(text) &&
     /\b(?:(?:na|nita)(?:zi|i)(?:pata|toa|chukua)(?:je|\s+vipi)|nawezaje\s+ku(?:zi|i)?(?:pata|toa|chukua)|nahamishaje|how (?:do|can) (?:i|we) (?:access|get|move|transfer|take out))\b/i.test(text) &&
     !/\b(?:deposit|top up|kuweka|into (?:my |our |the )?(?:(?:wote[ -]?fy|lub[ -]?fy|ss[ -]?domada) )?wallet)\b/i.test(text);
+  const procedure = /\b(?:jinsi|namna|nafanyaje|nawezaje|nitoaje|nifanyeje|how (?:do|can|to|(?:i|we) (?:can|do|should))|steps to)\b/i;
+  const wantsPayout = /\b(?:(?:i|we) (?:want|need|would like) to (?:withdraw|cash out)|(?:nataka|nahitaji|ningependa) ku(?:zi)?toa (?:pesa|hela|fedha))\b/i;
   const asksWithdrawalSteps = voucherProceeds || asksForWalletFunds || withdrawal.test(text) &&
-    /\b(?:jinsi|namna|nafanyaje|nawezaje|nitoaje|how (?:do|can|to)|steps to)\b/i.test(text);
+    (procedure.test(text) || wantsPayout.test(text) && !fees.test(text)) &&
+    !/\b(?:failed|refused|can['’]?t|cannot|unable|stuck|error|imegoma|imeshindikana|siwezi|inagoma|inakataa|cancel|refund)\b/i.test(text);
   const minimum = /\b(?:minimum|kiwango cha chini|kiasi (?:cha chini|kidogo zaidi))\b/i.test(text);
   const asksWithdrawalBreakdown = pending?.kind === 'withdrawal' &&
     /\b(?:makato|ada|fee|inakatwa|itakatwa|deduct\w*|napokea|nitapokea|receive|debited|wallet debit|minimum|kiwango cha chini|kiasi cha chini)\b/i.test(text) &&
@@ -371,8 +374,8 @@ export function paymentHelp(
     if (minimum) return answer(system === 'wotefy' ? say(
       'Kwenye WoteFy, fungua *Withdrawals* na angalia *Minimum request*. Hapo utaona kiwango cha chini cha kutoa kinachoonyeshwa kwenye akaunti yako.',
       'In WoteFy, open *Withdrawals* and check *Minimum request* for the minimum shown on your account.') : say(
-      'Kwenye LubFy, fungua *Wallet* kisha sehemu ya kutoa fedha. Angalia kiwango cha chini cha kutoa kinachoonyeshwa kwenye fomu kabla ya kuendelea.',
-      'In LubFy, open *Wallet* and go to withdrawals. Check the minimum shown on the form before continuing.'), 'withdrawal');
+      'Kwenye LubFy, fungua *Payments → Withdraw* kwa muuzaji au *Wallet* kwa wakala. Angalia kiwango cha chini cha kutoa kinachoonyeshwa kwenye fomu kabla ya kuendelea.',
+      'In LubFy, open *Payments → Withdraw* as a reseller or *Wallet* as an agent. Check the minimum shown on the form before continuing.'), 'withdrawal');
     if (asksWithdrawalSteps || answeringPlatform) {
       if (payoutPending?.()) {
         const page = system === 'wotefy' ? '*Sales → Withdrawals*' : '*Payments → Withdraw*';
@@ -384,8 +387,8 @@ export function paymentHelp(
       return answer(system === 'wotefy' ? say(
         'Kwenye WoteFy, fungua *Withdrawals → Request payout*. Ingiza kiasi, chagua *Mobile money* au *Bank*, kisha jaza taarifa za mpokeaji kwenye fomu. Hakiki *Fee* na *Total from wallet* kabla ya kubonyeza *Submit request*. Unaweza kufuatilia hali ya ombi kwenye ukurasa huo.',
         'In WoteFy, open *Withdrawals → Request payout*. Enter the amount, choose *Mobile money* or *Bank*, and fill in the recipient details on the form. Review *Fee* and *Total from wallet* before selecting *Submit request*. You can track the request on the same page.') : say(
-        'Kwenye LubFy, fungua *Wallet* kisha chagua kutoa fedha. Ingiza kiasi na uhakiki taarifa za mpokeaji kwenye fomu. Angalia *Ada ya Muamala* na jumla itakayokatwa kwenye wallet kabla ya kutuma ombi. Unaweza kufuatilia hali yake kwenye historia ya kutoa fedha.',
-        'In LubFy, open *Wallet* and choose to withdraw. Enter the amount and check the recipient details on the form. Review the transaction fee and wallet debit before submitting. You can track the request in your withdrawal history.'), 'withdrawal');
+        'Kwenye LubFy, kwa akaunti ya muuzaji fungua *Payments → Withdraw*. Kwa akaunti ya wakala fungua *Wallet*. Ingiza kiasi na uhakiki taarifa za mpokeaji kwenye fomu. Angalia *Ada ya Muamala* na jumla itakayokatwa kwenye wallet kabla ya kutuma ombi. Unaweza kufuatilia hali yake kwenye historia ya kutoa fedha.',
+        'In LubFy, open *Payments → Withdraw* as a reseller or *Wallet* as an agent. Enter the amount and check the recipient details on the form. Review the transaction fee and wallet debit before submitting. You can track the request in your withdrawal history.'), 'withdrawal');
     }
     const statedAmount = /\b(?:nikiandika|nikiingiza|if i enter)\s+(?:(?:tzs|tsh|sh)\s*)?(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?![\d,.\p{L}]|\s*(?:usd|kes|ugx|dollars?|k\b|laki|elfu))/iu.exec(text)?.[1];
     const amount = statedAmount ? money({ currency: 'TZS', amount: Number(statedAmount.replaceAll(',', '')) }) : undefined;

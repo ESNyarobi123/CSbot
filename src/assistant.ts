@@ -3086,6 +3086,9 @@ async function answer(
       },
     );
     if (paymentAnswer) {
+      if (paymentAnswer.pending.kind === 'withdrawal' && memory.support?.waitingFor === 'problem' && !memory.support.problem) {
+        delete memory.support;
+      }
       if (pendingDashboard === 'pending_withdrawal_details' && paymentAnswer.pending.kind.startsWith('withdrawal') &&
           (!paymentAnswer.pending.system || !memory.system || paymentAnswer.pending.system === memory.system)) {
         memory.dashboardQuestion = pendingDashboard;
