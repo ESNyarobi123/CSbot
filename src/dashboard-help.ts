@@ -258,7 +258,9 @@ export function dashboardTopic(text: string, pending?: DashboardQuestion, follow
   const device = /\b(?:mteja|wateja|mtu|watu|simu|kifaa|customers?|guests?|phones?|devices?|mac)\b/i.test(text);
   if ((pending === 'guest_access_platform' && platformSelection(trims)) ||
       (managesAccess && networkAccess && (sharing || device))) return 'guest_access_control';
-  if (supportQuestion(text)) return;
+  // A support link can prefill a greeting even for an ordinary how-to question.
+  const request = text.replace(/^(?:(?:hi|hello|habari)[, !]+)?(?:(?:ss[ -]?domada|wote[ -]?fy|lub[ -]?fy)\s+)?support[,!: ]+(?:i need help with|naomba msaada(?: kuhusu)?)\b[\s:,.-]*/i, '');
+  if (supportQuestion(request)) return;
   const siteCount = /\bhow many (?:registered |existing )?(?:sites?|hotspots?) (?:do (?:i|we) have|have (?:i|we) (?:added|registered)|are (?:registered |listed )?(?:in|on|under) (?:my|our) account)\b/i.test(text) ||
     /\b(?:nina|niko na|tuna|tuko na|nimesajili|tumesajili) (?:jumla ya )?(?:sites?|saites?|maeneo|hotspots?) (?:ngapi|mangapi)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu) (?:ni |ziko |yapo |zipo )?(?:ngapi|mangapi)\b/i.test(text);
   const mySites = /\b(?:my|our) (?:sites|hotspots)\b|\b(?:sites?|saites?|maeneo|hotspots?) (?:zangu|yangu|yetu|zetu)\b/i.test(text);

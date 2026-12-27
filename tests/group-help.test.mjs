@@ -474,3 +474,18 @@ test('unnamed UI questions seek the label without taking over peer replies',asyn
     assert.equal(await ask('@123456 hichi kipengele kinahusika na nn'),undefined);
   }
 });
+
+test('checkout fees and failures do not imply a minimum payment',async()=>{
+  const q='naomba kuuliz kwa mtando wa yas mtu akitaka kujiunga mfano kifushi cha buku makato yake ni shingapi maana kuna mteja anajaribu inagoma';
+  for(const platform of ['wotefy','lubfy']){
+    const reply=groupHelp(q,platform,false);
+    assert.match(reply,/ada iliyothibitishwa.*ombi la malipo/);
+    assert.doesNotMatch(reply,/kiwango cha chini|\d/);
+    assert.match(groupHelp('How much is the checkout fee on Airtel?',platform,false),/exact fee/);
+    const classify=async({schema})=>schema.parse({topic:'payment_provider_minimum',language:'sw',confidence:0.99});
+    const ask=text=>new GroupDiscussion(platform).suggest({text,id:'1',member:'a',seenAt:1000},undefined,false,classify);
+    assert.match(await ask(q),/ada iliyothibitishwa/);
+    assert.match(await ask('Malipo ya simu yanakwama, nifanyeje?'),/hatua gani/);
+    assert.match(await ask('Je kuna kiwango cha chini cha malipo kwa Yas?'),/kiwango cha chini/);
+  }
+});

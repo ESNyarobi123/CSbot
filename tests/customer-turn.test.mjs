@@ -4832,3 +4832,17 @@ test('a misspelled answer to the platform question continues the existing suppor
   }
   assert.equal((await say('luby')).memory.support?.system,undefined);
 });
+
+test('prefilled support greetings preserve subscription price and payment instructions',async()=>{
+  for(const [q,menu] of [
+    ['Hi SSDomada support, I need help with how much to pay for subscription na how to pay??', /Renew & pay/],
+    ['Hello LubFy support: I need help with how to pay my subscription and how much it costs', /Billing/]
+  ]){
+    const r=await say(q);
+    assert.match(r.body,menu);
+    assert.match(r.body,/depends on your plan|current plans/);
+    assert.ok(!r.handoff);
+  }
+  const paid=await say('Hi SSDomada support, I need help with my subscription. I already paid but it is pending');
+  assert.doesNotMatch(paid.body,/Renew & pay/);
+});

@@ -939,7 +939,7 @@ async function cableBundle(
  */
 async function planAside(text: string, memory: Conversation['memory'], say: (sw: string, en: string) => string) {
   const system = systemFrom(text);
-  if (!system || memory.quoteFor === 'plan' || !priceWords.test(text)) return '';
+  if (!system || memory.quoteFor === 'plan' || !(priceWords.test(text) || /\b(?:how much|kiasi gani|gharama)\b/i.test(text))) return '';
   if (memory.system && memory.system !== system) return '';
   try {
     const { items } = await readPlans(system, 'subscription');
@@ -3116,7 +3116,14 @@ async function answer(
       if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
       if ((topic === 'package_change' || topic === 'speed_change' || topic === 'guest_speed_scope' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;
-      return { body: dashboardHelp(topic, system, say, revisitingPackage ? previousDashboardText : newest), memory: { ...memory, language } };
+      const steps = dashboardHelp(topic, system, say, revisitingPackage ? previousDashboardText : newest);
+      if (topic === 'subscription_renewal' && system && /\b(?:how much|price|cost|bei|kiasi gani|gharama)\b/i.test(newest)) {
+        const rates = await planAside(newest, memory, say);
+        const amount = rates.trim() || say('Kiasi kinategemea mpango wako. Hakiki bei inayoonekana kabla ya kulipa.',
+          'The amount depends on your plan. Check the displayed price before paying.');
+        return { body: amount + '\n\n' + steps, memory: { ...memory, language } };
+      }
+      return { body: steps, memory: { ...memory, language } };
     }
     if ((pendingDashboard === 'sales_step' || pendingDashboard === 'sales_checkout') && supportQuestion(newest)) {
       memory.support ??= { system: systemFrom(newest) || memory.systemInUse || memory.system };

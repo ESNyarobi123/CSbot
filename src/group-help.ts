@@ -24,12 +24,21 @@ function missingSystemHelp(platform: GroupPlatform) {
 }
 
 function feeAdvice(customer: boolean, en: boolean) {
-if (customer) return en
-  ? 'Compare the package price with the total and any separate fee on the phone before confirming. We can’t identify the source of a charge from that alone. Send any payment details privately.'
-  : 'Linganisha bei ya kifurushi na jumla inayoonekana kwenye simu kabla ya kuthibitisha. Angalia kama ada imeonyeshwa tofauti. Hatuwezi kuthibitisha chanzo cha makato kwa taarifa hiyo pekee. Tuma maelezo ya malipo inbox tu.';
-return en
-  ? 'Compare the sale amount with the net amount credited for that same payment. Share any discrepancies privately for review.'
-  : 'Linganisha bei ya mauzo na kiasi ulichoingiziwa kwa malipo hayo hayo. Kama kuna tofauti, tuma maelezo inbox tu ili yakaguliwe.';
+  if (customer) return en
+    ? 'Compare the package price with the total and any separate fee on the phone before confirming. We can’t identify the source of a charge from that alone. Send any payment details privately.'
+    : 'Linganisha bei ya kifurushi na jumla inayoonekana kwenye simu kabla ya kuthibitisha. Angalia kama ada imeonyeshwa tofauti. Hatuwezi kuthibitisha chanzo cha makato kwa taarifa hiyo pekee. Tuma maelezo ya malipo inbox tu.';
+  return en
+    ? 'Compare the sale amount with the net amount credited for that same payment. Share any discrepancies privately for review.'
+    : 'Linganisha bei ya mauzo na kiasi ulichoingiziwa kwa malipo hayo hayo. Kama kuna tofauti, tuma maelezo inbox tu ili yakaguliwe.';
+}
+
+const minimumEvidence = /\b(?:minimum|min amount|at least|no less than|kiwango cha chini|angalau|chini ya|kuanzia)\b/i;
+function checkoutFee(text: string, language: 'en' | 'sw') {
+  const guidance = businessAdvice.checkout_fee[language];
+  if (!/\b(?:[aiu]nagoma|[aiu]mekataa|inashindikana|haikubali|haipiti|imekwama|fail(?:s|ed|ing)?|declined|not working|won.t go through)\b/i.test(text)) return guidance;
+  return guidance + (language === 'en'
+    ? ' Does the payment prompt reach the customer’s phone or does it fail before that?'
+    : ' Je, ombi la malipo linafika kwenye simu ya mteja au inagoma kabla ya hapo?');
 }
 
 export function groupHelp(body: string, platform: GroupPlatform, addressedBot: boolean) {
@@ -47,6 +56,12 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (asksGuestPaymentCheck(text)) return guestPaymentCheck(platform, say);
   if ((question || requestingAction || addressedBot) && complimentaryVoucher(text)) {
     return complimentaryVoucherHelp(platform, say);
+  }
+  if (!minimumEvidence.test(text) && /\b(?:makato|ada|fees?|charges?|deductions?)\b/i.test(text) &&
+      /\b(?:yas|airtel|mixx|m-?pesa|mobile money|checkout|anapolipa|analipia|kujiunga|kifu(?:ru)?shi|customer pays)\b/i.test(text) &&
+      /\b(?:sh?ingapi|ngapi|kiasi gani|bei gani|how much|what (?:is|are|does))\b/i.test(text) &&
+      !/\b(?:ninachopokea|mauzo yangu|my payout|subscription|usajili)\b/i.test(text)) {
+    return checkoutFee(text, language);
   }
   const payerFee = /\b(?:kukw?atwa (?:kwa )?(?:mteja|wateja)|mteja (?:analipia .{0,20})?(?:anakatwa|amekatwa)|wateja wanakatwa|customer (?:is |was )?charged (?:extra|a fee))\b/i.test(text);
   const sellerFee = /\b(?:kiasi (?:ninachopokea|nachopokea|ninachopata)|kwenye mauzo yangu|amount i receive|my payout)\b/i.test(text);
@@ -128,10 +143,15 @@ const businessAdvice = {
     sw: "Kasi kubwa inaweza kuhudumia watu wengi zaidi kwa wakati mmoja. Unalinganisha kasi ya intaneti ya eneo lote au kasi utakayompa kila mteja?",
     en: "The higher speed can support more simultaneous use. Are you comparing the connection for the whole site or the limit for each customer?",
   },
+  checkout_fee: {
+    purpose: 'Customer asks how much extra is charged at checkout, including when payment fails. A fee is not a minimum.',
+    sw: 'Sina ada iliyothibitishwa kwa malipo hayo. Kabla ya kuthibitisha, linganisha bei ya kifurushi na jumla inayoonyeshwa kwenye simu na uangalie kama ada imeorodheshwa tofauti.',
+    en: 'I can’t verify the exact fee for that payment. Before confirming, compare the package price with the total on the phone and check for a separate fee.',
+  },
   payment_provider_minimum: {
     purpose: "The customer asks if a payment channel imposes a minimum transaction amount at checkout. Choose this for provider limits, even when the amount resembles a voucher price.",
-    sw: "Inaonekana ukurasa wa malipo unadai kiwango cha chini. Ujumbe huo unaonekana kabla au baada ya kuchagua mtandao wa malipo? Hilo litasaidia kujua kiwango hicho kimewekwa wapi.",
-    en: "It sounds like checkout is showing a minimum amount. Does that message appear before or after you select the payment network?",
+    sw: "Je, unaona kiwango cha chini kabla au baada ya kuchagua mtandao wa malipo, au unataka kujua kama kuna kikomo?",
+    en: "Is a minimum shown before or after you select the payment network, or are you asking whether a limit exists?",
   },
   wifi_pricing_costs: {
     purpose: 'People are deciding what to charge for their own hotspot, whether a low price covers costs, or how to estimate a starting price.',
@@ -451,6 +471,13 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
       portal_error: 'Portal haifunguki, nifanyeje?',
       wifi_no_internet: 'WiFi ina connect lakini hakuna internet',
     };
+    if (result.topic === 'payment_provider_minimum' &&
+        !minimumEvidence.test([text, quotedMember?.text].join(' '))) {
+      return /\b(?:makato|fees?|deductions?|charges?|ada)\b/i.test(text)
+        ? checkoutFee(text, result.language)
+        : say('Malipo yanakwama hatua gani, na unaona ujumbe gani wa hitilafu?', 'At which payment step does it stop, and what error do you see?');
+    }
+    if (result.topic === 'checkout_fee') return checkoutFee(text, result.language);
     const business = businessAdvice[result.topic as keyof typeof businessAdvice];
     const clarification = clarifications[result.topic as keyof typeof clarifications];
     const answer = business ? say(business.sw, business.en) : clarification ? say(clarification[0], clarification[1]) : result.topic in issue
