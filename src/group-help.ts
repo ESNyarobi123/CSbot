@@ -247,8 +247,6 @@ function clarificationFallback(text: string, direct: boolean) {
 function offlineGroupAdvice(text: string, platform: GroupPlatform) {
   const english = messageLanguage(text) === 'en';
   const language = english ? 'en' : 'sw';
-  if (/\b(?:nyekundu|red light)\b/i.test(text) && /\b(?:wifi|wi-fi|router|rauta|modem)\b/i.test(text) &&
-      /\b(?:msaada|nisaidie|why|help|kwanini|mbona)\b|\?/i.test(text)) return businessAdvice.device_warning_light[language];
   if (/\b(?:vocha|vouchers?)\b/i.test(text) && /\bonline\b/i.test(text) &&
       /\b(?:kuhamisha|kubadili|mbinu|switch|transition|move)\b/i.test(text)) return businessAdvice.wifi_online_adoption[language];
   if (/\b(?:kupanga|kuweka|nipange|niweke|set(?:ting)?|price my)\b/i.test(text) &&
@@ -289,6 +287,15 @@ export class GroupDiscussion {
     this.turns.push({ ...turn, text });
     this.turns = this.turns.slice(-10);
     if (turn.bot) this.lastContribution = { text, seenAt: turn.seenAt };
+  }
+
+  recentlyAnswered(turn: GroupTurn) {
+    const text = discussionText(turn.text);
+    if (!text || text.length < 24 || text.length >= 420) return false;
+    const own = this.turns.filter(line => line.seenAt <= turn.seenAt &&
+      turn.seenAt - line.seenAt < discussionRepeatInterval &&
+      (line.bot ? line.replyingTo === turn.member : line.member === turn.member));
+    return Boolean(own.at(-1)?.bot && !own.at(-2)?.bot && own.at(-2)?.text === text);
   }
 
   isBotReply(id: string | undefined, time: number) {
@@ -340,6 +347,15 @@ export class GroupDiscussion {
       return response;
     }
     if (!text) return;
+    // A visible indicator is already a symptom, even if the classifier asks for a generic step.
+    const redIndicator = /\b(?:taa\s+nyekundu|(?:ina|kina|zina)waka\s+(?:taa\s+)?nyekundu|red (?:light|led|indicator)|(?:light|led) (?:is |turns? |blinks? )?red)\b/i;
+    if (redIndicator.test(text) && /\b(?:wi-?fi|router|rauta|modem|access point|kifaa|eap\d*)\b/i.test(text) &&
+        /\b(?:msaada|nisaidie|naomba|yangu?|changu|my|why|help|kwanini|mbona)\b|\?/i.test(text) &&
+        !resolved.test(text) && !/\b(?:si nyekundu|not red|no red light)\b/i.test(text)) {
+      const language = messageLanguage(text) ?? (/\b(?:my|why|help|after)\b/i.test(text) ? 'en' : 'sw');
+      const answer = businessAdvice.device_warning_light[language];
+      if (answer !== botQuote?.text) return answer;
+    }
     // Short observations belong only to the quoted diagnostic, never to a nearby member.
     if (botQuote) {
       if (asksReminderSetup(text) && systemFrom(botQuote.text) === this.platform && asksSessionNotification(botQuote.text)) {

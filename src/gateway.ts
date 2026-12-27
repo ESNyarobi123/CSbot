@@ -304,6 +304,9 @@ class Session {
     } else {
       text = groupHelp(body, platform, addressedBot);
     }
+    if (!imageMessage && !quotedId && !addressedBot && state.discussion.recentlyAnswered(turn)) {
+      return skip('recently_answered_repeat');
+    }
     if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
     state.discussion.record(turn);
     if (!text) {

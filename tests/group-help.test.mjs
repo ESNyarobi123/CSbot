@@ -522,3 +522,23 @@ test('Pending needs evidence from the right member or quote even when the classi
     assert.match(await ask('Device payment pending?'), /malipo|payments/);
   }
 });
+
+test('group warning lights take priority over generic troubleshooting and repeated posts', async () => {
+  for (const platform of ['wotefy','lubfy']) {
+    const g = new GroupDiscussion(platform);
+    const turn = {member:'a',id:'1',seenAt:1000,text:'Familia wifi yang inawaka nyekundu nisaidie nimechakata akil nmeshndwa , yaan inaamua tu especially device ikizima tyu kuwaka mpka iamue enyew mwenye uzoefu kidgo aniambie'};
+    const ask = text => groupHelp(text,platform,false) ?? g.suggest({...turn,text},undefined,false,async()=>undefined);
+    const answer = await ask(turn.text);
+    assert.match(answer,/alama gani/);
+    assert.match(await ask('My router has a red light after a power cut'),/label or symbol/);
+    assert.doesNotMatch(await ask('My router has no red light, help') ?? '',/label or symbol/);
+    g.record(turn);
+    assert.equal(g.recentlyAnswered({...turn,seenAt:2000}),false);
+    g.record({member:'bot',bot:true,replyingTo:'a',text:answer,id:'2',seenAt:2500});
+    const repeat = {...turn,id:'3',seenAt:85000};
+    assert.ok(g.recentlyAnswered(repeat));
+    assert.equal(g.recentlyAnswered({...repeat,member:'b'}),false);
+    assert.equal(g.recentlyAnswered({...repeat,text:turn.text+' ni LOS'}),false);
+    assert.equal(g.recentlyAnswered({...repeat,seenAt:95000}),false);
+  }
+});
