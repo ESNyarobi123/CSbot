@@ -605,3 +605,14 @@ test('status screenshots need no mention, expose only counts and respect a separ
   }
   assert.equal(groupConnectionStatus(raw+' LubFy','','wotefy'),undefined);
 });
+
+test('unanswered group reviews retain public context and suppress sensitive text and orphan quotes',async()=>{
+  const {groupReviewExcerpts} = await import('../dist/group-help.js');
+  const q = 'Portal inazunguka', quote='Umejaribu simu nyingine?';
+  assert.deepEqual(groupReviewExcerpts(q,quote),{questionExcerpt:q,quotedExcerpt:quote});
+  for(const value of ['OTP 123456','+255 700 000 001','test@example.org','', 'a'.repeat(450)+' 123456','https://example.org']) {
+    assert.equal(groupReviewExcerpts(value,quote).questionExcerpt,undefined);
+    assert.equal(groupReviewExcerpts(value,quote).quotedExcerpt,undefined);
+    assert.equal(groupReviewExcerpts(q,value).quotedExcerpt,undefined);
+  }
+});

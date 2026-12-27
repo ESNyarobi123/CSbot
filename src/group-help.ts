@@ -277,6 +277,16 @@ export function discussionText(value: string) {
   return text.slice(0, 420);
 }
 
+// Apply the privacy check before truncation. Never archive a quote on its own.
+export function groupReviewExcerpts(body: string, quote?: string) {
+  function safe(value: string) {
+    if (/(?:\d[ ().+-]*){6,}|\b(?:password|passcode|pin|otp|nenosiri|mac address|voucher code|code ya vocha)\b/i.test(value)) return;
+    return discussionText(value);
+  }
+  const questionExcerpt = safe(body);
+  return {questionExcerpt, quotedExcerpt: questionExcerpt && quote ? safe(quote) : undefined};
+}
+
 function pendingContext(text: string) {
   const device = /\b(?:vifaa|kifaa|devices?|router|controller|adoption|access point|eap\d*)\b/i.test(text);
   const payment = /\b(?:malipo|payments?|checkout|kulipa|amelipa|nimelipia|transaction|pesa)\b/i.test(text);

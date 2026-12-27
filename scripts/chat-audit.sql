@@ -1,5 +1,5 @@
 -- Run with psql -X -v ON_ERROR_STOP=1. No message bodies, JIDs or phone numbers in output.
--- Inbox timestamps reflect ingestion. Group records cover claimed replies only.
+-- Inbox timestamps reflect ingestion. Group skips cover unhandled conversational turns since migration 034.
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL TIME ZONE 'Africa/Dar_es_Salaam';
 SET LOCAL statement_timeout = '20s';
@@ -50,6 +50,16 @@ SELECT coalesce(a.help_groups->>g.group_jid,'unmapped') AS current_platform,
   count(quoted_excerpt) AS with_quote, max(g.created_at) AS latest_claim
 FROM whatsapp_group_answers g JOIN accounts a ON a.id=g.account_id
 WHERE g.created_at >= date_trunc('week', now()) GROUP BY 1 ORDER BY 1;
+-- Exclude redeliveries that subsequently got an answer. A skip can also be ordinary chatter.
+SELECT s.platform,s.kind,s.reason,s.addressed_bot,count(*) AS skipped,
+  count(s.question_excerpt) AS reviewable, max(s.created_at) AS latest
+FROM whatsapp_group_review_skips s
+WHERE s.created_at >= date_trunc('week', now()) AND NOT EXISTS (
+  SELECT 1 FROM whatsapp_group_answers a WHERE a.account_id=s.account_id
+    AND a.group_jid=s.group_jid AND a.inbound_id=s.inbound_id AND a.sent_at IS NOT NULL
+)
+GROUP BY 1,2,3,4 ORDER BY 1,2,3,4;
+
 -- Submission and delivery are distinct. A missing receipt does not prove failure.
 SELECT origin, CASE WHEN jid LIKE '%@g.us' THEN 'group' ELSE 'direct' END AS destination,
   count(*) AS queued, count(sent_at) AS submitted, count(delivered_at) AS delivered,

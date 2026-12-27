@@ -6,7 +6,7 @@ import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { readLabel } from './product-photo.js';
-import { groupConnectionStatus, groupScreenAllowed, groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
+import { groupReviewExcerpts, groupConnectionStatus, groupScreenAllowed, groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
@@ -319,9 +319,18 @@ class Session {
       const reason = quotedId && !replyToBot ? 'quoted_message_without_supported_contribution'
         : turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution'
         : audioMessage ? 'voice_not_transcribed' : imageMessage ? 'image_without_supported_topic' : 'no_readable_content';
-      const questionExcerpt = discussionText(turn.text);
-      log.info({ account: this.account.id, platform, reason, questionExcerpt,
-        quotedExcerpt: questionExcerpt ? quotedExcerpt : undefined, replyToBot }, 'WhatsApp help group message skipped');
+      const review = groupReviewExcerpts(turn.text, quotedExcerpt);
+      log.info({ account: this.account.id, platform, reason, ...review, replyToBot }, 'WhatsApp help group message skipped');
+      if (reason !== 'no_readable_content') {
+        await db.query(`INSERT INTO whatsapp_group_review_skips
+          (account_id,group_jid,inbound_id,platform,kind,reason,addressed_bot,question_excerpt,quoted_excerpt)
+          SELECT id,$2,$3,$4,$5,$6,$7,$8,$9 FROM accounts
+          WHERE id=$1 AND session_version=$10 AND enabled AND help_groups->>$2=$4
+            AND NOT ($2=ANY(alert_group_jids))
+          ON CONFLICT DO NOTHING`, [this.account.id,jid,id,platform,imageMessage ? 'image' : audioMessage ? 'audio' : 'text',
+            reason,addressedBot,review.questionExcerpt,review.quotedExcerpt,this.account.session_version])
+          .catch(error => log.warn({ code: (error as Error).name }, 'Group skip review unavailable'));
+      }
       return;
     }
     if (this.stopped || this.socket !== socket || Date.now() - receivedAt > 120_000) return skip('processing_window_closed');
