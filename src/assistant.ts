@@ -1188,6 +1188,25 @@ function addressCustomer(outcome: Outcome, conversation: Conversation, greeting:
   outcome.memory.nameAddressedAt = now;
 }
 
+// Only repair a standalone platform choice while the intake is waiting for one.
+function supportChoice(text: string) {
+  if (text.length > 90 || systemFrom(text)) return text;
+  const match = /\b(?:lub[a-z]{1,3}|wo[a-z]{3,5}|wa[a-z]{4})\b/i.exec(text);
+  if (!match) return text;
+  const word = match[0].toLowerCase();
+  const target = word.startsWith('lub') ? 'lubfy' : 'wotefy';
+  const longer = word.length > target.length ? word : target;
+  const shorter = longer === word ? target : word;
+  if (longer.length - shorter.length > 1) return text;
+  const close = [...longer].some((_, i) => {
+    const rest = longer.slice(0,i) + longer.slice(i+1);
+    return rest === (longer.length === shorter.length ? shorter.slice(0,i) + shorter.slice(i+1) : shorter);
+  });
+  if (!close) return text;
+  const corrected = text.replace(match[0], target);
+  return supportSystemAnswer(corrected) ? corrected : text;
+}
+
 export async function respond(
   client: PoolClient, conversation: Conversation, newest: string, history: ChatLine[], onlyDetect = false,
   photo?: IncomingPhoto, voice = false, requestKey?: string,
@@ -1199,7 +1218,9 @@ export async function respond(
   if (withoutRide === '' && !photo) return { body: onlyDetect ? '' : rideShareReceipt(conversation.memory.language),
     memory: conversation.memory };
   const message = withoutRide ?? incoming;
-  const request = restatedCustomerRequest(message) ?? message;
+  const rawRequest = restatedCustomerRequest(message) ?? message;
+  const request = !photo && conversation.memory.support?.waitingFor === 'system'
+    ? supportChoice(rawRequest) : rawRequest;
   const safeHistory = history.flatMap(line => {
     if (line.direction !== 'inbound') return [line];
     const customerText = stripPromotionalNotice(line.body) ?? line.body;

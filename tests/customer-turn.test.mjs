@@ -4818,3 +4818,17 @@ test('expiry comparison switches the topic platform without changing the account
   const changed = await say('Nataka kujua bei ya EAP650',other.memory);
   assert.equal(changed.memory.expiryTopic,undefined);
 });
+
+test('a misspelled answer to the platform question continues the existing support case', async () => {
+  const problem = 'Portal haifunguki kwenye simu';
+  const ask = text => say(text, {support:{waitingFor:'system',problem}});
+  for (const [text,system] of [['lubft','lubfy'],['kwenye luby','lubfy'],['Lufby',''],['Watefy','wotefy'],['natumia wotfy mkuu','wotefy'],['sio lubft',''],['wote',''],['lubft au watefy','']]) {
+    const r = await ask(text);
+    assert.equal(r.memory.support?.system ?? '',system,text);
+    if (system) {
+      assert.equal(r.memory.support.problem,problem);
+      assert.doesNotMatch(r.body,/WoteFy au LubFy/);
+    }
+  }
+  assert.equal((await say('luby')).memory.support?.system,undefined);
+});
