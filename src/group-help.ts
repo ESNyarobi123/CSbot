@@ -314,6 +314,34 @@ export class GroupDiscussion {
     if (turn.bot) this.lastContribution = { text, seenAt: turn.seenAt };
   }
 
+  unclearMedia(turn: GroupTurn, kind: 'image' | 'audio', quotedId?: string, addressed = false) {
+    // Only continue this sender's own open request. A quote takes precedence over proximity.
+    const recent = this.turns.filter(line => line.seenAt <= turn.seenAt && turn.seenAt - line.seenAt < 120_000 &&
+      (line.bot ? line.replyingTo === turn.member : line.member === turn.member));
+    const last = recent.at(-1);
+    const request = last?.bot ? recent.at(-2) : last;
+    const caption = discussionText(turn.text);
+    if (turn.text.trim() && !caption && !/^(@\d+\s*)+$/.test(turn.text.trim())) return;
+    if (caption && (resolved.test(caption) || (systemFrom(caption) && systemFrom(caption) !== this.platform))) return;
+    const seeking = (value: string) => helpRequest.test(value) || supportProblem.test(value);
+    if (!addressed) {
+      if (quotedId || /@\d+/.test(turn.text)) return;
+      if (!caption || !seeking(caption)) {
+        if (!request || request.bot || !seeking(request.text) || resolved.test(request.text) ||
+            (systemFrom(request.text) && systemFrom(request.text) !== this.platform)) return;
+        if (last?.bot && !last.text.includes('?')) return;
+      }
+    }
+    const en = messageLanguage(caption || request?.text || '') === 'en';
+    const reply = kind === 'audio'
+      ? en ? 'I couldn’t make out the voice note. Can you describe the issue briefly without personal details?'
+        : 'Sijasikia vizuri sauti yako. Unaweza kuandika changamoto kwa kifupi bila taarifa binafsi?'
+      : en ? 'I can’t tell what went wrong from the image. What error do you see? Leave out personal details.'
+        : 'Sijaweza kutambua tatizo kwenye picha. Unaona ujumbe gani wa hitilafu? Usiweke taarifa binafsi.';
+    if (last?.bot && last.text === reply) return;
+    return reply;
+  }
+
   isPeerAdvice(turn: GroupTurn, quotedId?: string, addressedBot = false) {
     if (!quotedId || addressedBot) return false;
     const quote = this.turns.find(line => line.id === quotedId && !line.bot && line.member !== turn.member &&

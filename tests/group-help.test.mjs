@@ -643,3 +643,24 @@ test('unlabelled network identifiers are excluded from retained group context',a
   const {discussionText}=await import('../dist/group-help.js');
   for (const text of ['AA:BC:DA:EE:FF:01','Hiki AA-BC-DA-EE-FF-01 kiko pending']) assert.equal(discussionText(text),undefined);
 });
+
+test('unclear media continues only an open request from the same member without a tag', () => {
+  for (const platform of ['lubfy','wotefy']) {
+    const g = new GroupDiscussion(platform);
+    const turn = {member:'a',id:'media',seenAt:2000,text:''};
+    assert.equal(g.unclearMedia(turn,'image'),undefined);
+    g.record({...turn,id:'ask',seenAt:1000,text:'Naomba msaada'});
+    g.record({...turn,id:'bot',member:'bot',bot:true,replyingTo:'a',seenAt:1200,text:'Unahitaji msaada kuhusu nini?'});
+    assert.match(g.unclearMedia(turn,'image'),/picha/);
+    const reply = g.unclearMedia(turn,'audio');
+    assert.match(reply,/sauti/);
+    assert.equal(g.unclearMedia({...turn,member:'b'},'audio'),undefined);
+    assert.equal(g.unclearMedia(turn,'image','peer'),undefined);
+    assert.equal(g.unclearMedia({...turn,seenAt:130000},'audio'),undefined);
+    assert.equal(g.unclearMedia({...turn,text:'PIN 1234'},'image',undefined,true),undefined);
+    g.record({...turn,id:'sent',member:'bot',bot:true,replyingTo:'a',text:reply});
+    assert.equal(g.unclearMedia(turn,'audio'),undefined);
+    g.record({...turn,id:'done',text:'Nimefanikiwa'});
+    assert.equal(g.unclearMedia(turn,'image'),undefined);
+  }
+});

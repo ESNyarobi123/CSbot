@@ -300,8 +300,8 @@ class Session {
         if (!discussionText(heard.text)) return skip('private_voice');
         turn.text = heard.text;
         text = groupHelp(heard.text, platform, addressedBot);
-      } else if (addressedBot) {
-        text = 'Samahani, sijaelewa sauti vizuri. Unaweza kuandika swali lako kwa kifupi hapa?';
+      } else {
+        text = state.discussion.unclearMedia(turn, 'audio', quotedId, addressedBot);
       }
     } else {
       text = groupHelp(body, platform, addressedBot);
@@ -314,6 +314,7 @@ class Session {
       return skip('recently_answered_repeat');
     }
     if (!text) text = await state.discussion.suggest(turn, quotedId, addressedBot);
+    if (!text && imageMessage) text = state.discussion.unclearMedia(turn, 'image', quotedId, addressedBot);
     state.discussion.record(turn);
     if (!text) {
       const reason = quotedId && !replyToBot ? 'quoted_message_without_supported_contribution'
