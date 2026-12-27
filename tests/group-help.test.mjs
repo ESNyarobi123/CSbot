@@ -542,3 +542,20 @@ test('group warning lights take priority over generic troubleshooting and repeat
     assert.equal(g.recentlyAnswered({...repeat,seenAt:95000}),false);
   }
 });
+
+test('phone scope follows the right Wi-Fi diagnosis across group members and quotes', async () => {
+  const { connectivityScopeCheck } = await import('../dist/support.js');
+  const report = 'yaani huwa ni simu hiyo moja tu ndo huwa inaleta ivo simu nyingine zinakubali vizuri ila ikija simu hiyo lazima iwe ivoo';
+  for (const platform of ['lubfy','wotefy']) {
+    const g = new GroupDiscussion(platform);
+    const ask = (text,member='a',quote) => g.suggest({member,text,id:'m',seenAt:2000},quote,false,async()=>undefined);
+    assert.match(await ask(report),/kujiunga na Wi-Fi/);
+    g.record({member:'bot',id:'1',bot:true,replyingTo:'a',text:connectivityScopeCheck(sw=>sw),seenAt:1000});
+    assert.match(await ask(report),/portal/);
+    assert.match(await ask('simu zote'),/WAN/);
+    assert.doesNotMatch(await ask('simu zote','b') ?? '',/WAN/);
+    assert.match(await ask('simu nyingine pia','b','1'),/WAN/);
+    assert.doesNotMatch(await ask('sio simu moja tu simu nyingine zinakubali malipo') ?? '',/portal/);
+    assert.match(await ask('Only one phone fails, other phones work','b'),/join Wi-Fi/);
+  }
+});

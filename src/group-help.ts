@@ -3,7 +3,7 @@ import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
-import { asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
+import { connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
@@ -347,6 +347,17 @@ export class GroupDiscussion {
       return response;
     }
     if (!text) return;
+    const scopePrompt = botQuote && [connectivityScopeCheck(sw => sw), connectivityScopeCheck((_, en) => en)].includes(botQuote.text);
+    if (scopePrompt) {
+      const english = (messageLanguage(text) ?? (/^The phone/.test(botQuote.text) ? 'en' : 'sw')) === 'en';
+      const scope = connectivityScopeAnswer(text, (sw, en) => english ? en : sw);
+      if (scope) return scope;
+    }
+    if (!botQuote && !resolved.test(text) && isolatedPhoneReport(text)) {
+      return /\bphone\b/i.test(text)
+        ? 'Since the other phones work, let’s check that phone first. Does it fail to join Wi-Fi, or does it connect but fail to open websites?'
+        : 'Kwa kuwa simu nyingine zinafanya kazi, tuanze na hiyo moja. Inashindwa kujiunga na Wi-Fi au inaunganishwa lakini haifungui tovuti?';
+    }
     // A visible indicator is already a symptom, even if the classifier asks for a generic step.
     const redIndicator = /\b(?:taa\s+nyekundu|(?:ina|kina|zina)waka\s+(?:taa\s+)?nyekundu|red (?:light|led|indicator)|(?:light|led) (?:is |turns? |blinks? )?red)\b/i;
     if (redIndicator.test(text) && /\b(?:wi-?fi|router|rauta|modem|access point|kifaa|eap\d*)\b/i.test(text) &&

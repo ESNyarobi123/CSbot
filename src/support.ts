@@ -389,10 +389,18 @@ export function intermittentConnectionFollowup(text: string, say: Say) {
     'A weak Wi-Fi signal can contribute to the drops. Compare the connection near the router or AP with the spot where it drops. Does it stay connected near the AP?');
 }
 
+export function isolatedPhoneReport(text: string) {
+  if (/\b(?:sio|si|not|isn.t|malipo|payment|vocha|voucher|sms|otp)\b|[?？]/i.test(text)) return false;
+  return /\bsimu (?:hiyo |hii |ile )?moja tu\b/i.test(text) &&
+    /\bsimu (?:nyingine|zingine) (?:zina(?:kubali|fanya kazi|unganika|connect)|ziko sawa)\b/i.test(text) ||
+    /\b(?:only (?:this|one|that) phone|(?:this|one) phone only)\b/i.test(text) &&
+    /\b(?:other phones|the others|all other phones) (?:work|connect|are fine)\b/i.test(text);
+}
+
 export function connectivityScopeAnswer(text: string, say: Say) {
   const answer = text.trim();
   if (/[?？]/.test(answer)) return;
-  const scope = wifiConnectedWithoutInternet(answer) ? answer.split(/\s+(?:zimeunganishwa|imeunganishwa|are connected|is connected)\b/i, 1)[0] : answer;
+  const scope = isolatedPhoneReport(answer) ? 'simu moja' : wifiConnectedWithoutInternet(answer) ? answer.split(/\s+(?:zimeunganishwa|imeunganishwa|are connected|is connected)\b/i, 1)[0] : answer;
   if (/^(?:ni |tatizo lipo kwa )?(?:simu|kifaa|mteja) (?:hiyo |hicho |huyu )?(?:moja|mmoja|tu)(?: tu)?[.! ]*$/i.test(scope) ||
       /^(?:only )?(?:one|this) (?:phone|device|customer)(?: only)?[.! ]*$/i.test(scope)) return say(
     'Kwa simu hiyo, fungua portal kwenye browser ukiwa kwenye Wi-Fi ya site. Je, portal inaonyesha kifurushi bado kiko Active au inakuomba uingie tena?',
