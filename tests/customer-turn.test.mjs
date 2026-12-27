@@ -5046,3 +5046,41 @@ test('a connection warning is localized before investigating the sign-in page',a
   assert.match((await say('in the browser',structuredClone(ack.memory))).body,/Do not enter/);
   assert.match((await say('Wi-Fi settings',structuredClone(ack.memory))).body,/sign-in page/);
 });
+
+test('withdrawal date ranges keep manual confirmation and model feedback in the same case',async()=>{
+  const history=[];
+  let memory={};
+  const ask=async text=>{
+    const r=await say(text,memory,history);
+    history.push({direction:'inbound',body:text},{direction:'outbound',body:r.body});
+    memory={...r.memory,...(r.handoff?{handoffPending:true}:{})};
+    return r;
+  };
+  await ask('Hi Maadam, I need help with LubFy.');
+  await ask('Pending withdrawal');
+  const detail=await ask('Since December 24 up to day December 25.  Amount is 42000');
+  assert.equal(detail.supportAlert,'payment_review');
+  assert.equal(memory.lastSupport.paymentKind,'withdrawal');
+  assert.equal(memory.lastSupport.system,'lubfy');
+  assert.match(memory.lastSupport.checkResult,/December 24.*December 25.*42000/);
+  assert.doesNotMatch(memory.lastSupport.checkResult,/TZS|2026/);
+  for(const text of ['Is this transaction require mannual confirmation?', 'I think this question is over your memory ability so tell the team to train your model more']){
+    const r=await ask(text);
+    assert.match(r.body,/manual approval.*already has/);
+    assert.doesNotMatch(r.body,/other models|router|clarify|send the date/i);
+    assert.ok(!r.handoff);
+  }
+});
+
+test('manual approval context is scoped to withdrawals and reported periods exclude invalid dates',async()=>{
+  const {paymentDetailsForReview,asksManualApproval}=await import('../dist/payment-help.js');
+  const check=q=>paymentDetailsForReview(q,'pending_withdrawal_details');
+  assert.match(check('From Jan 3, 2026 until January 5, 2026 amount: TZS 40,000'),/Jan 3.*January 5.*TZS 40,000/);
+  assert.equal(check('From Feb 30 to March 1 amount is 5000'),undefined);
+  assert.equal(check('From May 2 to May 3 amount is 1000 PIN 1234'),undefined);
+  assert.equal(asksManualApproval('Does a guest payment need manual approval?'),false);
+  assert.equal(asksManualApproval('Je lazima ithibitishwe na admin?'),true);
+  const r=await say('Does it need manual approval?',{language:'en',dashboardQuestion:'pending_withdrawal_details'});
+  assert.match(r.body,/Send the date and amount/);
+  assert.equal(r.memory.dashboardQuestion,'pending_withdrawal_details');
+});

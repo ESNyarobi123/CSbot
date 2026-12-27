@@ -174,6 +174,27 @@ export function paymentDisputeDetails(text: string) {
   ].filter(Boolean).join(' · ');
 }
 
+// Keep the reported start and end separate. Do not infer a year, currency or approval.
+function reportedWithdrawalPeriod(text: string) {
+  const period = /^(?:since|from) ([a-z]+) (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))? (?:up to(?: (?:to ?)?day)?|until|through|to) ([a-z]+) (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?[., ]+amount(?: is)?[:= ]+((?:(?:TZS|TSH|KES|UGX|USD) ?)?(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?)[.]?$/i.exec(text.trim().replace(/\s+/g,' '));
+  if (!period) return;
+  const months = 'january february march april may june july august september october november december'.split(' ');
+  function date(month: string, day: string, year?: string) {
+    const index = months.findIndex(m => m === month.toLowerCase() || m.slice(0,3) === month.toLowerCase());
+    if (index < 0 || Number(day) < 1 || Number(day) > new Date(Date.UTC(Number(year ?? 2000),index+1,0)).getUTCDate()) return;
+    return [month,day,year].filter(Boolean).join(' ');
+  }
+  const start = date(period[1],period[2],period[3]);
+  const end = date(period[4],period[5],period[6]);
+  if (start && end && /[1-9]/.test(period[7])) return `Tarehe iliyoripotiwa ${start} – ${end} · Kiasi ${period[7]}`;
+}
+
+export function asksManualApproval(text: string) {
+  return /\b(?:man+ual(?:ly)?|kwa mkono|na mtu|na admin|mwenyewe)\b/i.test(text) &&
+    /\b(?:confirm\w*|approv\w*|authori[sz]\w*|\w*thibitish\w*|\w*idhinish\w*)\b/i.test(text) &&
+    !/\b(?:invoice|voucher|vocha|guest|customer|mteja|subscription|order|refund)\b/i.test(text);
+}
+
 export function paymentDetailsForReview(text: string, question?: string) {
   if (question === 'pending_balance_overview') {
     const actual = /\b(?:salio (?:linaloonekana|la sasa)|(?:shown|current) balance)\s*[:=]?\s*((?:TZS|TSH)\s*\d[\d,.]*\b|\d[\d,.]*\s*(?:TZS|TSH)\b)/i.exec(text)?.[1];
@@ -185,6 +206,8 @@ export function paymentDetailsForReview(text: string, question?: string) {
   const details = paymentDisputeDetails(text);
   if (/\bTarehe\b.*\bKiasi\b/.test(details)) return details;
   if (question === 'pending_withdrawal_details') {
+    const period = reportedWithdrawalPeriod(text);
+    if (period) return period;
     const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     const amount = /^(?:TZS|TSH|USD|KES|UGX)\s+\d+(?:,\d{3})*(?:\.\d{1,2})?$/i;
     const date = /^(\d{4}-\d{2}-\d{2})[ T]\d{2}:\d{2}$/;

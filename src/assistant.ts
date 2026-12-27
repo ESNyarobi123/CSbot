@@ -27,7 +27,7 @@ import {
 } from './customer-text.js';
 import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { asksManualApproval, gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1531,6 +1531,25 @@ async function answer(
           'Do you see *Pending* on a guest payment, a withdrawal request, or a device?'),
           memory:{...memory,language,dashboardQuestion:'pending_payment_type'}};
       }
+    }
+    if (!newSite && !photo) {
+      const payout = openWithdrawalCase(memory);
+      const feedback = /\b(?:train|teach|improve|fundish\w*|boresha)\b.{0,45}\b(?:your model|(?:your )?(?:bot|ai|assistant)|modeli yenu)\b|\b(?:your memory ability|you forgot my question)\b/i.test(newest);
+      const tracking = payout || pendingDashboard === 'pending_withdrawal_details';
+      if (tracking && (asksManualApproval(newest) || feedback && previousRequest && asksManualApproval(previousRequest))) {
+        const intro = feedback ? say('Samahani, uliniuliza kuhusu uthibitisho wa ombi la kutoa pesa. ',
+          'Sorry, you asked about confirmation of your withdrawal. ') : '';
+        const review = payout ? say('Timu ina taarifa za ombi lako na inaweza kuhakiki kama hatua yako inahitajika.',
+          'The team already has your withdrawal details and can check whether you need to take any action.')
+          : say('Tuma tarehe na kiasi kama vinavyoonekana kwenye historia ya kutoa pesa ili timu ihakiki.',
+            'Send the date and amount from your withdrawal history so the team can check.');
+        return {body:intro + say('Hali ya Pending pekee haionyeshi kama ombi lako linahitaji mtu kulithibitisha. ',
+          'Pending alone doesn’t tell me whether your withdrawal needs manual approval. ') + review,
+          memory:{...memory,language,dashboardQuestion:pendingDashboard}};
+      }
+      if (feedback) return {body:say('Samahani kwa kukosa kuelewa swali lako. Nimeomba mhudumu apitie mazungumzo haya.',
+        'Sorry I misunderstood your question. I’ve asked a team member to review this conversation.'),
+        memory:{...memory,language},handoff:true,alertTitle:'Mteja anaomba mazungumzo yapitiwe'};
     }
     const converted = !photo && !newSite && await convertedPrices(newest, history, language);
     if (converted) return {body: converted, memory: {...conversation.memory, language}};
