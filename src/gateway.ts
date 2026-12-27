@@ -6,7 +6,7 @@ import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { readLabel } from './product-photo.js';
-import { groupScreenAllowed, groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
+import { groupConnectionStatus, groupScreenAllowed, groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
@@ -278,7 +278,9 @@ class Session {
       const image = await this.readImage(imageMessage);
       const raw = image ? await readLabel(image.bytes).catch(() => '') : '';
       if (!groupScreenAllowed(raw, platform, caption)) return skip('excluded_screen');
-      const issue = groupScreenIssue(raw, platform);
+      text = groupConnectionStatus(raw, caption, platform);
+      if (text && !caption) turn.text = 'Connected / Pending';
+      const issue = !text && groupScreenIssue(raw, platform);
       if (issue) {
         turn.text = caption || issue;
         text = issue === 'Login failed' ? groupImageHelp({kind:'error',confidence:1,summary:'',brand:'',model:'',screenProblem:'login_error'}, caption, platform)

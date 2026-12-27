@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { asksImageMeaning, connectionStatusScreen } from './product-photo.js';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
@@ -104,6 +105,15 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
   if (!issue) return;
   const say = (sw: string, en: string) => messageLanguage(caption) === 'en' ? en : sw;
   return firstSupportStep({ system: platform, problem: issue }, say);
+}
+
+export function groupConnectionStatus(raw: string, caption: string, platform: GroupPlatform) {
+  if (!groupScreenAllowed(raw, platform, caption)) return;
+  // A caption about a different task takes precedence over incidental dashboard tabs.
+  if (caption && !asksImageMeaning(caption) &&
+      !/^(?:(?:hii|hiyo|hapa)\s+)?pending(?:\s+(?:ina maana gani|maana yake nini|means what))?[?!. ]*$/i.test(caption)) return;
+  const english = messageLanguage(caption) === 'en' || /^(?:what|why)\b/i.test(caption);
+  return connectionStatusScreen(raw, (sw, en) => english ? en : sw);
 }
 
 // Keep raw OCR (including any account details) out of history, logs and replies.

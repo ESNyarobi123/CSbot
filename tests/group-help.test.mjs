@@ -587,3 +587,21 @@ test('short IP check answers belong to the quoted question or its recipient',asy
   assert.doesNotMatch(await ask('b')??'',/DHCP/);
   assert.match(await ask('b','check'),/DHCP/);
 });
+
+test('status screenshots need no mention, expose only counts and respect a separate caption',async()=>{
+  const {groupConnectionStatus} = await import('../dist/group-help.js');
+  const raw='All\nConnected (2)\nPending (1)\nBind STATUS SIGNAL RISK\nPrivateSiteName';
+  for(const platform of ['wotefy','lubfy']){
+    for(const caption of ['', 'Hii inasababishwa nanin','Pending maana yake nini?']){
+      const r=groupConnectionStatus(raw,caption,platform);
+      assert.match(r,/Connected \(2\).*Pending \(1\).*haionyeshi sababu/);
+      assert.doesNotMatch(r,/PrivateSiteName|Bind|Controller/);
+    }
+    assert.match(groupConnectionStatus(raw,'Why is this happening?',platform),/doesn’t show why/);
+    for(const caption of ['Nawezaje kuunda vocha?', 'tayari inafanya kazi','OTP 1234'])
+      assert.equal(groupConnectionStatus(raw,caption,platform),undefined);
+    for(const extra of ['OTP','receipt','user@example.org','payment','0712345678'])
+      assert.equal(groupConnectionStatus(raw+' '+extra,'',platform),undefined);
+  }
+  assert.equal(groupConnectionStatus(raw+' LubFy','','wotefy'),undefined);
+});
