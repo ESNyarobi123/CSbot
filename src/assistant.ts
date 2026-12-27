@@ -1,3 +1,4 @@
+import { convertedPrices } from './price-conversion.js';
 import { extraAccountTurn, appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
 import { apReplacement, extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
@@ -1506,6 +1507,8 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const converted = !photo && !newSite && await convertedPrices(newest, history, language);
+    if (converted) return {body: converted, memory: {...conversation.memory, language}};
     const caption = newest.replace(/\[WhatsApp (?:album|image)\]/gi, '').trim();
     const pointing = /^(?:hii hapa|hiyo hapo|hii|this one|here|☝️?)[.! ]*$/iu.test(caption);
     const priorPrompt = !newSite && memory.support?.waitingFor === 'check' && memory.support.problem && missingGuestSignIn(memory.support.problem)
