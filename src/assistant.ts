@@ -8,7 +8,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
@@ -1512,6 +1512,23 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const bindingContext = !newSite && previousRequest && bindingQuestion(previousRequest) &&
+      (!lastReply?.occurred_at || Date.now()-lastReply.occurred_at.getTime() < 30*60_000);
+    if (bindingQuestion(newest) || bindingContext && (photo || supportSystemAnswer(newest))) {
+      const platform = systemFrom(newest) || (bindingContext && systemFrom(previousRequest!)) ||
+        memory.support?.system || memory.systemInUse || memory.system || confirmedSystemInHistory(history);
+      if (platform === 'wotefy') {
+        const image = photo && ('count' in photo ? photo.images?.[0] : photo);
+        const visible = image && await readPhotoText(image.base64);
+        if (!photo || visible && /\bbinding\b/i.test(visible) && systemFrom(visible) !== 'lubfy') {
+          const sw = !memory.preferredLanguage && /\b(?:nini|nn|maana|inasaidia)\b/i.test(newest);
+          return {body: bindingHelp(sw ? line => line : say,visible),memory:{...memory,language:sw?'sw':language,systemInUse:platform}};
+        }
+      } else if (!platform && !photo) {
+        return {body:say('Unaona Binding kwenye WoteFy, LubFy au mipangilio ya router?',
+          'Do you see Binding in WoteFy, LubFy or the router settings?'),memory:{...memory,language}};
+      }
+    }
     const setup = memory.packageSetup;
     delete memory.packageSetup;
     const freshSetup = setup && Date.now() - setup.requestedAt < 30 * 60_000 && !newSite ? setup : undefined;

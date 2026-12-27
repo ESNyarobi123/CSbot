@@ -711,3 +711,18 @@ export function guestPaymentCheck(platform: string, say: (sw: string, en: string
   return say('Kuonekana kwenye Wi-Fi pekee hakuthibitishi malipo. Linganisha rekodi ya malipo au vocha na kifaa cha mteja. Unatumia WoteFy au LubFy?',
     'Being connected to Wi-Fi alone does not prove payment. Compare the device with the payment or voucher record. Are you using WoteFy or LubFy?');
 }
+
+// WoteFy client binding is distinct from adopting an access point.
+export function bindingQuestion(text: string) {
+  return /\bbinding\b/i.test(text) && /\b(?:nini|nn|maana|inasaidia|inafanya|kazi|inatumika|what|mean|purpose|used for)\b/i.test(text) &&
+    !/\b(?:ip binding|dhcp|arp|account binding)\b/i.test(text);
+}
+
+export function bindingHelp(say: Say, screen?: string) {
+  if (screen && /\bbypass\b/i.test(screen) && /\bpackage\b/i.test(screen) && /\bexpired\b/i.test(screen)) return say(
+    (/\bpending\b/i.test(screen) ? '*Pending* ni hali ya muunganisho wa kifaa. ' : '') + '*Bypass* huruhusu kifaa kutumia Wi-Fi bila kupitia portal wakati kifurushi kiko hai. *Expired* inaonyesha kifurushi kilichoonekana kimeisha. Hakiki kifaa husika na muda wa kifurushi chake kabla ya kufanya mabadiliko.',
+    (/\bpending\b/i.test(screen) ? '*Pending* is a device connection status. ' : '') + '*Bypass* lets a device use Wi-Fi without the portal while its package is active. *Expired* means the displayed package has ended. Check the intended device and its package duration before making changes.');
+  return say(
+    'Kwenye WoteFy, *Binding* huweka kanuni ya kutumia Wi-Fi kwa kifaa maalumu kupitia anwani yake ya MAC. Kwa mfano, TV iliyowekwa *Bypass* inaweza kuruka portal wakati kifurushi chake kiko hai. *Normal* hutumia portal na *Block* huzuia kifaa.',
+    'In WoteFy, *Binding* sets an access rule for a device using its MAC address. For example, a TV on *Bypass* can skip the portal while its package is active. *Normal* uses the portal and *Block* denies access.');
+}

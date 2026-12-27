@@ -5216,3 +5216,15 @@ test('short requests for the next step follow the actual case state without a se
   }
   assert.doesNotMatch((await say('Natakiwa kufanya nn')).body,/subiri jibu|foleni/);
 });
+
+test('binding question uses the confirmed platform and reads the package state separately',async()=>{
+  const {bindingHelp}=await import('../dist/dashboard-help.js');
+  const text='Hii option ya binding ni nini';
+  const first=await say(text,{support:{system:'wotefy',waitingFor:'problem'},language:'en'});
+  assert.match(first.body,/WoteFy.*MAC.*Bypass.*Normal.*Block/);
+  assert.ok(!first.handoff);
+  assert.match((await say(text)).body,/WoteFy.*LubFy.*router/);
+  assert.doesNotMatch((await say('What is IP binding on my router?',{systemInUse:'wotefy'})).body,/Bypass/);
+  assert.match(bindingHelp(sw=>sw,'Binding Pending BYPASS PACKAGE expired'),/Expired.*kimeisha/);
+  assert.doesNotMatch(bindingHelp(sw=>sw,'Binding Pending BYPASS PACKAGE'),/Expired/);
+});

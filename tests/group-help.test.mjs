@@ -616,3 +616,17 @@ test('unanswered group reviews retain public context and suppress sensitive text
     assert.equal(groupReviewExcerpts(q,value).quotedExcerpt,undefined);
   }
 });
+
+test('WoteFy client Binding help stays scoped to the right platform',()=>{
+  assert.match(groupHelp('What does binding mean?','wotefy',false),/MAC.*Bypass/);
+  assert.equal(groupHelp('Hii option ya binding ni nini','lubfy',false),undefined);
+});
+
+test('client binding screen does not expose device identifiers or suggest adopting the access point',async()=>{
+  const {groupConnectionStatus}=await import('../dist/group-help.js');
+  const raw='Binding Pending AA:BB:CC:DD:EE:FF Bypass PACKAGE expired';
+  const r=groupConnectionStatus(raw,'','wotefy');
+  assert.match(r,/Pending.*Bypass.*Expired/);
+  assert.doesNotMatch(r,/AA:BB|Controller/);
+  assert.equal(groupConnectionStatus(raw,'','lubfy'),undefined);
+});

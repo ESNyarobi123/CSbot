@@ -3,7 +3,7 @@ import { asksImageMeaning, connectionStatusScreen } from './product-photo.js';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
-import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
+import { bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
 import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
@@ -53,6 +53,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  if (platform === 'wotefy' && bindingQuestion(text)) return bindingHelp(say);
   if ((question || addressedBot || requestingAction) && asksSessionNotification(text)) return sessionNotificationHelp(platform, say);
   if (asksGuestPaymentCheck(text)) return guestPaymentCheck(platform, say);
   if ((question || requestingAction || addressedBot) && complimentaryVoucher(text)) {
@@ -109,6 +110,10 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
 
 export function groupConnectionStatus(raw: string, caption: string, platform: GroupPlatform) {
   if (!groupScreenAllowed(raw, platform, caption)) return;
+  if (platform === 'wotefy' && /\bbinding\b/i.test(raw) && /\bbypass\b/i.test(raw) &&
+      (!caption || bindingQuestion(caption) || asksImageMeaning(caption))) {
+    return bindingHelp((sw,en) => messageLanguage(caption) === 'en' ? en : sw, raw);
+  }
   // A caption about a different task takes precedence over incidental dashboard tabs.
   if (caption && !asksImageMeaning(caption) &&
       !/^(?:(?:hii|hiyo|hapa)\s+)?pending(?:\s+(?:ina maana gani|maana yake nini|means what))?[?!. ]*$/i.test(caption)) return;
