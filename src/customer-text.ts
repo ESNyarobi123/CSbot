@@ -534,12 +534,17 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
     if (/\b(?:habari|mambo|vipi|niaje|salama|hujambo|sijambo|shikamoo|usiku mwema|(?:uko|mko)\s+(?:poa|safi|vizuri))\b/.test(greeting)) return 'sw';
     if (/\b(?:good night|hello)\b/.test(greeting)) return 'en';
   }
+  // The support link can supply the English prefix independently of the sender's language.
+  const content = text.replace(/^(?:hi|hello)[, ]+(?:(?:ss[ -]?domada|wote[ -]?fy|lub[ -]?fy)\s+)?support[,!: ]+i need help with\b[\s:,.-]*/i, '');
+  const prefilled = content !== text;
+  text = content;
   const sw = swMarkers.test(text) || powerCycle.test(text) ||
-    /\b(?:nmetoa|mda mrefu|(?:shida|tatizo) (?:nin|nn))\b/i.test(text);
+    /\b(?:nmetoa|nimetoa|nilitoa|najaribu|ninajaribu|nashindwa|inakataa|imekataa|kutoa (?:pesa|fedha|h?ela)|mda mrefu|(?:shida|tatizo) (?:nin|nn))\b/i.test(text);
   const en = enMarkers.test(text) ||
     /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?(?:use|have)\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
   if (sw && !en) return 'sw';
   if (en && !sw) return 'en';
+  if (prefilled && !sw && !en) return 'en';
   return undefined;
 }
 

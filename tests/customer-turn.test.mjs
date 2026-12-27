@@ -4872,3 +4872,34 @@ test('voucher reconciliation compares entries with payments, preserving time evi
   assert.equal(voucherSalesMismatch('The dashboard shows two voucher sales but the seller says one'),true);
   assert.equal(voucherSalesMismatch('Nataka kuuza vocha mbili lakini sijui bei'),false);
 });
+
+test('a support greeting does not lock the language or turn a withdrawal into a guest payment',async()=>{
+  let memory={language:'sw',support:{waitingFor:'system',problem:'Malipo yanakwama'}};
+  const history=[];
+  const ask=async text=>{
+    const r=await say(text,memory,history);
+    memory=r.memory;
+    history.push({direction:'inbound',body:text},{direction:'outbound',body:r.body});
+    return r.body;
+  };
+  await ask('Hi SSDomada support, I need help with:');
+  assert.match(await ask('Najaribu kutoa pesa inakataa'),/historia ya kutoa pesa.*linakataliwa/);
+  assert.equal(memory.language,'sw');
+  assert.equal(memory.system,'wotefy');
+  assert.match(await ask('Nimetoa pesa Jana mpka sasa hajafika'),/Withdrawals.*Tarehe.*Kiasi/);
+  assert.equal(memory.dashboardQuestion,'pending_withdrawal_details');
+  assert.match(await ask('Nauliza kwani mteja akijihudumia mwenyewe kwenye kifurushi Cha 500 kinaakataa shida nini'),/WoteFy.*malipo/);
+  assert.notEqual(memory.dashboardQuestion,'pending_withdrawal_details');
+});
+
+test('withdrawal failures distinguish unsent requests from missing payouts and preserve explicit language',async()=>{
+  const {pendingWithdrawalTurn}=await import('../dist/payment-help.js');
+  const {messageLanguage}=await import('../dist/customer-text.js');
+  assert.equal(messageLanguage('Hi LubFy support, I need help with: Ninajaribu kutoa hela inagoma'),'sw');
+  assert.equal(pendingWithdrawalTurn('Nilitoa fedha hazijafika'),'report');
+  assert.equal(pendingWithdrawalTurn('Nimetoa pesa lakini SMS haijafika'),undefined);
+  assert.equal(pendingWithdrawalTurn('Mteja ananunua vocha inakataa'),undefined);
+  const r=await say('Nashindwa kutoa hela',{preferredLanguage:'en',system:'lubfy'});
+  assert.match(r.body,/withdrawal history.*rejected/);
+  assert.doesNotMatch(r.body,/Pending/);
+});

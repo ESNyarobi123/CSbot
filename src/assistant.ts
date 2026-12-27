@@ -2305,6 +2305,7 @@ async function answer(
     if (!photo && supportIntroductionOnly(newest)) {
       const existing = memory.support ?? (memory.handoffPending ? memory.lastSupport : undefined);
       const system = systemFrom(newest) || existing?.system || memory.systemInUse || '';
+      if (system && memory.support && !memory.support.system) memory.support = { ...memory.support, system };
       if (!existing?.problem) {
         memory.support = { ...memory.support, system: system || undefined, waitingFor: 'problem' };
       }
@@ -2806,6 +2807,12 @@ async function answer(
         help.withdrawal ? 'pending_withdrawal_details' : 'pending_payment_details';
       if (system) memory.system = system;
       if (help.withdrawal) {
+        if (withdrawalStatus === 'attempt_failed') {
+          return { body: say(
+            'Unapojaribu kutoa pesa, ombi linaonekana kwenye historia ya kutoa pesa au linakataliwa kabla ya hapo? Kama kuna ujumbe wa hitilafu, niandikie maneno yake tu bila PIN au OTP.',
+            'Does the withdrawal appear in your withdrawal history, or is it rejected before that? Share just the error wording, without a PIN or OTP.'),
+            memory: { ...memory, language } };
+        }
         const destinationConcern = payoutDestinationReported || recoveredDestinationConcern || withdrawalDestinationConcern(newest);
         if (destinationConcern) memory.withdrawalDestinationConcern = true;
         if (withdrawalObservations.debited || withdrawalObservations.noSms) memory.withdrawalObservations = withdrawalObservations;

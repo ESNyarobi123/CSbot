@@ -31,6 +31,10 @@ export function withdrawalDestinationConcern(text: string) {
 export function pendingWithdrawalTurn(text: string, question?: string, photo = false, completedPreviously = false) {
   text = text.replace(/\bnk?metoa\b/gi, 'nimetoa').replace(/\b(?:ha|a)?ija(fika|ingia)\b/gi, 'haija$1');
   if (/\b(?:sms|otp|ujumbe)\s+(?:bado\s+)?haija(?:ingia|fika)\b|\bhaija(?:ingia|fika)\s+(?:sms|otp|ujumbe)\b/i.test(text)) return;
+  if (/\b(?:nimetoa|nilitoa|nimeshatoa|tumetoa)\s+(?:pesa|fedha|salio|h?ela)\b/i.test(text) &&
+      !/\b(?:sms|otp|ujumbe|mteja|mtu)\b/i.test(text)) {
+    text = text.replace(/\b(?:ha|hazi)ja(fika|ingia)\b/gi, 'haija$1');
+  }
   const ongoing = question === 'pending_withdrawal_details';
   if (/\bkutoa\s+(?:(?:hiyo|hizo|ile|zile) )?(?:pesa|fedha|h?ela)\b/i.test(text) &&
       /\b(?:imekaa|zimekaa|imekwama|zimekwama|imechelewa|zimechelewa)\b/i.test(text) &&
@@ -52,6 +56,9 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
       !/\b(?:vocha|vouchers?|checkout)\b/i.test(text)) return 'delay_question';
   if (reportedWithdrawal && (late || pendingFunds.test(text))) return 'report';
   if (withdrawal.test(text) && (late || correctsPayment.test(text) || (ongoing && pendingFunds.test(text)))) return 'report';
+  if (/\b(?:kutoa (?:pesa|h?ela|salio|fedha)|withdraw(?:al|ing)?|payout)\b/i.test(text) &&
+      /\b(?:ina(?:goma|kataa)|imekataa|nashindwa|failed|rejected|declined|keeps failing)\b/i.test(text) &&
+      !/\b(?:sms|otp|pin|vocha|voucher|checkout|already paid|nimelipa)\b/i.test(text)) return 'attempt_failed';
   if (!ongoing) return;
   const followUp = text.trim().replace(/\s+/g, ' ');
   if (/^(?:(?:ko|kwahiyo|kwa hiyo)\s+)?nifafanue\s+(?:(?:ki)?vipi?|namna gani)\b/i.test(followUp) &&
