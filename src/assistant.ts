@@ -23,7 +23,7 @@ import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackP
 import { config } from './config.js';
 import {
   missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
-  referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
+  addressAcquisitionFailed, referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
 import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
@@ -1571,6 +1571,13 @@ async function answer(
       memory.support = { system: platform || undefined, problem, waitingFor: 'check', checkInstruction: body,
         portalLinkPending: platform ? undefined : true, evidenceMediaId: screenshotMediaId(photo) ?? priorPrompt?.evidenceMediaId };
       return { body, memory: { ...memory, language } };
+    }
+    if (!photo && addressAcquisitionFailed(newest)) {
+      const system = systemFrom(newest) || memory.support?.system || memory.systemInUse || memory.system;
+      const problem = newest.slice(0,500);
+      const body = firstSupportStep({system,problem:newest},say)!;
+      memory.support = {system,problem,waitingFor:'check',checkInstruction:body};
+      return {body,memory:{...memory,language}};
     }
     const observation = !newSite && !photo && joinObservation(newest, memory.support, say);
     if (observation) return { body:observation.body, memory:{...memory,language,support:observation.support} };
@@ -5720,7 +5727,8 @@ async function answer(
     if (!platform) memory.dashboardQuestion = 'connected_clients_platform';
     return result(guestPaymentCheck(platform || '', say));
   }
-  const clarificationLoop = lastReply?.direction === 'outbound' &&
+  const recentReply = !lastReply?.occurred_at || Date.now() - lastReply.occurred_at.getTime() < 30 * 60_000;
+  const clarificationLoop = recentReply && lastReply?.direction === 'outbound' &&
     /^(?:Nataka nijibu swali lako vizuri|I want to answer your question accurately)/i.test(lastReply.body);
   const requestsAgent = /\b(?:connect(?:ion)? me (?:to|with) (?:a |the )?(?:real )?(?:man|person|agent|human)|naomba (?:kuongea na )?mhudumu|no (?:any )?help provided|hatuelewani|unaelewa unachojibu|kila muda niwe nafafanua)\b/i.test(newest);
   // Preserve the existing support case on frustration, even after a generic fallback.
@@ -5747,7 +5755,7 @@ async function answer(
   }
   if (requestsAgent || (clarificationLoop && previousRequest && newest.trim().length > 2 &&
       !/^(?:ok(?:ay)?|asante|thanks|sawa|ndio|ndiyo|yes|no)[.! ]*$/i.test(newest.trim()))) {
-    memory.documentSummary = [previousRequest, newest].filter(Boolean).join(' · ').slice(-500);
+    memory.documentSummary = [recentReply && previousRequest, newest].filter(Boolean).join(' · ').slice(-500);
     return result(say('Nimepeleka mazungumzo yetu kwa mhudumu ili akusaidie hapa. Huhitaji kurudia maelezo uliyotuma.',
       'I’ve passed our conversation to a team member. You don’t need to repeat what you already shared.'),
       { handoff: true, alertTitle: 'Mteja anahitaji msaada wa mhudumu' });

@@ -1,4 +1,4 @@
-import { emailOf, emailPattern, platformSelection, smallTalkOnly, supportQuestion, symptomOf, systemFrom, systemLabel, wifiConnectedWithoutInternet, withoutSystemNames } from './customer-text.js';
+import { addressAcquisitionFailed, emailOf, emailPattern, platformSelection, smallTalkOnly, supportQuestion, symptomOf, systemFrom, systemLabel, wifiConnectedWithoutInternet, withoutSystemNames } from './customer-text.js';
 import type { Conversation } from './store.js';
 
 type Intake = NonNullable<Conversation['memory']['support']>;
@@ -10,7 +10,7 @@ const sameAccountEmail = /^(?:email|imeli|barua pepe)(?:\s+(?:yangu|yang))?\s+(?
 const noSystemName = /\b(?:sijui (?:ni )?(?:mfumo|upi|gani)|sikumbuki (?:mfumo|jina)|not sure which|don.t know (?:which|the system))\b/i;
 
 export function supportIntroductionOnly(text: string) {
-  const intro = /^(?:(?:hi|hello|hey|habari|mambo)(?:\s+[\p{L}\p{N}_-]{2,24}(?=[,.!]))?[,.! ]+)?(?:(?:(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\s+)?support[,.! ]+)?(?:i\s+(?:need|would like)\s+(?:help|assistance)(?:\s+with)?|(?:nahitaji|naomba)\s+msaada(?:\s+kuhusu\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy))?)\b/iu.exec(text.trim());
+  const intro = /^(?:(?:hi|hello|hey|habari|mambo)(?:\s+[\p{L}\p{N}_-]{2,24}(?=[,.!]))?[,.! ]+)?(?:(?:(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\s+)?support[,.! ]+)?(?:i\s+(?:need|would like)\s+(?:help|assistance)(?:\s+with)?|(?:na(?:h?itaj[i]?|omba))\s+msa+da(?:\s+kuhusu\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy))?)\b/iu.exec(text.trim());
   if (!intro) return false;
   const rest = text.trim().slice(intro[0].length).replace(/^[\s:,.!?–—-]+/, '');
   // A dangling subject or first-person verb does not describe what went wrong.
@@ -705,6 +705,9 @@ export function firstSupportStep(
   support: NonNullable<Conversation['memory']['support']>,
   say: (sw: string, en: string) => string,
 ): string | undefined {
+  if (addressAcquisitionFailed(support.problem ?? '')) return say(
+    'Simu inakwama kupata anwani ya IP kabla ya kufika kwenye ukurasa wa malipo. Subiri kujaribu kulipa tena. Ukiwa hapo hapo, simu nyingine inaunganishwa na Wi-Fi hiyo na kufungua ukurasa wa kuingia?',
+    'Your phone is getting stuck while requesting an IP address, before the payment page. Hold off on paying again. Can another phone in the same spot join that Wi-Fi and open the sign-in page?');
   if (voucherSalesMismatch(support.problem ?? '')) return say(
     'Rekodi ya vocha pekee haithibitishi malipo. Kwenye site na tarehe husika, linganisha muda wa kila vocha na malipo aliyopokea muuzaji. Je, tofauti unaiona kwenye orodha ya vocha au kwenye ripoti ya mauzo? Usitume misimbo ya vocha.',
     'A voucher entry alone does not prove payment. Compare each voucher time with the payments the seller received for the same site and date. Is the discrepancy in the voucher list or the sales report? Keep voucher codes private.');

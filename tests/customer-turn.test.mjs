@@ -5122,3 +5122,33 @@ test('frustration about an open portal case preserves evidence and flags work im
   const resolved = await say('Nashindwa kufanya kazi',{...memory,supportUpdate:{status:'resolved'}});
   assert.doesNotMatch(resolved.body,/bado liko wazi/);
 });
+
+test('returning shorthand greetings and help requests do not escalate stale clarification',async()=>{
+  const history = [
+    {direction:'inbound',body:'Nisaidie wateja wanasunbua'},
+    {direction:'outbound',body:'Nataka nijibu swali lako vizuri. Unaweza kufafanua sehemu unayotaka nieleze?',occurred_at:new Date(Date.now()-11*86400000)},
+  ];
+  const hello = await say('Vp kiongoz',{},history);
+  assert.ok(!hello.handoff);
+  assert.match(hello.body,/poa|karibu|nikusaidie/i);
+  for (const text of ['Naitaj msada','Nahitaji msaada','Naomba msada mkuu']) {
+    const r = await say(text,hello.memory,[...history,{direction:'inbound',body:'Vp kiongoz'},{direction:'outbound',body:hello.body}]);
+    assert.ok(!r.handoff);
+    assert.match(r.body,/kinachotokea/);
+  }
+  assert.ok(!(await say('Hii hapa',{},history)).handoff);
+  const agent = await say('Naomba mhudumu',{},history);
+  assert.ok(agent.handoff);
+  assert.doesNotMatch(agent.memory.documentSummary ?? '',/wanasunbua/);
+});
+
+test('a phone stuck obtaining IP before voucher checkout needs Wi-Fi support, not a sale',async()=>{
+  for(const text of ['I bought a voucher for 500 for 6 hours and my time finished. Now I want to buy again, but my phone is stuck on "Obtaining IP address" then shows "Saved". I tried to forget the network and reconnect. Please help me, I want to pay again.',
+    'Nataka kulipa tena lakini simu inakwama kwenye obtaining IP address','My WiFi shows IP configuration failure']) {
+    const r = await say(text,{systemInUse:'lubfy'});
+    assert.match(r.body,/IP/);
+    assert.match(r.body,/simu nyingine|another phone/);
+    assert.equal(r.memory.support?.system,'lubfy');
+    assert.ok(!r.handoff && r.stage!=='ready_to_pay');
+  }
+});

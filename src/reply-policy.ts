@@ -12,6 +12,7 @@ export function unrelatedChat(text: string) {
 const salutation = /^(?:kaka|dada|mkuu|boss|bro|brother|chief|mzee|mambo|habari|vipi|sasa|hello|hi|hey|shikamoo|salama|poa|safi|nzuri|asante|thanks|sawa|ok)(?:[ ,]+(?:yako|yenu|zenu|za|tu|je|sana|basi|aisee|dah|there|kaka|dada|mkuu|boss|bro|ndugu|vipi|mambo|habari|poa|safi|nzuri|salama))*[.!? ]*$/i;
 
 export interface ReplyHistoryLine {
+  occurred_at?: Date;
   direction: 'inbound' | 'outbound';
   body: string;
 }

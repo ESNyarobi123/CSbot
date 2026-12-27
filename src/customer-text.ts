@@ -156,7 +156,14 @@ export function guestAuthorizationWithoutDebit(text: string) {
   return guest && noDebit && authorized && !/\b(?:subscription|withdrawal|kutoa pesa|refund|invoice)\b/i.test(text);
 }
 
+export function addressAcquisitionFailed(text: string) {
+  const line = text.replace(/\s+/g,' ');
+  return /\b(?:failed to (?:obtain|get) (?:an? )?ip address|ip (?:address )?(?:configuration failure|allocation failed)|(?:haipati|inashindwa kupata) ip(?: address)?|(?:stuck|kwama|imekwama|inakwama|inaishia|inabaki).{0,45}obtaining (?:an? )?ip address|obtaining ip address.{0,60}(?:saved|failed|inagoma))\b/i.test(line) &&
+    !/\b(?:now connected|now working|imeunganishwa sasa|sasa imekubali)\b/i.test(line);
+}
+
 export function symptomOf(text: string) {
+  if (addressAcquisitionFailed(text)) return 'wifi_join';
   if (guestAuthorizationWithoutDebit(text)) return 'guest_checkout_failure';
   if (/^(?:vocha (?:yangu |hii )?(?:inakataa|haikubali|imekataliwa)|(?:my |the )?voucher (?:is )?(?:rejected|invalid))[.!? ]*$/i.test(text.trim())) return 'voucher_redemption';
   const line = text.replace(/\n/g, ' ');
@@ -432,7 +439,7 @@ export function normalizedSmallTalk(text: string) {
   return text.toLowerCase().replace(/\b(?:hbar|habar|habali)\b/g, 'habari')
     .replace(/\bmamb\b/g, 'mambo').replace(/\b(?:vp|vpp|vip)\b/g, 'vipi')
     .replace(/\b(?:pow|powa)\b/g, 'poa').replace(/\b(?:usku|usik)\b/g, 'usiku')
-    .replace(/\b(?:kiongozi|bosi|kamanda|tajiri|mheshimiwa)\b/g, 'mkuu')
+    .replace(/\b(?:kiongoz[i]?|bosi|kamanda|tajiri|mheshimiwa)\b/g, 'mkuu')
     .replace(/\boky\b/g, 'okay').replace(/\bkwema\b/g, 'salama').replace(/\bhellow\b/g, 'hello');
 }
 

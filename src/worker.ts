@@ -209,7 +209,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         message.body = body;
         hasRideShare = true;
       }
-      const history = (await client.query<{ id: string; direction: 'inbound' | 'outbound'; actor: string; body: string }>(`SELECT id,direction,actor,body
+      const history = (await client.query<{ id: string; direction: 'inbound' | 'outbound'; actor: string; body: string; occurred_at: Date }>(`SELECT id,direction,actor,body,occurred_at
         FROM messages WHERE conversation_id=$1 AND processing='done'
         AND occurred_at <= $2 ORDER BY occurred_at DESC,id DESC LIMIT 16`,
       [conversationId, new Date(Math.max(...pending.map(message => message.occurred_at.getTime())))])).rows
