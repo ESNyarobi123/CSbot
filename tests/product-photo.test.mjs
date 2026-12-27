@@ -190,3 +190,17 @@ test('unlabelled screen issues ask for the platform while preserving the observa
   assert.equal(supportPhotoInquiry('Nimelipa, hii risiti', { support: { waitingFor: 'problem' } }), false);
   assert.equal(supportPhotoInquiry('Hapa inagoma', {}), true);
 });
+
+test('causal captions and device tabs use visible status without guessing the fault', async () => {
+  const {asksImageMeaning,connectionStatusScreen} = await import('../dist/product-photo.js');
+  for (const text of ['Hii inasababishwa nanin','Hili linasababishwa na nini?', 'What caused this?', 'Why is this happening?'])
+    assert.ok(asksImageMeaning(text),text);
+  assert.equal(asksImageMeaning('Bei hii inasababishwa na nini?'),false);
+  const screen='All\nConnected (2)\nPending (1)\nBind STATUS SIGNAL RISK';
+  const reply=connectionStatusScreen(screen,sw=>sw);
+  assert.match(reply,/Connected \(2\).*Pending \(1\).*haionyeshi sababu/);
+  assert.doesNotMatch(reply,/stika|Controller|malipo/);
+  assert.match(connectionStatusScreen('Devices signal Pending ( 3 ) Connected (0)',(_,en)=>en),/Pending \(3\)/);
+  for(const text of [screen+' payment',screen.replace('Pending (1)','Pending (0)'), 'Pending (1) Connected (2)'])
+    assert.equal(connectionStatusScreen(text,sw=>sw),undefined);
+});

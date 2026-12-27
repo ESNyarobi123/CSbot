@@ -218,8 +218,22 @@ export function referencesImageContext(text: string) {
     /\b(?:nabonyeza|bonyeza|tap|click)\b.{0,25}\b(?:hapo|apo|there)\b/i.test(text);
 }
 
+export function connectionStatusScreen(text: string | undefined, say: Say) {
+  const line = text?.replace(/\s+/g, ' ');
+  if (!line || !/\bsignal\b/i.test(line) || !/\b(?:bind|risk|devices?|access points?)\b/i.test(line) ||
+      /\b(?:payment|withdrawal|invoice|receipt|malipo|muamala)\b/i.test(line)) return;
+  const connected = /\bconnected\s*\(\s*(\d{1,4})\s*\)/i.exec(line)?.[1];
+  const pending = /\bpending\s*\(\s*(\d{1,4})\s*\)/i.exec(line)?.[1];
+  if (!connected || !pending || !Number(pending)) return;
+  return say(
+    `Picha inaonyesha *Connected (${connected})* na *Pending (${pending})*. Pending ina maana kuna hatua bado haijakamilika. Picha hii pekee haionyeshi sababu. Ukifungua *Pending*, unaona ujumbe gani? Ficha taarifa za kuingia.`,
+    `The screenshot shows *Connected (${connected})* and *Pending (${pending})*. Pending means a step is incomplete. This view alone doesn’t show why. What message appears when you open *Pending*? Keep login details private.`);
+}
+
 export function asksImageMeaning(text: string) {
   const caption = text.replace(/\[WhatsApp (?:image|album)\]/gi, '').trim();
+  if (/^(?:(?:hii|hili|hiyo|hilo|hivi|tatizo hili|hali hii)\s+)?(?:ina(?:sababishwa|tokana)|lina(?:sababishwa|tokana)|husababishwa)\s+na\s*nin[i]?(?:\s+(?:mkuu|kaka))?[.!? ]*$/i.test(caption) ||
+      /^(?:what(?:'s| is)? caus(?:es|ing|ed) (?:this|that)|why (?:is this happening|does this happen))[.!? ]*$/i.test(caption)) return true;
   // The unnamed object is supplied by the attachment. A named question
   // such as "Wi-Fi billing ina maana gani?" stays a text question.
   return /^(?:(?:ikiwa|ikiwa ni|ikionyesha|kama)\s+)?(?:hivi|hii|hiyo|hiki|hicho|hili|hilo|picha hii|kwenye picha)\s+(?:ina\s*maana gani|inamaanisha nini|inaonyesha nini|ni nini|ni kitu gani|inaeleza nini)(?:\s+(?:mkuu|kaka|boss|tafadhali))?[.!? ]*$/i.test(caption) ||
@@ -483,6 +497,8 @@ export async function explainAttachedImage(
     if (withdrawalPendingScreen(visible)) return { memory, body: say(
       'Picha inaonyesha ombi la kutoa pesa liko *Pending*. Hali hiyo inaonyesha ombi bado linasubiri kuchakatwa au kuthibitishwa.',
       'The screenshot shows a withdrawal marked *Pending*. That means the request is still awaiting processing or confirmation.') };
+    const connectionStatus = connectionStatusScreen(visible, say);
+    if (connectionStatus) return { memory, body: connectionStatus };
     const fleet = fleetSnapshotFromText(visible);
     if (fleet) return fleetSnapshotReply(fleet, memory, say, caption, image.mediaId);
     const screen = supportScreenFromText(visible);
