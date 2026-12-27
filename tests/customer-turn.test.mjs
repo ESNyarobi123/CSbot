@@ -4987,3 +4987,33 @@ test('an ambiguous yes does not select the client platform or restart device ide
   assert.equal(ack.memory.dashboardQuestion,'connected_clients_platform');
   assert.match((await say('LubFy',ack.memory)).body,/\*Clients\*/);
 });
+
+test('gateway changes confirm uncertain names and keep direction through short answers',async()=>{
+  const context={language:'sw',handoffPending:true,lastSupport:{system:'lubfy',problem:'mteja aungi'}};
+  const pending=await say('inasoma sana pendeng muda mrefu',context);
+  assert.match(pending.body,/malipo ya mteja.*kifaa/);
+  assert.match((await say('kifaa',structuredClone(pending.memory))).body,/LubFy.*modeli/);
+  assert.match((await say('malipo ya mteja',structuredClone(pending.memory))).body,/historia ya malipo/);
+  assert.match((await say('kutoa pesa',structuredClone(pending.memory))).body,/Wallet/);
+  const change=await say('ndio nataka  nibadilishiwe baada ya famipay mpaka snep',pending.memory);
+  assert.match(change.body,/FimiPay kwenda Snippe\?/);
+  assert.doesNotMatch(change.body,/Packages|Test/);
+  const guide=await say('nielekeze',change.memory);
+  assert.match(guide.body,/Payment gateways.*FimiPay kwenda Snippe/);
+  const yes=await say('Ndio mkuu',guide.memory);
+  assert.match(yes.body,/LubFy.*Snippe.*Test.*FimiPay/);
+  assert.match((await say('haipo',structuredClone(yes.memory))).body,/Acha FimiPay/);
+  assert.match((await say('naiona',structuredClone(yes.memory))).body,/Chagua Snippe/);
+  const other=await say('Natengenezaje vocha kwenye WoteFy?',guide.memory);
+  assert.equal(other.memory.gatewaySwitch,undefined);
+  assert.doesNotMatch(other.body,/Snippe/);
+});
+
+test('gateway switch distinguishes source, target, and platform from changes to packages',async()=>{
+  const first=await say('How can I switch from ZenoPay to AzamPay?',{language:'en'});
+  assert.match(first.body,/ZenoPay to AzamPay.*WoteFy or LubFy/);
+  assert.match((await say('WoteFy',first.memory)).body,/WoteFy.*AzamPay.*Test.*ZenoPay/);
+  assert.match((await say('Nataka kubadili nitumie Snippe badala ya FimiPay kwenye LubFy')).body,/LubFy.*Snippe.*Test.*FimiPay/);
+  const other=await say('Nataka kubadili kifurushi kutoka FimiPay kwenda Snippe');
+  assert.equal(other.memory.gatewaySwitch,undefined);
+});

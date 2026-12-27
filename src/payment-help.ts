@@ -433,13 +433,70 @@ export function paymentHelp(
 }
 
 const gatewayNames: Record<string, string> = {
-  azampay: 'AzamPay', zenopay: 'ZenoPay', dalipay: 'DaliPay', fimipay: 'FimiPay', palmpesa: 'PalmPesa',
+  azampay: 'AzamPay', zenopay: 'ZenoPay', dalipay: 'DaliPay', fimipay: 'FimiPay', snippe: 'Snippe', palmpesa: 'PalmPesa',
 };
+
+// Keep uncertain spellings local to the confirmation flow. Never change account settings.
+export function gatewayChange(text: string, memory: Conversation['memory'], say: Say) {
+  const prior = memory.gatewaySwitch;
+  delete memory.gatewaySwitch;
+  const line = text.trim().replace(/\s+/g, ' ');
+  const system = systemFrom(line) || memory.support?.system || memory.systemInUse || memory.system ||
+    (memory.handoffPending ? memory.lastSupport?.system : undefined);
+  const guide = /^(?:nielekeze|nifanyeje|hatua gani|how|show me|guide me)(?: mkuu| please)?[?.! ]*$/i.test(line);
+  const yes = /^(?:ndio|ndiyo|yes|correct|sahihi)(?:[ ,]+(?:mkuu|kaka|nielekeze|sawa|please|guide me))*[.! ]*$/i.test(line);
+  if (prior?.checkingList && !systemFrom(line)) {
+    if (/^(?:sioni|haipo|hapana|no|not listed|i can.t see it)[.! ]*$/i.test(line)) {
+      return say(`Acha ${prior.from} kama ilivyo. Kama ${prior.to} haipo, timu itahitaji kuhakiki upatikanaji wake kwa akaunti yako. Usitume funguo za API.`,
+        `Keep ${prior.from} unchanged. If ${prior.to} is missing, the team will need to verify its availability for your account. Keep API keys private.`);
+    }
+    if (yes || guide || /^(?:ipo|naiona|it.s listed)[.! ]*$/i.test(line)) {
+      return say(`Chagua ${prior.to}. Jaza taarifa za mtoa huduma kwenye fomu pekee, kisha chagua *Test*. Inaonyesha matokeo gani? Usitume funguo za API.`,
+        `Select ${prior.to}. Enter the provider credentials only in the form and choose *Test*. What result do you see? Keep API keys private.`);
+    }
+  }
+  let change = prior && (guide || yes || supportSystemAnswer(line)) ? prior : undefined;
+  if (!change) {
+    if (!/\b(?:\w*badili\w*|\w*hamia|switch|change|move|replace)\b/i.test(line) ||
+        /\b(?:withdraw\w*|refund|kutoa pesa|nimelipa|password|nenosiri|package|kifurushi|namba|number|api key)\b/i.test(line)) return;
+    const providers = [...line.matchAll(/\b(?:(?:azam|zeno|dali|fimi|fami)[ -]?pay|palm[ -]?pesa|snippe|snep)\b/gi)];
+    if (providers.length !== 2) return;
+    const [a,b] = providers;
+    const direction = line.slice(a.index!+a[0].length,b.index).trim();
+    if (!/^(?:mpaka|kwenda|hadi|to|with|badala ya|instead of)$/i.test(direction)) return;
+    const aliases:Record<string,string> = {famipay:'FimiPay',snep:'Snippe'};
+    const keys = providers.map(p=>p[0].toLowerCase().replace(/[ -]/g,''));
+    const names = keys.map(key=>gatewayNames[key] || aliases[key]);
+    if (/^(?:badala ya|instead of)$/i.test(direction)) names.reverse();
+    if (!names[0] || !names[1] || names[0] === names[1]) return;
+    change = {from:names[0],to:names[1],system:system || undefined,confirm:keys.some(key=>Boolean(aliases[key]))};
+  } else {
+    change = {...change, system:systemFrom(line) || change.system, confirm:change.confirm && !yes};
+  }
+  delete memory.gatewaySetup;
+  delete memory.dashboardQuestion;
+  const {from,to}=change;
+  if (change.confirm) {
+    memory.gatewaySwitch = change;
+    const intro = guide ? say('Fungua *Settings → Payment gateways* uangalie majina yaliyopo. ', 'Open *Settings → Payment gateways* to check the listed names. ') : '';
+    return intro + say(`Unamaanisha kubadili njia ya malipo kutoka ${from} kwenda ${to}?`,
+      `Do you mean switching the payment gateway from ${from} to ${to}?`);
+  }
+  if (!change.system) {
+    memory.gatewaySwitch = change;
+    return say(`Unataka kubadili ${from} kwenda ${to} kwenye WoteFy au LubFy?`,`Are you switching from ${from} to ${to} on WoteFy or LubFy?`);
+  }
+  memory.system = change.system;
+  memory.gatewaySwitch = {...change,checkingList:true};
+  const label = systemLabel(change.system);
+  return say(`Kwenye ${label}, fungua *Settings → Payment gateways*. Angalia kama ${to} ipo kwenye orodha. Ikiwa ipo, ijaze na uijaribu kwa *Test* kabla ya kuacha ${from}. Usitume funguo za API hapa. Unaiona ${to}?`,
+    `In ${label}, open *Settings → Payment gateways*. If ${to} is listed, configure it there and use *Test* before switching away from ${from}. Keep API keys private. Is ${to} listed?`);
+}
 
 export function gatewaySetup(text: string, memory: Conversation['memory'], say: Say, fromSettings: boolean) {
   const pending = memory.gatewaySetup;
   delete memory.gatewaySetup;
-  const provider = /\b(?:(?:azam|zeno|dali|fimi)[ -]?pay|palm[ -]?pesa)\b/i.exec(text)?.[0];
+  const provider = /\b(?:(?:azam|zeno|dali|fimi)[ -]?pay|palm[ -]?pesa|snippe)\b/i.exec(text)?.[0];
   const named = provider && gatewayNames[provider.toLowerCase().replace(/[ -]/g,'')];
   const setup = /\b(?:(?:ku|ni|na|nina|nita|tu|mna|naweza)?(?:i)?ung(?:a|anisha|anishe|anishaje)|(?:ku|ni|na)?(?:i)?ongez[ae]|kuweka|nawekaje|connect|link|integrate|configure|add|setup|set up)\b/i.test(text);
   const context = fromSettings && provider && text.trim().replace(/[.! ]+$/, '') === provider;

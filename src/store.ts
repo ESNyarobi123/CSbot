@@ -42,6 +42,7 @@ export interface Conversation {
     expiryPlatformPending?: true;
     expiryTopic?: 'wotefy' | 'lubfy';
     gatewaySetup?: string;
+    gatewaySwitch?: { from: string; to: string; system?: 'wotefy' | 'lubfy'; confirm: boolean; checkingList?: boolean };
     paymentSettingsPending?: true;
     paymentHelp?: import('./payment-help.js').PaymentHelpContext;
     preferredName?: string;

@@ -27,7 +27,7 @@ import {
 } from './customer-text.js';
 import { voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1089,8 +1089,13 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
   if (!photo && !(accepting && (conversation.memory.documentRequest?.order || recovered))) {
     const language = conversation.memory.preferredLanguage ?? messageLanguage(newest) ?? conversation.memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
-    const greeting = openingGreeting(newest);
     const quote = conversation.memory;
+    if (!onlyDetect && !photo && quote.gatewaySwitch && smallTalkOnly(newest)) {
+      const memory = {...quote, language};
+      const answer = gatewayChange(newest, memory, say);
+      if (answer) return {body:answer, memory};
+    }
+    const greeting = openingGreeting(newest);
     const location = !onlyDetect && !quote.survey && replyToLocationQuestion(newest, history.at(-1));
     if (location) return { body: say(`Asante. Nimeelewa kuwa uko ${location}.`, `Thanks. I understand you’re in ${location}.`),
       memory: { ...quote, language, replyStatus: 'answered' } };
@@ -1507,6 +1512,26 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (photo || newSite) delete memory.gatewaySwitch;
+    else {
+      const change = gatewayChange(newest, memory, say);
+      if (change) return { body: change, memory: { ...memory, language } };
+      if (pendingDashboard === 'pending_payment_type' && memory.lastSupport?.system &&
+          /^(?:(?:ni|kwenye|hali ya|the|on the) )*(?:kifaa|device|router|access point)[.! ]*$/i.test(newest.trim())) {
+        const issue = { system: memory.lastSupport.system, problem: say('Kifaa kiko pending', 'Device is pending') };
+        const body = firstSupportStep(issue, say);
+        if (body) {
+          delete memory.dashboardQuestion;
+          return {body, memory:{...memory, language, support:{...issue, waitingFor:'check', checkInstruction:body}}};
+        }
+      }
+      if (!pendingDashboard && !memory.support && memory.handoffPending && memory.lastSupport?.system &&
+          /^(?:(?:inasoma|inaonyesha|imekaa|bado|sana|iko|still|shows?)\s+)*(?:pend[ie]ng)(?:\s+(?:mu?da mrefu|sana|for a long time))*[.!? ]*$/i.test(newest.trim())) {
+        return {body:say('Unaona *Pending* kwenye malipo ya mteja, ombi la kutoa pesa au hali ya kifaa?',
+          'Do you see *Pending* on a guest payment, a withdrawal request, or a device?'),
+          memory:{...memory,language,dashboardQuestion:'pending_payment_type'}};
+      }
+    }
     const converted = !photo && !newSite && await convertedPrices(newest, history, language);
     if (converted) return {body: converted, memory: {...conversation.memory, language}};
     const caption = newest.replace(/\[WhatsApp (?:album|image)\]/gi, '').trim();
