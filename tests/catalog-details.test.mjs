@@ -734,3 +734,17 @@ test('a range-only follow-up after a photo avoids sending a full product card', 
   assert.match(r.body,/mita/);
   assert.doesNotMatch(r.body,/Brand:|TZS|Category:/);
 });
+
+test('show Omada again means a fresh brand list, and a legacy role choice keeps that brand',async()=>{
+  const body='Unitumie Vifaa vyenu vya OMADA nione kwa mara nyingine';
+  const first=await respond(client,conversation({language:'sw'}),body,[]);
+  const follow=await respond(client,conversation({language:'sw'}),'Kusambaza wifi.',[
+    {direction:'inbound',body},{direction:'outbound',body:'Tunaweza kuangalia chaguo nyingine. Unatafuta kifaa cha kusambaza Wi-Fi au router ya kuunganisha intaneti?'},
+  ]);
+  for(const r of [first,follow]){
+    assert.match(r.body,/EAP 110/);
+    assert.match(r.body,/EAP 650/);
+    assert.doesNotMatch(r.body,/COMFLAST|RUIJIE|CAT 6/);
+    assert.ok(!r.imageUrl);
+  }
+});

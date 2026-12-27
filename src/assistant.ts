@@ -4030,14 +4030,22 @@ async function answer(
     !modelQuery(newest) && !requestedBrand(newest);
   const previousApQuestion = referringToAp || coverageShopping && !requestedBrand(newest) ? recentCustomerRequest(history) : undefined;
   const priorBrand = previousApQuestion && requestedBrand(previousApQuestion)?.exec(previousApQuestion)?.[0];
+  const choosingRole = lastReply?.direction === 'outbound' &&
+    /(?:kusambaza Wi-Fi au router|spread Wi-Fi or a router)/i.test(lastReply.body) &&
+    (!lastReply.occurred_at || Date.now()-lastReply.occurred_at.getTime() < 30*60_000);
+  const roleChoice = choosingRole && /^(?:(?:kifaa cha |ya |kwa )?kusambaza wi[ -]?fi|spread wi[ -]?fi|access point|ap)[.! ]*$/i.test(newest.trim())
+    ? 'access point' : choosingRole && /^(?:router|rauta|gateway)[.! ]*$/i.test(newest.trim()) ? 'router' : undefined;
+  const roleBrand = roleChoice && previousRequest && requestedBrand(previousRequest)?.exec(previousRequest)?.[0];
+  const relist = /\b(?:kwa mara nyingine|tena|again|once more)\b/i.test(newest) &&
+    /\b(?:unitumie|nitumie|nione|nionyeshe|nioneshe|show|send|list)\b/i.test(newest);
   const brandText = memory.productOptions?.length && /^(?:(?:za|ya|by|from)\s+)?to[ -]?link[.!? ]*$/i.test(newest.trim())
-    ? 'TP Link' : priorBrand ? `${newest} ${priorBrand}` : newest;
+    ? 'TP Link' : roleBrand ? `${newest} ${roleBrand}` : priorBrand ? `${newest} ${priorBrand}` : newest;
   const statedBrand = requestedBrand(brandText);
   const brandName = statedBrand?.exec(brandText)?.[0];
   const namesEquipment = /\b(?:devices?|kifaa|vifaa|modeli?|models|routers?|APs?|access points?|equipment|switch(?:es)?)\b/i.test(newest);
   const listsBrandModels = Boolean(brandName) && /\b(?:aina|orodha|models?|modeli|types|options|list)\b/i.test(newest);
-  const browsingBrand = (namesEquipment || listsBrandModels) && !modelQuery(newest) &&
-    /\b(?:mnazouza|mnazouzia|mnazo|[um]lizo\s*na\s*zo|nipe|nionyeshe|nioneshe|zilizo stock|show me|give me|do you (?:sell|stock|carry)|you (?:sell|stock|carry))\b/i.test(newest);
+  const browsingBrand = (namesEquipment || listsBrandModels) && !modelQuery(newest) && (relist ||
+    /\b(?:mnazouza|mnazouzia|mnazo|[um]lizo\s*na\s*zo|nipe|nionyeshe|nioneshe|zilizo stock|show me|give me|do you (?:sell|stock|carry)|you (?:sell|stock|carry))\b/i.test(newest));
   const brandListPhotos = listsBrandModels && browsingBrand &&
     (asksForProductPhoto(newest) || /\b(?:na|and)\s+(?:picha|photos?|images?|pictures?)\b/i.test(newest)) &&
     !/\b(?:bila|sitaki|usitume|without|no|don.t send)\s+(?:the\s+)?(?:picha|photos?|images?|pictures?)\b/i.test(newest);
@@ -4057,10 +4065,10 @@ async function answer(
     /\b(?:kubwa|kikubwa|yenye nguvu|stronger|bigger|more powerful)\b/i.test(newest) &&
     (Boolean(brandName) || namesEquipment || /\b(?:zaidi|kuliko|hio|hiyo|hicho|than that)\b/i.test(newest)) &&
     !/\b(?:eneo|bajeti|nyumba|ukumbi|gharama|kifurushi|plan|site|router|switch|waya|picha)\b/i.test(newest);
-  const browsingAlternatives = !rememberedCoverage && !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
+  const browsingAlternatives = !relist && !rememberedCoverage && !onlyDetect && !photo && !supportQuestion(newest) && !quotationWords.test(newest) &&
     !serviceQuestion(newest) && !modelQuery(newest) &&
-    (upgrade || wantsLowerPrice || otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
-    (memory.product || memory.optionQuery || namesEquipment);
+    (roleChoice || upgrade || wantsLowerPrice || otherDevices || otherEquipmentPhoto.test(newest) || (!memory.product && memory.optionQuery && moreModelsWords.test(newest))) &&
+    (roleChoice || memory.product || memory.optionQuery || namesEquipment);
   const choosingDevice = memory.documentRequest && !memory.documentRequest.product && !memory.documentRequest.order &&
     !photo && !quotationWords.test(newest) && !namesNewDevice(newest) && (deviceQuery(newest) || siteRequirement(newest).hotspot);
   const bundle = memory.installationQuote;
@@ -4220,7 +4228,7 @@ async function answer(
     (equipmentForSystem || generalEquipmentRequest || inventoryRequest);
   const decision = rememberedCoverage ? { ...detected, intent: 'product' as const, query: 'access point' }
     : selectedOption ? { ...detected, intent: 'product' as const, query: selectedOption.name }
-    : brandFilter ? { ...detected, intent: 'product' as const, query: brandFilter }
+    : brandFilter ? { ...detected, intent: 'product' as const, query: /^omada$/i.test(brandFilter) ? 'TP LINK' : brandFilter }
     : devicePrice && (devicePriceQuery || memory.product) ? { ...detected, intent: 'product' as const, query: devicePriceQuery || '' }
     : stockModel ? { ...detected, intent: 'product' as const, query: stockModel }
     : browsingAlternatives ? { ...detected, intent: 'product' as const, query: '' }
@@ -4357,7 +4365,7 @@ async function answer(
       return result(say(`Unalinganisha na ${memory.product?.name}. `, `Compared with ${memory.product?.name}, `) + upgradeQuestion);
     }
     const current = memory.product;
-    let category = deviceQuery(newest) || catalogueDeviceCategory(current?.name ?? '') || memory.optionQuery;
+    let category = roleChoice || deviceQuery(newest) || catalogueDeviceCategory(current?.name ?? '') || memory.optionQuery;
     let reference: Awaited<ReturnType<typeof readProduct>>['product'] | undefined;
     let search;
     try {
@@ -4370,7 +4378,7 @@ async function answer(
         // POS can file routers under their brand or Gateway. The full listing
         // covers those rows even when there are no results for the word router.
         search = category === 'router' && !useBrandQuery
-          ? await catalog('', 60) : await searchProducts(useBrandQuery ? brandName : category, 60);
+          ? await catalog('', 60) : await searchProducts(useBrandQuery ? /^omada$/i.test(brandName) ? 'TP LINK' : brandName : category, 60);
       }
     } catch (error) {
       return commercialUnavailable(error, 'Sijaweza kukagua chaguo nyingine kwa sasa.', 'I couldn’t check other choices right now.');
