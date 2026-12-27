@@ -214,17 +214,28 @@ export function requestsHumanReply(text: string) {
   return /\b(?:sitaki (?:ku(?:jibiwa|saidiwa) na )?(?:ai|bot)|(?:nataka|nahitaji|naomba) (?:ku(?:ongea|zungumza) na |nijibiwe na )(?:mhudumu|mtu|binadamu)|(?:speak|talk) to (?:a |an )?(?:human|real person|human agent))\b/i.test(text);
 }
 
+function asksNextCaseStep(text: string) {
+  if (/^(?:sasa )?(?:(?:natakiwa|nahitaji|napaswa) kufanya|nifanye) (?:nn|nini|kitu gani)(?: sasa)?[?!. ]*$/i.test(text)) return 'sw';
+  if (/^what (?:do i (?:need to )?|should i )do (?:next|now)[?!. ]*$/i.test(text)) return 'en';
+}
+
 export function supportFeedbackLanguage(text: string): 'sw' | 'en' | undefined {
   const line = text.trim().replace(/\s+/g, ' ');
   const swahili = line.replace(/(?:\s+(?:mkuu|kaka|boss|tafadhali|hapa|bado))*[.!? ]*$/i, '');
+  if (/^(?:bado )?na(?:subir[i]?|ngo[jy]a) (?:timu (?:inipe (?:majibu|jibu|mrejesho)|i(?:ni)?jibu)|(?:majibu|jibu|mrejesho) (?:ya|la|wa) timu)$/i.test(swahili)) return 'sw';
+  if (/^(?:i(?:.m| am) )?(?:still )?waiting for (?:the |your )?(?:support )?team(?: to (?:reply|respond)|.s (?:response|reply|update))[.!? ]*$/i.test(line)) return 'en';
   if (/^(?:(?:mbona|mbn|kwanini|kwa nini|bado)\s+)*(?:(?:si(?:ja)?(?:pata|pew[ia]|ona)|hamjatoa|hamnipi)\s+(?:feedback|mrejesho|majibu|jibu|taarifa)|sijahudumiwa|sijasaidi(?:ka|wa)|sijapata (?:msaada|jibu)|hamja(?:ni)?jibu|hamnijibu|(?:ni?li(?:sha)?|nimesha)(?:wa|ku)?(?:ambia|eleza|ripoti)(?:\s+kuhusu)?\s+(?:(?:hii|hiyo|ile|hili)\s+)?(?:tatizo|shida|kesi|issue|ishu)(?:\s+(?:yangu|hii|hilo|hiyo))?)$/i.test(swahili)) return 'sw';
   if (/^(?:(?:still\s+)?(?:no (?:feedback|update|reply)(?: yet)?|(?:i )?haven.t (?:heard back|received (?:a |any )?(?:reply|feedback|update))(?: yet)?)|(?:i )?already (?:reported|explained|told you about) (?:the |this |my )?(?:issue|problem|case))[.!? ]*$/i.test(line)) return 'en';
 }
 
 export function supportProgress(text: string, memory: Conversation['memory'], say: Say) {
   const support = memory.support ?? memory.lastSupport;
-  const asksFeedback = supportFeedbackLanguage(text);
   const tracked = Boolean(memory.handoffPending || memory.supportUpdate);
+  const nextStep = tracked && !memory.support?.waitingFor && asksNextCaseStep(text.trim().replace(/\s+/g,' '));
+  const asksFeedback = supportFeedbackLanguage(text) || nextStep;
+  if (nextStep && memory.handoffPending && !memory.supportUpdate) return say(
+    'Kwa sasa subiri jibu la timu hapa. Huhitaji kutuma ombi jipya. Ukiona mabadiliko au ujumbe mpya wa hitilafu, tuandikie hapa.',
+    'For now, wait for the team’s reply here. You don’t need to open another request. If anything changes or a new error appears, tell us here.');
   if (!support?.problem && !(asksFeedback && tracked)) return;
   if (memory.handoffPending && memory.lastSupport?.problem && memory.supportUpdate?.status !== 'resolved' &&
       /^(?:(?:hili |hilo )?(?:tatizo )?linatokana na nini|hii (?:shida|hitilafu) inatokana na nini|what(?:'s| is) causing (?:it|this|the issue)|what caused (?:it|this))[.!? ]*$/i.test(text.trim())) {

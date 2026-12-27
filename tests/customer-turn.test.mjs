@@ -5200,3 +5200,19 @@ test('self-service package creation is separate from editing and unrelated quest
   assert.match(change.body,/Generate vouchers/);
   assert.equal(change.memory.packageSetup,undefined);
 });
+
+test('short requests for the next step follow the actual case state without a second handoff',async()=>{
+  const lastSupport={problem:'Portal ya malipo haifunguki',system:'wotefy'};
+  const memory={handoffPending:true,lastSupport,language:'sw'};
+  for(const [question,match] of [['Natakiwa kufanya nn',/subiri jibu/],['Nasubir timu inipe majibu',/foleni/],['Bado nasubiri majibu ya timu mkuu',/foleni/],['I am waiting for the team to respond',/queue/]]) {
+    const result=await say(question,structuredClone(memory));
+    assert.match(result.body,match);
+    assert.ok(!result.handoff && !result.notify);
+    assert.deepEqual(result.memory.lastSupport,lastSupport);
+  }
+  for(const [status,match] of [['progress',/inaendelea/],['details',/taarifa za ziada/],['resolved',/imefungwa/],['awaiting_confirmation',/inafanya kazi/]]) {
+    const r=await say('Natakiwa kufanya nini sasa?',{...memory,supportUpdate:{status}});
+    assert.match(r.body,match);
+  }
+  assert.doesNotMatch((await say('Natakiwa kufanya nn')).body,/subiri jibu|foleni/);
+});
