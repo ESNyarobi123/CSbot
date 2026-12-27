@@ -1670,7 +1670,7 @@ async function answer(
         'Sorry for the confusion. I’ve passed the issue to a team member. The guest approved payment but wasn’t charged. You don’t need to repeat the details.'),
         memory:{...memory,language},handoff:true,supportAlert:'handoff'};
     }
-    const debitReply = !newSite && !photo && guestDebitTurn(newest, memory, say);
+    const debitReply = !newSite && guestDebitTurn(caption, memory, say, screenshotMediaId(photo));
     if (debitReply) return {body:debitReply, memory:{...memory, language}};
     const intakeState = memory.support;
     const explicitSystem = systemFrom(newest);

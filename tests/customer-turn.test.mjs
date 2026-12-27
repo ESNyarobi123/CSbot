@@ -4933,3 +4933,30 @@ test('guest payment diagnosis avoids storing PINs and ignores unrelated sales an
   for (const text of ['Customer entered PIN but withdrawal was not debited','The guest entered a PIN and was charged','How much is a TP-Link router?'])
     assert.equal(guestDebitTurn(text,memory,en),undefined);
 });
+
+test('guest package failure progresses from loading to a captioned authorization issue and a late platform answer',async()=>{
+  let memory={language:'sw',facts:{equipment:'Omada'}};
+  const history=[];
+  const ask=async(text,photo)=>{
+    const r=await customerTurn(client,chat(memory),text,history,false,photo);
+    assert.ok(!r.handoff);
+    assert.doesNotMatch(r.body,/subscription ya mfumo|bundle ya vifaa|jina la ukurasa/);
+    history.push({direction:'inbound',body:text},{direction:'outbound',body:r.body});
+    memory=r.memory;
+    return r.body;
+  };
+  assert.match(await ask('Kuna changamoto ya malipo ya huduma mbona wateja wangu wanakwama kulipia vifurushi?'),/ombi la kuthibitisha/);
+  assert.match(await ask('Kifurushi cha mteja yaani mteja anapolipia Kifurushi mfumo Hau Comfam inaishia kulod tu'),/kupakia.*kabla.*baada/);
+  const caption='Inaishia hapo tu mteja akiingiza pini Hela haikatwi kwake wala hapati intaneti mimi sielewe shida ni mtandao au maananikiuuza Vocha inaconect ila automatic ndo inakataa';
+  const {symptomOf}=await import('../dist/customer-text.js');
+  assert.equal(symptomOf(caption),'guest_checkout_failure');
+  assert.equal(symptomOf('Vocha inakataa'),'voucher_redemption');
+  assert.equal(symptomOf('Mteja akiingiza vocha inakataa'),'voucher_redemption');
+  assert.match(await ask(caption,{count:1,images:[{mediaId:'77'}]}),/vocha inafanya kazi.*Pending.*Failed/);
+  await ask('Hakuna ujumbe naouona zaidi ya hivyo');
+  assert.match(await ask('Kwenye WoteFy'),/WoteFy.*historia ya malipo/);
+  assert.equal(memory.support.evidenceMediaId,'77');
+  assert.equal(memory.support.system,'wotefy');
+  assert.match(memory.support.problem,/haijakatwa/);
+  assert.equal(memory.dashboardQuestion,'pending_payment_details');
+});

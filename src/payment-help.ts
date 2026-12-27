@@ -1,4 +1,4 @@
-import { supportQuestion, symptomOf, systemFrom, systemLabel } from './customer-text.js';
+import { guestAuthorizationWithoutDebit, supportQuestion, symptomOf, systemFrom, systemLabel } from './customer-text.js';
 import { supportSystemAnswer } from './support.js';
 import { money } from './pos.js';
 import type { Conversation } from './store.js';
@@ -464,24 +464,44 @@ export function gatewaySetup(text: string, memory: Conversation['memory'], say: 
 }
 
 /** The guest already reached authorization. Do not restart checkout or infer a debit. */
-export function guestDebitTurn(text: string, memory: Conversation['memory'], say: Say) {
+export function guestDebitTurn(text: string, memory: Conversation['memory'], say: Say, evidenceMediaId?: string) {
   const system = systemFrom(text);
-  const guest = /\b(?:mteja|wateja|kifurushi|vocha|guest|customer|voucher|package)\b/i.test(text);
-  const noDebit = /\b(?:haukatwi|haikatwi|hazikatwi|haijakatwa|hazijakatwa|hajakatwa|hakatwi|hakukatwa|(?:not|wasn.t|isn.t) (?:charged|debited|deducted)|no (?:money|funds) (?:was |were )?(?:deducted|debited))\b/i.test(text);
-  const authorized = /\b(?:akiingiza|ameingiza|wakiingiza|baada ya|akiweka|ameweka|entered|entering|enters|after)\b.{0,28}\bpin\b|\b(?:confirmed|approved|amethibitisha) (?:the )?(?:payment|prompt|malipo)\b/i.test(text);
   const support = memory.support;
-  if (guest && noDebit && authorized && !/\b(?:subscription|withdrawal|kutoa pesa|refund|invoice)\b/i.test(text)) {
+  if (guestAuthorizationWithoutDebit(text)) {
     // Keep a description, not the user's PIN or account details.
     const networks = [...new Set((text.match(/\b(?:mixx?(?: by (?:yas|ya))?|airtel(?: money)?|m-?pesa|halopesa|tigo pesa)\b/gi) ?? [])
       .map(name => /^mix/i.test(name) ? 'Mixx' : name))];
     const problem = say('Mteja amethibitisha malipo lakini pesa haijakatwa.', 'Guest approved the payment but was not charged.') +
       (networks.length ? ' (' + networks.join(', ') + ')' : '');
-    const body = say(
+    const manualWorks = /\b(?:vocha|voucher)\b.{0,20}\b(?:ina[ck]on+ect|inafanya kazi|works?)\b/i.test(text);
+    const contrast = manualWorks ? say('Kwa kuwa vocha inafanya kazi, tuangalie malipo ya moja kwa moja. ', 'Since vouchers work, let’s check automatic payments. ') : '';
+    const body = contrast + say(
       'Mteja tayari ameingiza PIN lakini pesa haijakatwa. Kwenye historia ya malipo, muamala unaonyesha Pending, Failed au haupo kabisa? Usitume PIN. Kama bado unasubiri, usirudie malipo.',
       'The guest approved payment but wasn’t charged. Does the payment history show Pending, Failed, or no entry? Keep the PIN private and avoid another payment while one is pending.');
     memory.support = {system:system || support?.system || memory.systemInUse || memory.system ||
-      (memory.handoffPending ? memory.lastSupport?.system : undefined), problem, waitingFor:'check', checkInstruction:body, guestDebitCheck:true};
+      (memory.handoffPending ? memory.lastSupport?.system : undefined), problem:contrast + problem, evidenceMediaId, waitingFor:'check', checkInstruction:body, guestDebitCheck:true};
     memory.dashboardQuestion = 'pending_payment_details';
+    return body;
+  }
+  if (support?.guestDebitCheck && system && supportSystemAnswer(text) && (!support.system || system === support.system)) {
+    const label = systemLabel(system);
+    const body = say(
+      `Kwenye ${label}, angalia historia ya malipo ya site husika. Unaona jaribio la mteja kwa muda na kiasi hicho, au hakuna rekodi? Usitume PIN.`,
+      `In ${label}, check the payment history for that site. Is there an entry matching the time and amount of the guest’s attempt, or no record? Keep the PIN private.`);
+    memory.support = {...support, system, checkInstruction:body};
+    memory.dashboardQuestion = 'pending_payment_details';
+    return body;
+  }
+  if (support?.waitingFor === 'check' && !support.guestDebitCheck && voucherCheckoutContext(text,support) &&
+      /\b(?:ku(?:load|lod)|inaload|inazunguka|loading|spinning)\b/i.test(text) &&
+      !/\b(?:haiji|haliji|haifiki|halifiki|never|imekatwa|charged|withdrawal|subscription)\b/i.test(text) &&
+      symptomOf(text) === 'guest_checkout_failure') {
+    const body = say(
+      'Ukurasa unaendelea kupakia. Hilo linatokea kabla ya ombi la kuingiza PIN kufika kwenye simu ya mteja au baada ya mteja kuthibitisha? Usitume PIN.',
+      'The page keeps loading. Is that before the prompt reaches the guest’s phone or after the guest approves payment? Keep the PIN private.');
+    if (support.checkInstruction === body) return;
+    memory.support = {...support,system:system || support.system,checkInstruction:body,
+      evidenceMediaId:evidenceMediaId ?? support.evidenceMediaId};
     return body;
   }
   if (!support?.guestDebitCheck || system && support.system && system !== support.system ||

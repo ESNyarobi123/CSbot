@@ -149,7 +149,16 @@ export function earlyPackageDisconnect(text: string) {
     duration.test(text) && payment.test(text) && /\b(?:week[s]?|wiki|siku|days?|hours?|saa|mwezi|months?)\b/i.test(text));
 }
 
+export function guestAuthorizationWithoutDebit(text: string) {
+  const guest = /\b(?:mteja|wateja|kifurushi|vocha|guest|customer|voucher|package)\b/i.test(text);
+  const noDebit = /\b(?:haukatwi|haikatwi|hazikatwi|haijakatwa|hazijakatwa|hajakatwa|hakatwi|hakukatwa|(?:not|wasn.t|isn.t) (?:charged|debited|deducted)|no (?:money|funds) (?:was |were )?(?:deducted|debited))\b/i.test(text);
+  const authorized = /\b(?:akiingiza|ameingiza|wakiingiza|baada ya|akiweka|ameweka|entered|entering|enters|after)\b.{0,28}\bpini?\b|\b(?:confirmed|approved|amethibitisha) (?:the )?(?:payment|prompt|malipo)\b/i.test(text);
+  return guest && noDebit && authorized && !/\b(?:subscription|withdrawal|kutoa pesa|refund|invoice)\b/i.test(text);
+}
+
 export function symptomOf(text: string) {
+  if (guestAuthorizationWithoutDebit(text)) return 'guest_checkout_failure';
+  if (/^(?:vocha (?:yangu |hii )?(?:inakataa|haikubali|imekataliwa)|(?:my |the )?voucher (?:is )?(?:rejected|invalid))[.!? ]*$/i.test(text.trim())) return 'voucher_redemption';
   const line = text.replace(/\n/g, ' ');
   if (paidUsageFeedback(line) === 'issue') return 'paid_usage_period';
   if (voucherCreationRequested(line) && voucherCreationBlocked.test(line)) return 'voucher_creation';
@@ -186,13 +195,15 @@ export function symptomOf(text: string) {
     return 'guest_checkout_failure';
   }
   const guestPaying = /\b(?:mteja|wateja|mgeni|wageni|customers?|guests?|vifurushi|kifurushi|vocha|vouchers?|hotspot|portal)\b/i.test(line) &&
-    /\b(?:malipo|(?:wa|a|ni|tu)kilip(?:a|ia)|kulip(?:a|ia)|payments?|pay(?:ing|s)?|checkout)\b/i.test(line);
+    /\b(?:malipo|(?:wa|a|ni|tu)(?:ki|na|napo)lip(?:a|ia)|kulip(?:a|ia)|payments?|pay(?:ing|s)?|checkout)\b/i.test(line);
   if (/\bussd\b/i.test(line) && /\b(?:inagoma kuleta|haiji|haliji|haifiki|doesn.t (?:arrive|appear))\b/i.test(line) ||
       /\b(?:kununua|nkinunua|nikinunua|buying)\b.*\b(?:kifurushi|package)\b/i.test(line) &&
       /\binazunguka\b.*\b(?:paswed|password|pin)\b.*\bhaiji\b/i.test(line)) return 'guest_payment_prompt_missing';
-  const stuckLoading = /\b(?:ina(?:load|road)|ina\s+(?:load|road)|loading|spinner|spinning|[iu]nazunguka|inachukua (?:muda|mda) mrefu|(?:takes?|taking) too long)\b/i.test(line) &&
+  const stuckLoading = /\b(?:(?:ina|ku)(?:load|lod|road)|ina\s+(?:load|road)|loading|spinner|spinning|[iu]nazunguka|inachukua (?:muda|mda) mrefu|(?:takes?|taking) too long)\b/i.test(line) &&
     !/\b(?:haichelewi|inapita vizuri|works fine|loads normally|already fixed|imetatuliwa)\b/i.test(line);
-  if (guestPaying && stuckLoading) return 'guest_checkout_failure';
+  const guestBlocked = /\b(?:wateja|mteja|customers?|guests?)\b/i.test(line) &&
+    /\b(?:(?:wa|a)nakwama|wanashindwa|anashindwa|can.t|cannot|unable to|stuck)\s+(?:kulip(?:a|ia)|pay(?:ing)?|at checkout)\b/i.test(line);
+  if (guestPaying && (stuckLoading || guestBlocked) && !/\b(?:withdrawal|subscription|invoice|kutoa pesa)\b/i.test(line)) return 'guest_checkout_failure';
   if (/\b(?:malipo|payments?|checkout)\b[^.!?]{0,40}\b(?:yanakwama|yanagoma|yamekwama|hayakamiliki|yanakataliwa|hayako sawa|hayafanyi kazi|fail(?:s|ed|ing)?|(?:gets?|is) stuck|won.t go through|declined)\b/i.test(line)) return 'checkout_failure';
   if (/\b(?:mfumo wa malipo|payment system)\b/i.test(line) &&
       /\b(?:haupo sawa|hauko sawa|unasumbua|not working|is broken)\b/i.test(line)) return 'payment_issue_unspecified';
