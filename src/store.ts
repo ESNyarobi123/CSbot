@@ -55,6 +55,7 @@ export interface Conversation {
     paidUsageFeedbackPending?: true;
     deviceAddress?: import('./dashboard-help.js').DeviceAddressContext;
     passwordRecoverySystem?: 'wotefy' | 'lubfy';
+    packageSetup?: { system?: 'wotefy' | 'lubfy'; requestedAt: number; assisted: boolean; blocked?: boolean };
     dashboardPackageSystem?: 'wotefy' | 'lubfy';
     withdrawalEvidenceMediaId?: string;
     withdrawalDestinationConcern?: true;

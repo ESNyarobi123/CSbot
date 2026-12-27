@@ -1512,6 +1512,44 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const setup = memory.packageSetup;
+    delete memory.packageSetup;
+    const freshSetup = setup && Date.now() - setup.requestedAt < 30 * 60_000 && !newSite ? setup : undefined;
+    const packageRequest = /\b(?:kuund(?:a|iwa)|nitengenezee(?:ni)?|kutengeneza|kutengenezewa|create|set up|make)\b.{0,45}\b(?:pakeji|kifurushi|vifurush[i]?|packages?)\b/i.test(newest) &&
+      !/\b(?:vocha|vouchers?|staff|subscription|invoice|delivery|plan|package ya mfumo)\b/i.test(newest);
+    const setupBlocked = /^(?:mimi |i )?(?:siwez[i]?|nashindwa|sijui|can.t|cannot|don.t know how)(?: (?:kuunda|kutengeneza|kufanya|create it|do it))?(?: (?:kiongoz[i]?|mkuu|boss))?[.! ]*$/i.test(newest.trim());
+    const packagePlatform = supportSystemAnswer(newest);
+    const terms = /\b(?:saa|masaa|dakika|siku|hrs?|hours?|minutes?|days?|gb|mb)\b/i.test(newest) && /\d/.test(newest);
+    if (!photo && (packageRequest || freshSetup && (setupBlocked || packagePlatform || terms && !/[?]|\b(?:vocha|router|invoice|betri|battery)\b/i.test(newest)))) {
+      const system = systemFrom(newest) || freshSetup?.system || memory.systemInUse || memory.system;
+      const assisted = setupBlocked || freshSetup?.assisted || /\b(?:kuundiwa|kutengenezewa|nitengenezee(?:ni)?|for me)\b/i.test(newest);
+      const name = system === 'lubfy' ? 'LubFy' : system === 'wotefy' ? 'WoteFy' : '';
+      const forward = assisted && !freshSetup?.assisted;
+      const details = assisted && (terms || packagePlatform && system !== freshSetup?.system);
+      const body = setupBlocked && freshSetup?.assisted ? say(
+        freshSetup.blocked ? 'Tuanze na kifurushi kimoja. Mteja alipe shilingi ngapi na atumie Wi-Fi kwa muda gani?' :
+          'Huhitaji kukiunda mwenyewe. Niambie unavyotaka kiwe, kwa mfano “500 kwa saa 2”.',
+        freshSetup.blocked ? 'Let’s start with one package. How much should a customer pay and for how long?' :
+          'You don’t need to create it yourself. Describe the offer you want, for example “500 for 2 hours”.')
+        : terms && assisted ? say(
+        'Nimepokea maelezo ya kifurushi. Hakikisha bei na muda vimeandikwa pamoja na jina la site husika.',
+        'I have the package details. Please include the site name with the price and duration.')
+        : assisted ? say(
+          (forward ? 'Nitaomba timu ikusaidie kuunda kifurushi kipya. ' : 'Huhitaji kukiunda mwenyewe. ') +
+          (name ? 'Kwa ' + name + ', unataka' : 'Unatumia WoteFy au LubFy? Unataka') + ' bei gani na muda gani kwa kila kifurushi?',
+          (forward ? 'I’ll ask the team to help create a new package. ' : 'You don’t need to create it yourself. ') +
+          (name ? 'For ' + name + ', what' : 'Are you using WoteFy or LubFy? What') + ' price and duration do you want for each package?')
+        : say('Fungua *Packages* kwenye dashboard' + (name ? ' ya ' + name : '') + '. Unaona chaguo la kuongeza kifurushi kipya?',
+          'Open *Packages* on the dashboard. Do you see an option to add a new package?');
+      if (forward || details) {
+        delete memory.documentSummary;
+        delete memory.support;
+        memory.lastSupport = {system, problem: 'Mteja anahitaji kuundiwa kifurushi kipya', checkResult: newest.slice(0,500)};
+      }
+      if (!terms || !assisted) memory.packageSetup = {system, assisted:Boolean(assisted),blocked:setupBlocked,requestedAt:Date.now()};
+      return { body, memory:{...memory,language}, handoff:Boolean(forward), notify:Boolean(details && !forward),
+        supportAlert: forward || details ? 'handoff' : undefined, alertTitle: 'Mteja anahitaji kuundiwa kifurushi kipya' };
+    }
     if (photo || newSite) delete memory.gatewaySwitch;
     else {
       const change = gatewayChange(newest, memory, say);

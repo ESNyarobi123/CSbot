@@ -5168,3 +5168,35 @@ test('IP diagnostic replies advance to the right check instead of forwarding a b
     assert.ok(!r.handoff);
   }
 });
+
+test('new package assistance keeps the request across short replies and forwards terms once', async () => {
+  const first = await say('Naitaj kuundiwa pakeji ya vifurush');
+  assert.ok(first.handoff);
+  assert.match(first.body,/bei gani.*muda gani/);
+  assert.doesNotMatch(first.body,/Adjust/);
+  let memory = {...first.memory,handoffPending:true};
+  for (const text of ['Siwez','Mimi siwez kuunda kiongoz']) {
+    const next = await say(text,memory);
+    assert.match(next.body,text === 'Siwez' ? /Huhitaji kukiunda mwenyewe/ : /Tuanze na kifurushi/);
+    assert.ok(!next.handoff && !next.notify);
+    memory = next.memory;
+  }
+  const system = await say('LubFy',memory);
+  assert.ok(system.notify && !system.handoff);
+  const terms = await say('500 kwa saa 6',system.memory);
+  assert.ok(terms.notify && !terms.handoff);
+  assert.equal(terms.memory.lastSupport.system,'lubfy');
+  assert.equal(terms.memory.lastSupport.checkResult,'500 kwa saa 6');
+  assert.equal(terms.supportAlert,'handoff');
+  assert.equal(terms.memory.packageSetup,undefined);
+});
+
+test('self-service package creation is separate from editing and unrelated questions', async () => {
+  const first = await say('How do I create a package on WoteFy?',{language:'en'});
+  assert.match(first.body,/Packages.*add a new package/);
+  assert.ok(!first.handoff);
+  assert.ok((await say('I cannot',structuredClone(first.memory))).handoff);
+  const change = await say('Natengenezaje vocha kwenye WoteFy?',first.memory);
+  assert.match(change.body,/Generate vouchers/);
+  assert.equal(change.memory.packageSetup,undefined);
+});
