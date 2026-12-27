@@ -6,7 +6,7 @@ import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { readLabel } from './product-photo.js';
-import { groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
+import { groupScreenAllowed, groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
@@ -276,14 +276,20 @@ class Session {
     let text: string | undefined;
     if (imageMessage) {
       const image = await this.readImage(imageMessage);
-      const issue = image && groupScreenIssue(await readLabel(image.bytes).catch(() => ''), platform);
+      const raw = image ? await readLabel(image.bytes).catch(() => '') : '';
+      if (!groupScreenAllowed(raw, platform, caption)) return skip('excluded_screen');
+      const issue = groupScreenIssue(raw, platform);
       if (issue) {
         turn.text = caption || issue;
         text = issue === 'Login failed' ? groupImageHelp({kind:'error',confidence:1,summary:'',brand:'',model:'',screenProblem:'login_error'}, caption, platform)
           : groupHelp(issue, platform, addressedBot);
       }
-      const seen = !text && image && (addressedBot || caption) && await understandImage({ mimetype: image.mimetype, base64: image.bytes.toString('base64') });
-      if (seen) text = groupImageHelp(seen, caption, platform);
+      const seen = !text && image && await understandImage({ mimetype: image.mimetype, base64: image.bytes.toString('base64') });
+      if (seen) {
+        text = groupImageHelp(seen, caption, platform);
+        // Retain only a verified category for follow-ups, never the model's summary.
+        if (text && !caption) turn.text = seen.screenProblem!.replaceAll('_', ' ');
+      }
       if (!text) text = groupHelp(body, platform, addressedBot);
     } else if (audioMessage) {
       const audio = await this.readMedia(audioMessage, 'audio');

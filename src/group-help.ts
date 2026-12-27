@@ -107,10 +107,19 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
 }
 
 // Keep raw OCR (including any account details) out of history, logs and replies.
+export function groupScreenAllowed(raw: string, platform: GroupPlatform, caption = '') {
+  const system = systemFrom(raw);
+  const stated = systemFrom(caption);
+  return (!system || system === platform) && (!stated || stated === platform) &&
+    !resolved.test(caption) && publicGroupText(raw) && publicGroupText(caption) &&
+    !/\b(?:receipt|transaction id|risiti|payment successful|verification code)\b/i.test(raw);
+}
+
 export function groupScreenIssue(raw: string, platform: GroupPlatform) {
   const text = raw.replace(/\s+/g, ' ');
   const system = systemFrom(text);
-  if (system && system !== platform || /\b(?:receipt|transaction id|risiti|otp|payment successful)\b/i.test(text)) return;
+  if (!groupScreenAllowed(text, platform)) return;
+  if (/\b(?:connected[, ]+without internet|connected[, ]+no internet(?: access)?|imeunganishwa bila intaneti)\b/i.test(text)) return 'Connected without internet';
   if (/\b(?:router|device|access point|gateway|eap\d*)\b.{0,24}\boffline\b/i.test(text)) return 'Router iko offline';
   if (/\b(?:device|adoption|access point|eap\d*)\b.{0,20}\bpending\b/i.test(text)) return 'Kifaa kiko pending';
   if (/\b(?:wi-?fi|hotspot|captive)?\s*portal\b.{0,30}\b(?:error|failed|unavailable|not found)\b/i.test(text)) return 'Portal haifunguki';

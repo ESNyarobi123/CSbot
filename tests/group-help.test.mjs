@@ -489,3 +489,20 @@ test('checkout fees and failures do not imply a minimum payment',async()=>{
     assert.match(await ask('Je kuna kiwango cha chini cha malipo kwa Yas?'),/kiwango cha chini/);
   }
 });
+
+test('untagged connectivity screenshots use a safe symptom and exclude sensitive or resolved screens', async () => {
+  const { groupScreenAllowed, groupScreenIssue } = await import('../dist/group-help.js');
+  for (const platform of ['lubfy', 'wotefy']) {
+    for (const label of ['Connected, no internet access', 'Connected without internet', 'Imeunganishwa bila intaneti']) {
+      assert.ok(groupScreenAllowed(label, platform));
+      const issue = groupScreenIssue(label, platform);
+      assert.ok(issue && groupHelp(issue, platform, false));
+    }
+    for (const label of ['OTP 123456', 'Receipt', 'name@example.com', 'Verification code 123456']) {
+      assert.equal(groupScreenAllowed(label, platform), false);
+      assert.equal(groupScreenIssue(label + ' Device offline', platform), undefined);
+    }
+    assert.equal(groupScreenAllowed('Device offline', platform, 'tayari inafanya kazi'), false);
+  }
+  assert.equal(groupScreenAllowed('LubFy device offline', 'wotefy'), false);
+});
