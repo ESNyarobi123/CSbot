@@ -62,6 +62,17 @@ test('configured Tanzanian Swahili voice uses Google Speech with an English alte
   assert.equal(parsed.config.encoding, 'OGG_OPUS');
 });
 
+test('English ASR does not turn a language mismatch into an actionable message', async t => {
+  let text;
+  t.mock.method(globalThis,'fetch',async()=>Response.json({text}));
+  for (text of ['离家为家业，出征归来家无巢。', '西姆亚佩尼亚·乌达利什瓦拉基的哈库阿·因塔内蒂。', 'La kita ISA Ada watu bili shabe ya kifurusi.', '12345']) {
+    assert.equal(await transcribe(audio,'en'),undefined);
+  }
+  for (text of ['How do I create a voucher?', 'My phone cannot connect', 'Yes', 'Router offline']) {
+    assert.deepEqual(await transcribe(audio,'en'),{text});
+  }
+});
+
 test('blank or unavailable ASR results go to staff', async (t) => {
   const call = t.mock.method(globalThis, 'fetch', async () => Response.json({ text: '   ' }));
   assert.equal(await transcribe(audio, 'en'), undefined);

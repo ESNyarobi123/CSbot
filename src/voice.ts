@@ -1,3 +1,4 @@
+import { messageLanguage } from './customer-text.js';
 import { config } from './config.js';
 import { documentJson } from './pos.js';
 import { z } from 'zod';
@@ -93,6 +94,15 @@ async function transcribeSwahili(audio: { mimetype: string; bytes: Buffer }) {
   }
 }
 
+// A previous English greeting does not establish the language of the next
+// recording. The English ASR endpoint can return fluent unrelated text.
+export function usableEnglishTranscript(text: string) {
+  if (!/[a-z]{2}/i.test(text) || /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(text)) return false;
+  const language = messageLanguage(text);
+  if (language) return language === 'en';
+  return /\b(?:yes|no|okay|help|router|wi[ -]?fi|vouchers?|packages?|payments?|internet|hotspot|billing|access point|connection|network|offline|connected|wotefy|lubfy)\b/i.test(text);
+}
+
 export async function transcribe(
   audio: { mimetype: string; bytes: Buffer }, language?: 'sw' | 'en',
 ): Promise<{ text: string } | undefined> {
@@ -118,7 +128,11 @@ export async function transcribe(
       return;
     }
     const text = heard.parse(await documentJson(response)).text.replace(/\s+/g, ' ').trim().slice(0, 1200);
-    return text ? { text } : undefined;
+    if (!usableEnglishTranscript(text)) {
+      log.warn('English voice transcript could not be verified');
+      return;
+    }
+    return { text };
   } catch (error) {
     log.warn({ code: (error as Error).name }, 'DeepSeek speech recognition was unavailable');
   }
