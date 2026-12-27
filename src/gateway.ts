@@ -304,6 +304,10 @@ class Session {
     } else {
       text = groupHelp(body, platform, addressedBot);
     }
+    if (state.discussion.isPeerAdvice(turn, quotedId, addressedBot)) {
+      state.discussion.record(turn);
+      return skip('peer_advice');
+    }
     if (!imageMessage && !quotedId && !addressedBot && state.discussion.recentlyAnswered(turn)) {
       return skip('recently_answered_repeat');
     }

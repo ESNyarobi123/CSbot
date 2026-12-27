@@ -559,3 +559,21 @@ test('phone scope follows the right Wi-Fi diagnosis across group members and quo
     assert.match(await ask('Only one phone fails, other phones work','b'),/join Wi-Fi/);
   }
 });
+
+test('peer advice is identified before fast symptom replies as well as AI classification', async () => {
+  for (const platform of ['wotefy','lubfy']) {
+    const g = new GroupDiscussion(platform);
+    g.restoreQuote('q','hapo sasa tupe msaada maana ulikuwa unauliza inavyoleta',1000,'customer');
+    const turn = text => ({member:'helper',text,id:'r',seenAt:1200});
+    for (const text of ['Hapo direct ni waya unao leta wifi kuna shida hapo kifaa kinakosa internet kia loose connection kati ya mfumo na kifaa',
+        'Jaribu kuangalia waya wako kama kifaa kiko offline','Kama unaona connected without internet jaribu kubadili waya',
+        'Try another cable when the router is offline']) {
+      assert.ok(g.isPeerAdvice(turn(text),'q'));
+      assert.equal(await g.suggest(turn(text),'q',false,async()=>{throw Error('peer classified')}),undefined);
+      assert.equal(g.isPeerAdvice(turn(text),'q',true),false);
+      assert.equal(g.isPeerAdvice({...turn(text),member:'customer'},'q'),false);
+    }
+    for (const text of ['Jaribu kuangalia kwangu pia kifaa kiko offline','Should I try a new cable','Hapo ni waya au mfumo?','Nimejaribu lakini bado'])
+      assert.equal(g.isPeerAdvice(turn(text),'q'),false);
+  }
+});

@@ -289,6 +289,18 @@ export class GroupDiscussion {
     if (turn.bot) this.lastContribution = { text, seenAt: turn.seenAt };
   }
 
+  isPeerAdvice(turn: GroupTurn, quotedId?: string, addressedBot = false) {
+    if (!quotedId || addressedBot) return false;
+    const quote = this.turns.find(line => line.id === quotedId && !line.bot && line.member !== turn.member &&
+      line.seenAt >= turn.seenAt - contextAge);
+    const text = discussionText(turn.text);
+    if (!quote || !text || /[?？]|\b(?:mimi|yangu|kwangu|nime\w+|nina\w+|naomba|nisaidie|nifanyeje|mbona|kwanini|je|vipi|vp|nani|gani|why|what|how|my|i|anyone|should|could|can)\b/i.test(text)) return false;
+    const instruction = /\b(?:jaribu|angalia|hakikisha|kagua|badili|badilisha|unatakiwa|inabidi u\w+|you need to|you should|try|check your|make sure)\b/i.test(text);
+    const explanation = /\b(?:hapo (?:direct )?ni|shida (?:ni|ipo kwenye)|tatizo (?:ni|lipo kwenye)|the problem is|that means)\b/i.test(text);
+    const troubleshooting = /\b(?:offline|internet|intaneti|router|rauta|waya|cable|kifaa|portal|modem|reboot|restart|connection|connect|kuunganisha)\b/i.test(text);
+    return troubleshooting && (instruction || (explanation && /[?？]|\b(?:msaada|tusaidie|nisaidie|shida|tatizo|help|why|how)\b/i.test(quote.text)));
+  }
+
   recentlyAnswered(turn: GroupTurn) {
     const text = discussionText(turn.text);
     if (!text || text.length < 24 || text.length >= 420) return false;
@@ -314,6 +326,7 @@ export class GroupDiscussion {
   }
 
   async suggest(turn: GroupTurn, quotedId?: string, addressedBot = false, decide = deepseekJson) {
+    if (this.isPeerAdvice(turn, quotedId, addressedBot)) return;
     const text = discussionText(turn.text);
     const statedSystem = text && systemFrom(text);
     if (statedSystem && statedSystem !== this.platform) return;
@@ -426,8 +439,6 @@ export class GroupDiscussion {
     if (/\b(?:kinazunguka|inazunguka)\b/i.test(text) && /\bha\w*unganish\w*/i.test(text)) {
       return 'Inazunguka wakati simu inajaribu kujiunga na Wi-Fi, au baada ya kufungua ukurasa wa kuingia?';
     }
-    if (quotedMember && !directReply && /\b(?:tupe msaada|tusaidie)\b/i.test(quotedMember.text) &&
-        /\b(?:kifaa kinakosa|connection kati ya)\b/i.test(text) && !/[?？]|\b(?:naomba|mbona|msaada)\b/i.test(text)) return;
     if (earlyPackageDisconnect(text)) {
       if (messageLanguage(text) === 'en' || /\bpaid\b.*\bbefore\b/i.test(text)) {
         return 'For a package that ended early, check its start and expiry times and whether a data limit was reached. Does it show Active or Expired? Share customer details privately only.';
