@@ -4960,3 +4960,30 @@ test('guest package failure progresses from loading to a captioned authorization
   assert.match(memory.support.problem,/haijakatwa/);
   assert.equal(memory.dashboardQuestion,'pending_payment_details');
 });
+
+test('client list caption wins over device identification and an acknowledgement keeps its context',async()=>{
+  let memory={language:'sw',deviceIdentification:{purpose:'help',model:'EAP110-OUTDOOR'},handoffPending:true,lastSupport:{system:'wotefy',problem:'Siwezi kuingia kwenye akaunti'}};
+  const history=[];
+  const ask=async(text,photo)=>{
+    const r=await customerTurn(client,chat(memory),text,history,false,photo);
+    assert.doesNotMatch(r.body,/Modeli uliyoonyesha|stika|Unaweza kufafanua/);
+    memory=r.memory;
+    history.push({direction:'inbound',body:text},{direction:'outbound',body:r.body});
+    return r.body;
+  };
+  assert.match(await ask('Hii ni kitu gani inaonyesha wapo online lakini sikuwaunga mimi',{count:1}),/halithibitishi kuwa ina intaneti/);
+  assert.equal(memory.deviceIdentification,undefined);
+  assert.match(await ask('Nataka. Kujua hiyo connected clients ni nini'),/Live clients/);
+  assert.match(await ask('Ndio'),/MAC/);
+  assert.match(await ask('Nielezee hao wawili ambao wameandikwa connected clients'),/simu na laptop/);
+  assert.match(await ask('Elezea kwenye connected clients'),/Live clients/);
+  assert.match(await ask('Mbona hujibu'),/MAC/);
+});
+
+test('an ambiguous yes does not select the client platform or restart device identification',async()=>{
+  const first=await say('What does connected clients mean?',{language:'en'});
+  const ack=await say('Yes', first.memory,[{direction:'outbound',body:first.body}]);
+  assert.match(ack.body,/WoteFy or LubFy/);
+  assert.equal(ack.memory.dashboardQuestion,'connected_clients_platform');
+  assert.match((await say('LubFy',ack.memory)).body,/\*Clients\*/);
+});

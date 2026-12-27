@@ -1,3 +1,4 @@
+import { guestPaymentCheck } from './dashboard-help.js';
 import { symptomOf, systemFrom, systemLabel } from './customer-text.js';
 import { fleetSnapshotFromText, readPhotoText, referencesImageContext, supportScreenFromText, type IncomingPhoto } from './product-photo.js';
 import type { Outcome } from './assistant.js';
@@ -142,4 +143,39 @@ export function asksWhichDevicesOnline(text: string) {
     /\b(?:online|mtandaoni)\b/i.test(text) &&
     /\b(?:kujua|kufaham\w*|naonaje|naziona|ninaonaje|naangalia|wapi|vifaa gani|which (?:devices|access points|routers|aps)|how (?:can|do) (?:i|we)|where|how to)\b/i.test(text) &&
     !differentTopic.test(text) && !symptomOf(text);
+}
+
+/** A client list is a connection observation, not proof of access or payment. */
+export function clientListExplanation(text: string, memory: Memory, previous: string, say: Say) {
+  const named = /\bconnected clients?\b/i.test(text);
+  const unexplained = /\b(?:wapo|wako|wanaonekana|inaonyesha|showing|appear|shows?)\b.{0,32}\bonline\b/i.test(text) &&
+    /\b(?:sikuwaunga|sijawaunga|sijawaunganisha|sijawaruhusu|siwajui|unknown|didn.t (?:connect|add|authorize) them)\b/i.test(text);
+  const waiting = memory.dashboardQuestion === 'connected_clients_platform';
+  const explained = /^\*Connected clients\*/i.test(previous);
+  const acknowledged = (waiting || explained) && /^(?:ndio|ndiyo|sawa|yes|ok(?:ay)?)(?: mkuu)?[.! ]*$/i.test(text.trim());
+  if (!named && !unexplained && !acknowledged) return;
+  if (/\b(?:block\w*|nikiblock|zuia|disconnect|offline|password|failed|error|router offline|bei|price|limit|speed|mbps)\b/i.test(text) ||
+      symptomOf(text) === 'unexpected_guest_access') return;
+  const platform = systemFrom(text) || memory.systemInUse || memory.system ||
+    (memory.handoffPending && memory.lastSupport?.system);
+  memory.dashboardQuestion = platform ? undefined : 'connected_clients_platform';
+  delete memory.deviceIdentification;
+  if (acknowledged && platform) return say(
+    'Sawa. Ukihitaji kutambua kifaa fulani, linganisha anwani yake ya MAC na iliyo kwenye orodha.',
+    'Okay. To identify a particular device, compare its MAC address with the entry in the list.');
+  if (acknowledged) return say(
+    'Ili nikuelekeze kwenye orodha sahihi, jina gani linaonekana juu ya ukurasa wako, WoteFy au LubFy?',
+    'Which name appears at the top of the page, WoteFy or LubFy? That tells me which list to show you.');
+  if (unexplained) return say(
+    'Simu inaweza kujiunga na Wi-Fi na kuonekana online hata kabla ya kulipia. Hilo pekee halithibitishi kuwa ina intaneti. Unaona vifaa hivyo kwenye orodha tu au umehakikisha vinafungua tovuti bila kulipa?',
+    'A phone can join Wi-Fi and appear online before payment. That alone does not prove internet access. Are the devices just listed, or have you confirmed they can browse without paying?');
+  if (explained || /orodha sahihi|which list to show you/i.test(previous) || /\b(?:wawili|viwili|two|2)\b/i.test(text) && /linganisha anwani|compare its MAC/i.test(previous)) return say(
+    'Mfano, simu na laptop ya mtu mmoja zinaweza kuonekana kama vifaa viwili. Hivyo “2 connected clients” haimaanishi watu wawili wamelipa. Unataka kutambua vifaa hivyo au kuhakiki malipo?',
+    'One person’s phone and laptop can appear as two devices. “2 connected clients” does not mean two paying customers. Do you want to identify the devices or check payments?');
+  if (/simu na laptop|phone and laptop/i.test(previous)) return platform ? guestPaymentCheck(platform,say) : say(
+    'Chagua kifaa kimoja na linganisha anwani yake ya MAC na rekodi ya vocha au malipo. Unatumia WoteFy au LubFy?',
+    'Select one device and compare its MAC address with its voucher or payment record. Are you using WoteFy or LubFy?');
+  const explanation = say('*Connected clients* ni vifaa vilivyounganishwa na Wi-Fi. Idadi hiyo pekee haithibitishi malipo.',
+    '*Connected clients* lists devices connected to Wi-Fi. The count alone does not prove payment.');
+  return explanation + ' ' + (platform ? guestPaymentCheck(platform,say) : say('Unatumia WoteFy au LubFy?', 'Are you using WoteFy or LubFy?'));
 }

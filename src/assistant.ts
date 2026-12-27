@@ -1,5 +1,5 @@
 import { convertedPrices } from './price-conversion.js';
-import { extraAccountTurn, appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
+import { clientListExplanation, extraAccountTurn, appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
 import { apReplacement, extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
@@ -1796,6 +1796,8 @@ async function answer(
         return { body, memory: { ...memory, language } };
       }
     }
+    const clientList = !newSite && clientListExplanation(caption, memory, lastReply?.direction === 'outbound' ? lastReply.body : '', say);
+    if (clientList) return {body:clientList, memory:{...memory,language}};
     if (!photo && asksGuestPaymentCheck(newest)) {
       const platform = systemFrom(newest) || memory.systemInUse || memory.system;
       memory.dashboardQuestion = platform ? undefined : 'connected_clients_platform';
@@ -5652,26 +5654,16 @@ async function answer(
     return result(say('Unatafuta betri ya dharura kwa simu au kwa vifaa vya Wi-Fi?',
       'Are you looking for backup power for a phone or Wi-Fi equipment?'));
   }
-  const connectedClients = /\bconnected clients?\b/i;
   const asksAboutPayment = /\b(?:hajalipia|hajalipa|has not paid|hasn.t paid|without paying)\b/i.test(newest);
   const asksAboutBlocking = /\b(?:nikiblock|nikishai block|if i block)\b/i.test(newest);
   if (asksAboutBlocking && /\b(?:device|kifaa|client|mteja|simu)\b/i.test(newest + ' ' + (previousRequest ?? ''))) {
     return result(say('Ukimzuia mteja kwenye orodha ya vifaa vilivyounganishwa, unaweza kumkatia ufikiaji wa mtandao. Unataka kuzuia simu ya mteja au kifaa kinachosambaza Wi-Fi?',
       'Blocking a client can stop its network access. Do you mean a customer’s phone or the access point serving customers?'));
   }
-  if (connectedClients.test(newest) || (asksAboutPayment && /\b(?:mtu|mteja|person|customer)\b/i.test(newest))) {
+  if (asksAboutPayment && /\b(?:mtu|mteja|person|customer)\b/i.test(newest)) {
     const platform = systemFrom(newest) || memory.systemInUse || memory.system;
     if (!platform) memory.dashboardQuestion = 'connected_clients_platform';
-    if (lastReply?.direction === 'outbound' && /^\*Connected clients\*/i.test(lastReply.body)) {
-      return result(say(
-        'Mfano, simu na laptop ya mtu mmoja zikijiunga, zinaweza kuonekana kama vifaa viwili. Hivyo “2 connected clients” haimaanishi watu wawili wamelipa. Unataka kujua ni vifaa gani au kama vimepata intaneti?',
-        'For example, one person’s phone and laptop can appear as two devices. “2 connected clients” does not mean two paying customers. Do you want to identify the devices or check internet access?'));
-    }
-    const page = platform === 'wotefy' ? 'Live clients' : 'Clients';
-    const nextStep = platform ? say(' Angalia *' + page + '* kwenye ' + systemLabel(platform) + '.', ' Check *' + page + '* in ' + systemLabel(platform) + '.')
-      : say(' Unatumia WoteFy au LubFy?', ' Are you using WoteFy or LubFy?');
-    return result(say('*Connected clients* inaonyesha vifaa vilivyounganishwa. Idadi hiyo pekee haithibitishi malipo. Linganisha kipindi cha matumizi cha kifaa husika na rekodi ya malipo au vocha ya site hiyo.',
-      '*Connected clients* lists connected devices. The count alone cannot confirm payment. Compare the device session with the site’s payment or voucher records.') + nextStep);
+    return result(guestPaymentCheck(platform || '', say));
   }
   const clarificationLoop = lastReply?.direction === 'outbound' &&
     /^(?:Nataka nijibu swali lako vizuri|I want to answer your question accurately)/i.test(lastReply.body);
