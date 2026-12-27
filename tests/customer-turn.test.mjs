@@ -5084,3 +5084,19 @@ test('manual approval context is scoped to withdrawals and reported periods excl
   assert.match(r.body,/Send the date and amount/);
   assert.equal(r.memory.dashboardQuestion,'pending_withdrawal_details');
 });
+
+test('backup load choice survives a repeated enquiry and keeps a known duration', async () => {
+  const first = await say('Nataka pawabenk');
+  const repeat = await say('Nataka pawabenk', first.memory, [
+    {direction:'inbound',body:'Nataka pawabenk'}, {direction:'outbound',body:first.body},
+  ]);
+  const wifi = await say('Kwa wifi', repeat.memory, [
+    {direction:'inbound',body:'Nataka pawabenk'}, {direction:'outbound',body:repeat.body},
+  ]);
+  assert.match(wifi.body,/modeli.*saa ngapi/);
+  const duration = await say('saa 4',wifi.memory);
+  const load = await say('vifaa vya Wi-Fi',duration.memory);
+  assert.match(load.body,/saa 4.*modeli/);
+  assert.match((await say('jumla 30W',load.memory)).body,/120 Wh/);
+  assert.doesNotMatch((await say('Kwa wifi')).body,/vitakavyotumia betri/);
+});

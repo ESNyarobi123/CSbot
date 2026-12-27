@@ -1791,6 +1791,15 @@ async function answer(
       const state = backup ? { ...backup } : { equipment: Boolean(requestedHours),
         hours: knownHours ? Number(knownHours[1] ?? knownHours[2]) : undefined, totalWatts: undefined };
       const text = newest.trim();
+      if (backup && /^(?:(?:ni|kwa|ya|for|the|vifaa vya|my)\s+)*(?:wi[ -]?fi|wifi equipment|mtandao wa wifi)[.! ]*$/i.test(text)) {
+        memory.backupSizing = state;
+        const body = state.hours ? say(
+          `Kwa saa ${state.hours}, ni vifaa gani vya Wi-Fi vitatumia betri? Taja modeli na idadi yake.`,
+          `For ${state.hours} hours, which Wi-Fi devices need backup power? Please list the models and quantities.`) : say(
+          'Ni modeli gani za vifaa vya Wi-Fi vitakavyotumia betri, na vinahitaji kufanya kazi kwa saa ngapi umeme ukikatika?',
+          'Which Wi-Fi device models need backup power and for how many hours?');
+        return {body, memory:{...memory,language}};
+      }
       const hours = /\bsaa\s+(\d{1,2})(?![.,:]\d)\b/i.exec(text)?.[1] ??
         /(?<![\d.,:])(\d{1,2})\s*(?:hrs?|hours?)\b/i.exec(text)?.[1];
       const equipment = /\b(?:eap\s*\d+|router|rauta|modem|access point|poe|mikrotik|cudy|omada|ruiji?e?|reyee|unifi|mfumo mzima|whole network)\b/i.test(text);
