@@ -1659,6 +1659,17 @@ async function answer(
       lastReply.body.match(/^(?:Kwa saa (\d+), ni vifaa gani|For (\d+) hours of backup, which devices)/i);
     const sizingReply = lastReply?.direction === 'outbound' &&
       /^(?:Ili Wi-Fi iendelee kufanya kazi umeme ukikatika|To keep the Wi-Fi running during a power cut)/i.test(lastReply.body);
+    if (!photo && !newSite && memory.support?.guestDebitCheck &&
+        /\b(?:unaelewa unachojibu|hatuelewani|hujanielewa|you (?:don.t|do not) understand|speak to (?:a |an )?(?:person|agent|human))\b/i.test(newest)) {
+      const {system,problem,email,evidenceMediaId} = memory.support;
+      memory.lastSupport = {system,problem,email,evidenceMediaId};
+      delete memory.support;
+      delete memory.dashboardQuestion;
+      return {body:say(
+        'Samahani kwa kukuzungusha. Nimepeleka kwa mhudumu tatizo la mteja kuidhinisha malipo bila pesa kukatwa. Huhitaji kurudia maelezo.',
+        'Sorry for the confusion. I’ve passed the issue to a team member. The guest approved payment but wasn’t charged. You don’t need to repeat the details.'),
+        memory:{...memory,language},handoff:true,supportAlert:'handoff'};
+    }
     const debitReply = !newSite && !photo && guestDebitTurn(newest, memory, say);
     if (debitReply) return {body:debitReply, memory:{...memory, language}};
     const intakeState = memory.support;

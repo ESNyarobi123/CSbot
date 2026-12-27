@@ -4917,7 +4917,9 @@ test('saved equipment cannot override a guest payment issue after approval',asyn
   const status=await say('Failed',structuredClone(first.memory));
   assert.match(status.body,/tarehe.*kiasi/i);
   assert.equal(status.memory.support.paymentStatus,'Failed');
-  const feedback=await say('Hivi we mtoa huduma unaelewa unachojibu?',memory);
+  const feedback=await say('Hivi we mtoa huduma unaelewa unachojibu?',third.memory);
+  assert.equal(feedback.memory.lastSupport.checkResult,undefined);
+  assert.match(feedback.memory.lastSupport.problem,/Mixx.*Airtel/);
   assert.equal(feedback.handoff,true);
   for(const r of [first,second,third,status,feedback]) assert.doesNotMatch(r.body,/hotspot ya ndani|WoteFy ina captive/);
 });
