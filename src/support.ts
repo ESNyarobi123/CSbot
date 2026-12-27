@@ -686,10 +686,20 @@ function needsAccountCheck(problem: string) {
 }
 
 /** Read-only checks based on the portal, trial and device flows in both platforms. */
+export function voucherSalesMismatch(text: string) {
+  return /\b(?:vocha|vouchers?)\b/i.test(text) &&
+    /\b(?:[ak]auza|[ka]meuza|aliuza|mauzo|sold|sales|seller|muuzaji)\b/i.test(text) &&
+    /\b(?:lakini|ila|tofauti|hayalingani|but|mismatch|discrepancy|don.t match)\b/i.test(text) &&
+    /\b(?:anasema|mimi naona|ninaona|naona|inaonyesha|shows?|says?|reports?|records?)\b/i.test(text);
+}
+
 export function firstSupportStep(
   support: NonNullable<Conversation['memory']['support']>,
   say: (sw: string, en: string) => string,
 ): string | undefined {
+  if (voucherSalesMismatch(support.problem ?? '')) return say(
+    'Rekodi ya vocha pekee haithibitishi malipo. Kwenye site na tarehe husika, linganisha muda wa kila vocha na malipo aliyopokea muuzaji. Je, tofauti unaiona kwenye orodha ya vocha au kwenye ripoti ya mauzo? Usitume misimbo ya vocha.',
+    'A voucher entry alone does not prove payment. Compare each voucher time with the payments the seller received for the same site and date. Is the discrepancy in the voucher list or the sales report? Keep voucher codes private.');
   const symptom = symptomOf(support.problem ?? '');
   if (symptom === 'paid_access_rejoin' && support.system) return paidRejoinCheck(say);
   if (symptom === 'unexpected_guest_access' && support.system) return guestAccessCheck(say);

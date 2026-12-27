@@ -1,4 +1,4 @@
-import { appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
+import { extraAccountTurn, appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
 import { apReplacement, extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
@@ -24,7 +24,7 @@ import {
   missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -2238,6 +2238,8 @@ async function answer(
       const body = languageChoice === 'sw' ? 'Sawa, tunaweza kuendelea kwa Kiswahili.' : 'Of course, we can continue in English.';
       return { body, memory: { ...conversation.memory, language: languageChoice, preferredLanguage: languageChoice } };
     }
+    const extraAccount = !photo && extraAccountTurn(newest, memory, say);
+    if (extraAccount) return {body: extraAccount, memory: {...memory, language}};
     const signupStep = !photo && !quotationWords.test(newest) &&
       wotefySignupTurn(newest, memory.wotefySignupPending);
     if (signupStep) return { body: wotefySignupReply(signupStep, say),
@@ -4564,6 +4566,17 @@ async function answer(
     }
     const sameCheck = intakeState.waitingFor === 'check' &&
       (!explicitSystem || !intakeState.system || explicitSystem === intakeState.system);
+    if (sameCheck && !photo && voucherSalesMismatch(intakeState.problem ?? '') &&
+        /\b(?:saa|\d{1,2}:\d{2}|orodha|ripoti|sales report|voucher list|naona|i see)\b/i.test(newest) &&
+        !/\b(?:tatizo lingine|another issue|new problem)\b/i.test(newest)) {
+      const {waitingFor, checkInstruction, ...caseDetails} = intakeState;
+      memory.lastSupport = {...caseDetails, checkResult: newest.slice(0,280)};
+      delete memory.support;
+      return result(say(
+        'Nimepeleka tofauti ya mauzo na maelezo uliyoongeza kwa timu. Kila rekodi inahitaji kulinganishwa na malipo yake kabla ya kuhesabu mauzo. Huhitaji kutuma misimbo ya vocha.',
+        'I’ve passed the sales discrepancy and your latest details to the team. Each entry needs to be matched to a payment before counting it as a sale. No voucher codes are needed.'),
+        { handoff: true, supportAlert: 'handoff' });
+    }
     const transactionStatus = !photo && (currentSymptom === 'access_payment' || sameCheck && previousSymptom === 'access_payment') &&
       voucherPaymentStatus(newest)?.toLowerCase();
     if (transactionStatus) {

@@ -6,6 +6,31 @@ import type { Conversation } from './store.js';
 type Say = (sw: string, en: string) => string;
 type Memory = Conversation['memory'];
 
+export function extraAccountTurn(text: string, memory: Memory, say: Say) {
+  const line = text.trim().replace(/\s+/g,' ');
+  const pending = memory.extraAccountPending;
+  delete memory.extraAccountPending;
+  const system = systemFrom(line);
+  if (system && system !== 'wotefy') return;
+  if (pending) {
+    if (/^(?:(?:a|an|the|my|ni|nataka) )?(?:new(?: separate)? (?:account|login)|separate (?:account|login)|first(?: one)?|akaunti mpya|ya kwanza|1)[.! ]*$/i.test(line)) {
+      memory.wotefySignupPending = true;
+      return wotefySignupReply('start', say);
+    }
+    if (/^(?:(?:a|the|another|new|second|ni) )?(?:site|location|site mpya|eneo jipya|second one|ya pili|2)[.! ]*$/i.test(line)) {
+      return say('Kwa eneo jipya, angalia kwanza kikomo cha site kwenye mpango wako wa WoteFy. Una site ngapi sasa na unatumia mpango gani?',
+        'For another location, check the site limit on your WoteFy plan first. Which plan do you use and how many sites do you have now?');
+    }
+  }
+  if ((system || memory.systemInUse || memory.support?.system || memory.system) !== 'wotefy' ||
+      !/\b(?:add (?:another|a second|an extra) account|(?:ku)?ongeza akaunti (?:nyingine|ya pili))\b[?.! ]*$/i.test(line) ||
+      /\b(?:failed|error|cannot|can.t|nashindwa|guest|customer|bank|payment|mteja|voucher)\b/i.test(line)) return;
+  memory.extraAccountPending = true;
+  delete memory.wotefySignupPending;
+  return say('Unataka kufungua akaunti tofauti ya WoteFy yenye taarifa zake za kuingia, au kuongeza site nyingine kwenye akaunti uliyonayo?',
+    'Do you want a separate WoteFy login, or another site under your current account?');
+}
+
 export function wotefySignupTurn(text: string, pending = false) {
   const line = text.trim().replace(/\s+/g, ' ');
   if (systemFrom(line) === 'lubfy' || /\b(?:guest|subscriber|customer account|account for (?:a |the |my )?customer|akaunti ya mteja|voucher|vocha|invoice|bei|price|reset password|forgot password)\b/i.test(line)) return;

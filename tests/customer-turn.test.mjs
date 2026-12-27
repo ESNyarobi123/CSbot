@@ -4846,3 +4846,29 @@ test('prefilled support greetings preserve subscription price and payment instru
   const paid=await say('Hi SSDomada support, I need help with my subscription. I already paid but it is pending');
   assert.doesNotMatch(paid.body,/Renew & pay/);
 });
+
+test('additional WoteFy account distinguishes a new login from another site',async()=>{
+  const r=await say('Hi SSDomada support, I need help with:I want to add another account');
+  assert.match(r.body,/separate WoteFy login.*another site/);
+  assert.match((await say('a new account',structuredClone(r.memory))).body,/ssdomada.site\/register/);
+  assert.match((await say('another site',structuredClone(r.memory))).body,/site limit/);
+  assert.match((await say('Nataka kuongeza akaunti nyingine',{system:'wotefy',language:'sw'})).body,/akaunti tofauti/);
+  for(const q of ['I cannot add another account','LubFy add another account','My bank says add another account'])
+    assert.doesNotMatch((await say(q,{system:'wotefy'})).body,/separate WoteFy login/);
+});
+
+test('voucher reconciliation compares entries with payments, preserving time evidence on handoff',async()=>{
+  const q='Mimi niko mbali kuna jamaa nilimuachia vocha\n\nLeo Mimi nineona kauza vocha za elfu tano mbili, lakini yeye anasema kauza moja, hapo kuna changamoto gani?';
+  const r=await say(q,{support:{waitingFor:'problem',system:'lubfy'}});
+  assert.match(r.body,/Rekodi ya vocha.*malipo.*ripoti ya mauzo/);
+  const detail='Hizo za saa 4 na saa 5,mimi naona mbili ila yeye anasema moja';
+  const next=await say(detail,r.memory);
+  assert.equal(next.handoff,true);
+  assert.equal(next.memory.lastSupport.system,'lubfy');
+  assert.match(next.memory.lastSupport.problem,/elfu tano/);
+  assert.equal(next.memory.lastSupport.checkResult,detail);
+  assert.match(next.body,/tofauti ya mauzo/);
+  const {voucherSalesMismatch}=await import('../dist/support.js');
+  assert.equal(voucherSalesMismatch('The dashboard shows two voucher sales but the seller says one'),true);
+  assert.equal(voucherSalesMismatch('Nataka kuuza vocha mbili lakini sijui bei'),false);
+});
