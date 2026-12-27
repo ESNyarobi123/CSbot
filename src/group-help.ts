@@ -196,6 +196,13 @@ const helpRequest = /\b(?:naomba (?:msaada|kusaidiwa)|nahitaji msaada|nisaidie(?
 const supportTopic = /\b(?:lub[ -]?fy|wote[ -]?fy|wi[ -]?fi|hotspot|portal|vocha|vouchers?|dashboard|routers?|mikrotik|omada|comfast|kifurushi|vifurushi|access points?)\b/i;
 const supportProblem = /\b(?:nimeshindwa|nashindwa|nimekwama|nakwama|(?:nina|kuna|napata) (?:tatizo|shida)|haifanyi kazi|not working|(?:i(?:'m| am)|we(?:'re| are)) stuck|(?:i|we) (?:can.t|cannot))\b/i;
 
+function unnamedFeatureQuestion(text: string) {
+  if (/^(?:what (?:does this (?:feature|button|option|setting) do|is this (?:feature|button|option|setting) for))[?!. ]*$/i.test(text))
+    return 'What label do you see on that feature? Just the name is enough, no account details needed.';
+  if (/^(?:(?:hichi|hiki|hiyo|hii|hili) )?(?:kipengele|kitufe|sehemu|chaguo|option|button)(?: (?:hichi|hiki|hiyo|hii|hili))? (?:(?:ki|i|li)nahusika na|(?:ki|i|li)nafanya(?: kazi)?|(?:ki|i|li)nasaidia|ni (?:cha|ya)) (?:nn|nini|gani)[?!. ]*$/i.test(text))
+    return 'Kipengele hicho kimeandikwa jina gani? Niandikie jina tu bila taarifa za akaunti ili nikueleze kazi yake.';
+}
+
 function clarificationFallback(text: string, direct: boolean) {
   if (resolved.test(text) || /\b(?:malipo|payments?|payouts?|refunds?|billing|subscriptions?)\b/i.test(text)) return;
   const request = helpRequest.test(text);
@@ -432,7 +439,8 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
           ? 'Which of the two things I asked about are you seeing?'
           : 'Kati ya hizo hali nilizotaja, ni ipi unaiona?';
       }
-      const fallback = (!result && !quotedId ? offlineGroupAdvice(text, this.platform) : undefined) ?? clarificationFallback(text, directReply);
+      const fallback = (!quotedId && !mentionsMember ? unnamedFeatureQuestion(text) : undefined) ??
+        (!result && !quotedId ? offlineGroupAdvice(text, this.platform) : undefined) ?? clarificationFallback(text, directReply);
       if (fallback && fallback !== botQuote?.text && (directReply || this.lastContribution?.text !== fallback ||
           turn.seenAt - this.lastContribution.seenAt >= discussionRepeatInterval)) return fallback;
       return;

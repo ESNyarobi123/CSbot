@@ -460,3 +460,17 @@ test('known payment side gets the relevant check on the first turn', async () =>
     assert.match(groupHelp('Makato ya malipo ni kwa mteja anakatwa au kwenye kiasi ninachopokea?', platform, false), /Makato hayo/);
   }
 });
+
+test('unnamed UI questions seek the label without taking over peer replies',async()=>{
+  for(const p of ['wotefy','lubfy']){
+    const g=new GroupDiscussion(p);
+    const ask=(text,quote)=>g.suggest({text,member:'a',id:'now',seenAt:1000},quote,false,async()=>undefined);
+    for(const q of ['hichi kipengele kinahusika na nn','kitufe hiki kinafanya kazi gani?','hii sehemu inasaidia nini']){
+      assert.match(await ask(q),/jina gani/);
+    }
+    assert.match(await ask('What does this button do?'),/label/);
+    g.restoreQuote('q','hichi kipengele kinahusika na nn',950,'b');
+    assert.equal(await ask('Naelezea mda sio mrefu kaka','q'),undefined);
+    assert.equal(await ask('@123456 hichi kipengele kinahusika na nn'),undefined);
+  }
+});
