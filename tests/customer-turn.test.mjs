@@ -5100,3 +5100,25 @@ test('backup load choice survives a repeated enquiry and keeps a known duration'
   assert.match((await say('jumla 30W',load.memory)).body,/120 Wh/);
   assert.doesNotMatch((await say('Kwa wifi')).body,/vitakavyotumia betri/);
 });
+
+test('frustration about an open portal case preserves evidence and flags work impact once', async () => {
+  const original = {system:'wotefy',problem:'Mteja katika simu yake portal ya Malipo haifunguki ili mteja alipe',checkResult:'Hazifunguki'};
+  let memory = {language:'sw',handoffPending:true,lastSupport:original};
+  const history = [];
+  for (const [body,expected,notify] of [
+    ['Huuu mfumo wenu unachangamoto',/portal/,false],
+    ['Nashindwa kufanya Kazi,',/kazi/,true],
+    ['Nashindwa kufanya kazi',/kazi/,false],
+    ['Kila muda niwe nafafanua swali au sio',/Huhitaji kurudia/,false],
+  ]) {
+    const r = await say(body,memory,history);
+    assert.match(r.body,expected);
+    assert.ok(!r.handoff);
+    assert.equal(Boolean(r.notify),notify);
+    assert.deepEqual(r.memory.lastSupport,original);
+    memory = r.memory;
+    history.push({direction:'inbound',body},{direction:'outbound',body:r.body});
+  }
+  const resolved = await say('Nashindwa kufanya kazi',{...memory,supportUpdate:{status:'resolved'}});
+  assert.doesNotMatch(resolved.body,/bado liko wazi/);
+});

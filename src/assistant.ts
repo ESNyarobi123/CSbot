@@ -5723,6 +5723,28 @@ async function answer(
   const clarificationLoop = lastReply?.direction === 'outbound' &&
     /^(?:Nataka nijibu swali lako vizuri|I want to answer your question accurately)/i.test(lastReply.body);
   const requestsAgent = /\b(?:connect(?:ion)? me (?:to|with) (?:a |the )?(?:real )?(?:man|person|agent|human)|naomba (?:kuongea na )?mhudumu|no (?:any )?help provided|hatuelewani|unaelewa unachojibu|kila muda niwe nafafanua)\b/i.test(newest);
+  // Preserve the existing support case on frustration, even after a generic fallback.
+  const openCase = memory.handoffPending && memory.supportUpdate?.status !== 'resolved' && memory.lastSupport?.problem;
+  const complaint = newest.trim().replace(/[,.!?]+$/g, '').trim();
+  const workStopped = /^(?:nashindwa kufanya kazi|siwezi kuendelea na kazi|i can.t (?:work|continue working))$/i.test(complaint);
+  const repeatComplaint = /\b(?:kila muda niwe nafafanua|nirudie tena|nimeshaeleza|i already explained|why do i have to repeat)\b/i.test(complaint);
+  const serviceComplaint = /^(?:(?:hu+|hi+i) )?mfumo (?:wenu )?(?:una\s*changamoto|unasumbua|una shida)$|^(?:sijapata (?:masada|msa+ada) wowote|still no help)$/i.test(complaint);
+  if (openCase && !newSite && !photo && (workStopped || repeatComplaint || serviceComplaint)) {
+    if (workStopped) {
+      const alreadyReported = previousRequest?.trim().replace(/[,.!?]+$/g, '').trim().toLowerCase() === complaint.toLowerCase();
+      return result(say('Pole kwa kukwama. Nimeelewa kuwa huwezi kuendelea na kazi. Ombi lako bado liko wazi.',
+        'I’m sorry this is stopping your work. Your existing support request is still open.'),
+        { notify: !alreadyReported, alertTitle: 'Mteja hawezi kuendelea na kazi' });
+    }
+    const portal = /\bportal\b/i.test(openCase);
+    return result(repeatComplaint
+      ? say('Samahani kwa kukuuliza tena. Huhitaji kurudia maelezo. Ombi lako la awali bado liko wazi.',
+        'Sorry for asking again. You don’t need to repeat the details. Your original request is still open.')
+      : portal ? say('Pole kwa usumbufu. Nina taarifa za tatizo la portal. Bado sijapata uthibitisho kuwa limetatuliwa.',
+        'Sorry for the trouble. I have your portal issue on record. I haven’t received confirmation of a fix yet.')
+      : say('Pole kwa usumbufu. Ombi lako bado liko wazi. Huhitaji kuanza kueleza upya.',
+        'Sorry for the trouble. Your request is still open. You don’t need to start over.'));
+  }
   if (requestsAgent || (clarificationLoop && previousRequest && newest.trim().length > 2 &&
       !/^(?:ok(?:ay)?|asante|thanks|sawa|ndio|ndiyo|yes|no)[.! ]*$/i.test(newest.trim()))) {
     memory.documentSummary = [previousRequest, newest].filter(Boolean).join(' · ').slice(-500);
