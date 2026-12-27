@@ -269,6 +269,12 @@ export function discussionText(value: string) {
   return text.slice(0, 420);
 }
 
+function pendingContext(text: string) {
+  const device = /\b(?:vifaa|kifaa|devices?|router|controller|adoption|access point|eap\d*)\b/i.test(text);
+  const payment = /\b(?:malipo|payments?|checkout|kulipa|amelipa|nimelipia|transaction|pesa)\b/i.test(text);
+  return device && payment ? 'mixed' : device ? 'device' : payment ? 'payment' : undefined;
+}
+
 export class GroupDiscussion {
   private turns: GroupTurn[] = [];
   private lastLookup = new Map<string, { time: number; text: string }>();
@@ -358,6 +364,22 @@ export class GroupDiscussion {
       }
     }
     const quotedMember = recent.find(line => !line.bot && line.id === quotedId);
+    // A status label alone cannot identify which dashboard the member is viewing.
+    const source = quotedId ? quotedMember ?? botQuote : previous && !previous.bot &&
+      turn.seenAt - previous.seenAt < 120_000 ? previous : undefined;
+    const pending = pendingContext(text) ?? (source && pendingContext(source.text));
+    const clarifyPending = (english: boolean) => english
+      ? 'Pending means the process is not complete yet. Where do you see it — under devices, payments, or somewhere else?'
+      : 'Pending ina maana hatua hiyo bado haijakamilika. Unaiona kwenye orodha ya vifaa, malipo au sehemu nyingine?';
+    if (/\bpending\b/i.test(text) && !resolved.test(text) &&
+        /\?|\b(?:maana|inamaanisha|inamanisha|nifanyeje|mbona|why|what|means?)\b/i.test(text)) {
+      const en = messageLanguage(text) === 'en' || /\b(?:what|means?|why)\b/i.test(text);
+      if (pending === 'payment') return en
+        ? 'The payment is awaiting confirmation. If money was deducted, avoid paying again and message support privately for a check.'
+        : 'Malipo bado yanasubiri uthibitisho. Kama pesa zimekatwa, usilipe tena kwa sasa. Tuandikie inbox ili tuyakague.';
+      if (pending === 'device') return firstSupportStep({system: this.platform, problem: 'Kifaa kiko pending'}, (sw, english) => en ? english : sw);
+      return clarifyPending(en);
+    }
     if (/\b(?:lesen[i]?|leseni|licen[cs](?:e|ing))\b/i.test(text) &&
         /\b(?:naomba|nahitaji|nifanyeje|vipi|vp|how|which|do i need)\b|\?/i.test(text)) {
       return messageLanguage(text) === 'en'
@@ -480,6 +502,7 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
       portal_error: 'Portal haifunguki, nifanyeje?',
       wifi_no_internet: 'WiFi ina connect lakini hakuna internet',
     };
+    if (result.topic === 'device_pending' && pending !== 'device') return clarifyPending(result.language === 'en');
     if (result.topic === 'payment_provider_minimum' &&
         !minimumEvidence.test([text, quotedMember?.text].join(' '))) {
       return /\b(?:makato|fees?|deductions?|charges?|ada)\b/i.test(text)

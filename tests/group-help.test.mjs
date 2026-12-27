@@ -506,3 +506,19 @@ test('untagged connectivity screenshots use a safe symptom and exclude sensitive
   }
   assert.equal(groupScreenAllowed('LubFy device offline', 'wotefy'), false);
 });
+
+test('Pending needs evidence from the right member or quote even when the classifier guesses a device', async () => {
+  const classify = async ({schema}) => schema.parse({topic:'device_pending',language:'sw',confidence:0.99});
+  for (const platform of ['wotefy','lubfy']) {
+    const g = new GroupDiscussion(platform);
+    g.record({member:'other',id:'d',text:'Orodha ya vifaa',seenAt:1000});
+    const ask = (text, quote) => g.suggest({member:'me',id:'q',text,seenAt:1500},quote,false,classify);
+    assert.match(await ask('Hii ina maana ngani wakuu ikiadika pending'), /Unaiona kwenye/);
+    assert.match(await ask('Bado pending'), /Unaiona kwenye/);
+    assert.match(await ask('What does pending mean?'), /Where do you see/);
+    g.record({member:'me',id:'p',text:'Nipo kwenye malipo',seenAt:1300});
+    assert.match(await ask('Pending maana yake nini?'), /Malipo bado/);
+    assert.doesNotMatch(await ask('Pending maana yake nini?', 'd'), /Malipo bado|Unaiona kwenye/);
+    assert.match(await ask('Device payment pending?'), /malipo|payments/);
+  }
+});
