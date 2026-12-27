@@ -226,6 +226,12 @@ export function symptomOf(text: string) {
   if (portalFailure.test(line) || slowPortalOpening.test(line) || slowSignIn || stuckOnJoin) {
     return 'redirect';
   }
+  const guestCannotJoin = /\b(?:mteja|wateja|simu?|wageni|mgeni)\b.{0,25}\b(?:h?aungi|h?ajiungi|h?awaungi|h?awajiungi|hai(?:ji)?ungi|hazi(?:ji)?ungi|h?aunganishwi|h?awaunganishwi)\b/i.test(line);
+  const somePhonesFail = /\b(?:some phones?|some devices?|baadhi ya simu|simu? za mkopo)\b/i.test(line) &&
+    /\b(?:can.t connect|cannot (?:join|connect)|fail to (?:join|connect)|zinagoma|zinakataa)\b/i.test(line) &&
+    /\b(?:portal|wi[ -]?fi|hotspot|kuunga|kujiunga|kuconnect)\b/i.test(line);
+  if ((guestCannotJoin || somePhonesFail) &&
+      !/\b(?:malipo|amelipa|kulipa|vocha|voucher|paid|payment|bluetooth|automatic|printer|invoice|subscription)\b/i.test(line)) return 'wifi_join';
   if (wifiNetwork.test(line) && /\bku(?:unganisha|jiunga|connect)\s+(?:inagoma|inakataa|haikubali)\b/i.test(line)) return 'wifi_join';
   if (wifiJoinBlocked.test(line)) {
     if (wifiRejoin.test(line) && wifiNetwork.test(line)) return 'wifi_rejoin';
@@ -550,8 +556,8 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   const prefilled = content !== text;
   text = content;
   const sw = swMarkers.test(text) || powerCycle.test(text) ||
-    /\b(?:nmetoa|nimetoa|nilitoa|najaribu|ninajaribu|nashindwa|inakataa|imekataa|kutoa (?:pesa|fedha|h?ela)|mda mrefu|(?:shida|tatizo) (?:nin|nn))\b/i.test(text);
-  const en = enMarkers.test(text) ||
+    /\b(?:mteja h?aungi|wateja h?awaungi|kuunga simu?|nmetoa|nimetoa|nilitoa|najaribu|ninajaribu|nashindwa|inakataa|imekataa|kutoa (?:pesa|fedha|h?ela)|mda mrefu|(?:shida|tatizo) (?:nin|nn))\b/i.test(text);
+  const en = enMarkers.test(text) || /\b(?:phones?|devices?)\b.{0,30}\b(?:can.t|cannot) (?:join|connect)\b/i.test(text) ||
     /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?(?:use|have)\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
   if (sw && !en) return 'sw';
   if (en && !sw) return 'en';

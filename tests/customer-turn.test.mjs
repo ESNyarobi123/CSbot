@@ -5017,3 +5017,32 @@ test('gateway switch distinguishes source, target, and platform from changes to 
   const other=await say('Nataka kubadili kifurushi kutoka FimiPay kwenda Snippe');
   assert.equal(other.memory.gatewaySwitch,undefined);
 });
+
+test('short guest join failures keep the platform and avoid assuming a payment issue',async()=>{
+  const intro=await say('Hi Maadam, I need help with LubFy.');
+  const issue=await say('nina shida',intro.memory);
+  for(const q of ['mteja aungi','mteja wangu hajiungi','wateja hawaungi']) {
+    const r=await say(q,structuredClone(issue.memory));
+    assert.match(r.body,/Wi-Fi.*ukurasa/);
+    assert.equal(r.memory.support.system,'lubfy');
+    assert.ok(!r.handoff);
+  }
+  const {symptomOf}=await import('../dist/customer-text.js');
+  assert.notEqual(symptomOf('Mteja amelipa lakini hajiungi'),'wifi_join');
+  assert.notEqual(symptomOf('Mteja haungi bluetooth'),'wifi_join');
+});
+
+test('a connection warning is localized before investigating the sign-in page',async()=>{
+  const intro=await say('Hi SSDomada support, I need help with:');
+  const r=await say("Some phones of mkopo can't connect or rander hard to get connection portal",intro.memory);
+  assert.match(r.body,/Wi-Fi.*sign-in page/);
+  const observed=await say('Connected not secure',r.memory);
+  assert.match(observed.body,/Wi-Fi settings.*browser/);
+  const ack=await say('Okay I will',observed.memory);
+  assert.ok(!ack.handoff);
+  assert.equal(ack.memory.support.system,'wotefy');
+  const comparison=await say('Ukitaka kuunga sim za mkopo zinagoma na zikikubali ni kwa mbinde sana',structuredClone(ack.memory));
+  assert.match(comparison.body,/Tulinganishe.*Not secure/);
+  assert.match((await say('in the browser',structuredClone(ack.memory))).body,/Do not enter/);
+  assert.match((await say('Wi-Fi settings',structuredClone(ack.memory))).body,/sign-in page/);
+});

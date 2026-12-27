@@ -854,3 +854,33 @@ export function sessionNotificationHelp(system: string, say: Say, setup = false)
   return say('Unaulizia arifa za kuisha kwa kifurushi kwenye WoteFy au LubFy?',
     'Are you asking about session expiry notifications in WoteFy or LubFy?');
 }
+
+
+export function joinObservation(text: string, support: Intake | undefined, say: Say) {
+  if (!support || support.waitingFor !== 'check' || symptomOf(support.problem ?? '') !== 'wifi_join') return;
+  const line = text.trim().replace(/[.! ]+$/, '');
+  if (/^(?:connected[, :–-]+(?:but )?not secure|imeunganishwa[ ,]+(?:lakini )?si salama)$/i.test(line)) {
+    const body = say('Simu inaonyesha imeunganishwa. Unaona “Not secure” kwenye mipangilio ya Wi-Fi au kwenye browser unapofungua ukurasa wa vocha?',
+      'The phone shows it is connected. Where do you see “Not secure”, in Wi-Fi settings or in the browser when opening the voucher page?');
+    return {body, support:{...support,connectionWarning:true as const,checkInstruction:body}};
+  }
+  if (/^(?:ok(?:ay)?[, ]+i will(?: try| check)?|nitajaribu|ngoja niangalie)$/i.test(line)) {
+    return {body:say('Sawa, ukishajaribu niambie kilichoonekana kwenye simu.', 'Okay, let me know what the phone shows when you check.'),support};
+  }
+  if (!support.connectionWarning) return;
+  if (symptomOf(line) === 'wifi_join' && /\b(?:simu? za mkopo|baadhi ya simu|some phones|financed phones)\b/i.test(line)) {
+    const body = say('Tulinganishe simu moja inayokwama na inayofanya kazi kwenye Wi-Fi hiyo hiyo. Zote zinaonyesha “Not secure”, au ni ile inayokwama tu?',
+      'Compare one affected phone with a working phone on the same Wi-Fi. Do both show “Not secure”, or only the affected one?');
+    if (body !== support.checkInstruction) return {body,support:{...support,checkInstruction:body}};
+  }
+  const browser = /^(?:(?:kwenye|in|on|the) )*(?:browser|chrome|safari|kivinjari|voucher page|ukurasa wa vocha)$/i.test(line);
+  const settings = /^(?:(?:kwenye|in|on|the) )*(?:wi[ -]?fi(?: settings)?|settings|mipangilio(?: ya wi[ -]?fi)?)$/i.test(line);
+  if (!browser && !settings) return;
+  const body = browser
+    ? say('Usiingize vocha au taarifa za akaunti kwenye ukurasa wenye onyo. Onyo hilo linaonekana kwenye simu nyingine kwenye Wi-Fi hiyo pia?',
+      'Do not enter a voucher or account details on the page with the warning. Does another phone on the same Wi-Fi show the same warning?')
+    : say('Hilo ni onyo kwenye orodha ya Wi-Fi. Simu ikishaunganishwa, ukurasa wa kuingia unafunguka au unabaki ukisubiri?',
+      'That warning is in the Wi-Fi list. After the phone connects, does the sign-in page open or does it keep loading?');
+  return {body,support:{...support,connectionWarning:undefined,checkInstruction:body,
+    problem:support.problem + (browser ? ' · Not secure (browser)' : ' · Not secure (Wi-Fi)')}};
+}
