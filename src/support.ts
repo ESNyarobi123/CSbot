@@ -705,9 +705,7 @@ export function firstSupportStep(
   support: NonNullable<Conversation['memory']['support']>,
   say: (sw: string, en: string) => string,
 ): string | undefined {
-  if (addressAcquisitionFailed(support.problem ?? '')) return say(
-    'Simu inakwama kupata anwani ya IP kabla ya kufika kwenye ukurasa wa malipo. Subiri kujaribu kulipa tena. Ukiwa hapo hapo, simu nyingine inaunganishwa na Wi-Fi hiyo na kufungua ukurasa wa kuingia?',
-    'Your phone is getting stuck while requesting an IP address, before the payment page. Hold off on paying again. Can another phone in the same spot join that Wi-Fi and open the sign-in page?');
+  if (addressAcquisitionFailed(support.problem ?? '')) return ipScopePrompt(say);
   if (voucherSalesMismatch(support.problem ?? '')) return say(
     'Rekodi ya vocha pekee haithibitishi malipo. Kwenye site na tarehe husika, linganisha muda wa kila vocha na malipo aliyopokea muuzaji. Je, tofauti unaiona kwenye orodha ya vocha au kwenye ripoti ya mauzo? Usitume misimbo ya vocha.',
     'A voucher entry alone does not prove payment. Compare each voucher time with the payments the seller received for the same site and date. Is the discrepancy in the voucher list or the sales report? Keep voucher codes private.');
@@ -867,8 +865,28 @@ export function sessionNotificationHelp(system: string, say: Say, setup = false)
 }
 
 
+function ipScopePrompt(say: Say) {
+  return say(
+    'Simu inakwama kupata anwani ya IP kabla ya kufika kwenye ukurasa wa malipo. Subiri kujaribu kulipa tena. Ukiwa hapo hapo, simu nyingine inaunganishwa na Wi-Fi hiyo na kufungua ukurasa wa kuingia?',
+    'Your phone is getting stuck while requesting an IP address, before the payment page. Hold off on paying again. Can another phone in the same spot join that Wi-Fi and open the sign-in page?');
+}
+
+export function ipScopeReply(text: string, prompt: string | undefined, say: Say) {
+  if (!prompt || ![ipScopePrompt(sw => sw), ipScopePrompt((_, en) => en)].includes(prompt)) return;
+  const line = text.trim().replace(/[!. ]+$/, '');
+  const isolated = /^(?:yes|yeah|ndiyo|ndio|yep)(?: mkuu| boss)?$|^(?:(?:yes|yeah|ndiyo|ndio)[, ]+)?(?:(?:other phones|another phone|the other phone) (?:connects?|works?)(?: fine)?|simu (?:nyingine|zingine) (?:zina|ina)(?:kubali|unganika|connect|fanya kazi)(?: vizuri)?)$/i.test(line);
+  if (isolated) return say(
+    'Kwa kuwa simu nyingine inaunganishwa, angalia mipangilio ya IP ya Wi-Fi hiyo kwenye simu inayokwama. Bila kubadili chochote, inaonyesha Automatic (DHCP) au Static?',
+    'Since another phone connects, check the IP settings for that Wi-Fi on the affected phone. Without changing anything, does it show Automatic (DHCP) or Static?');
+  if (/^(?:no|nope|hapana)(?: mkuu| boss)?$|^(?:(?:no|hapana)[, ]+)?(?:simu (?:zote|nyingine pia) (?:zinagoma|hazipati ip|haziunganishwi)|(?:all|both) phones (?:fail|are stuck)|other phones (?:fail|don.t connect)(?: too)?)$/i.test(line)) return say(
+    'Tuangalie kama tatizo ni la mtandao huo. Simu nyingine pia inakwama kupata IP, au inaunganishwa lakini ukurasa wa kuingia haufunguki?',
+    'Let’s narrow down where the other phone stops. Is it also stuck getting an IP address, or does it connect but fail to open the sign-in page?');
+}
+
 export function joinObservation(text: string, support: Intake | undefined, say: Say) {
   if (!support || support.waitingFor !== 'check' || symptomOf(support.problem ?? '') !== 'wifi_join') return;
+  const scope = ipScopeReply(text, support.checkInstruction, say);
+  if (scope) return {body:scope, support:{...support,checkInstruction:scope}};
   const line = text.trim().replace(/[.! ]+$/, '');
   if (/^(?:connected[, :–-]+(?:but )?not secure|imeunganishwa[ ,]+(?:lakini )?si salama)$/i.test(line)) {
     const body = say('Simu inaonyesha imeunganishwa. Unaona “Not secure” kwenye mipangilio ya Wi-Fi au kwenye browser unapofungua ukurasa wa vocha?',

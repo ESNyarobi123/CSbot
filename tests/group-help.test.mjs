@@ -577,3 +577,13 @@ test('peer advice is identified before fast symptom replies as well as AI classi
       assert.equal(g.isPeerAdvice(turn(text),'q'),false);
   }
 });
+
+test('short IP check answers belong to the quoted question or its recipient',async()=>{
+  const g = new GroupDiscussion('lubfy');
+  const text = groupHelp('My phone is stuck obtaining IP address','lubfy',false);
+  g.record({id:'check',bot:true,member:'bot',text,replyingTo:'a',seenAt:1000});
+  const ask = (member,quote) => g.suggest({id:'m',member,text:'Yes',seenAt:1200},quote,false,async()=>undefined);
+  assert.match(await ask('a'),/DHCP/);
+  assert.doesNotMatch(await ask('b')??'',/DHCP/);
+  assert.match(await ask('b','check'),/DHCP/);
+});

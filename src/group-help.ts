@@ -3,7 +3,7 @@ import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
-import { connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
+import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
@@ -360,6 +360,11 @@ export class GroupDiscussion {
       return response;
     }
     if (!text) return;
+    if (botQuote) {
+      const ipReply = ipScopeReply(text, botQuote.text, (sw,en) =>
+        (messageLanguage(text) ?? (botQuote.text.startsWith('Your phone') ? 'en' : 'sw')) === 'en' ? en : sw);
+      if (ipReply) return ipReply;
+    }
     const scopePrompt = botQuote && [connectivityScopeCheck(sw => sw), connectivityScopeCheck((_, en) => en)].includes(botQuote.text);
     if (scopePrompt) {
       const english = (messageLanguage(text) ?? (/^The phone/.test(botQuote.text) ? 'en' : 'sw')) === 'en';

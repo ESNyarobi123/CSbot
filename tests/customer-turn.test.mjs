@@ -5152,3 +5152,19 @@ test('a phone stuck obtaining IP before voucher checkout needs Wi-Fi support, no
     assert.ok(!r.handoff && r.stage!=='ready_to_pay');
   }
 });
+
+test('IP diagnostic replies advance to the right check instead of forwarding a bare answer',async()=>{
+  const initial = await say('My phone is stuck on obtaining IP address. I want to pay again.',{systemInUse:'lubfy',language:'en'});
+  for (const text of ['Yes','Other phones connect fine','Simu nyingine zinakubali']) {
+    const r = await say(text,structuredClone(initial.memory));
+    assert.match(r.body,/DHCP/);
+    assert.ok(!r.handoff);
+    assert.equal(r.memory.support.system,'lubfy');
+    assert.doesNotMatch((await say('Yes',r.memory)).body,/does it show Automatic/);
+  }
+  for (const text of ['No','Simu zote zinagoma','Other phones fail too']) {
+    const r = await say(text,structuredClone(initial.memory));
+    assert.match(r.body,/also stuck|pia inakwama/);
+    assert.ok(!r.handoff);
+  }
+});
