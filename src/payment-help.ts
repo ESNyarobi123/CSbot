@@ -243,7 +243,7 @@ export function voucherCheckoutContext(text: string, support: Conversation['memo
   const system = systemFrom(text);
   if (system && support.system && system !== support.system) return false;
   const symptom = symptomOf(support.problem ?? '');
-  return symptom === 'voucher_purchase' || symptom === 'guest_checkout_failure';
+  return support.guestDebitCheck || symptom === 'voucher_purchase' || symptom === 'guest_checkout_failure';
 }
 
 export function duplicatePaymentWithoutAccess(text: string) {
@@ -461,4 +461,41 @@ export function gatewaySetup(text: string, memory: Conversation['memory'], say: 
     : say('Jaza taarifa za mtoa huduma kwenye fomu pekee.', 'Enter the provider credentials only in the form.');
   return say(`Kwenye ${systemLabel(system)}, fungua *Settings → Payment gateways* na uchague ${name} kama ipo kwenye orodha. ${fields} Kisha bonyeza *Test* na uangalie hali ya ombi. Usitume funguo za API hapa.`,
     `In ${systemLabel(system)}, open *Settings → Payment gateways* and select ${name} if listed. ${fields} Then select *Test* and check the request status. Keep API keys out of chat.`);
+}
+
+/** The guest already reached authorization. Do not restart checkout or infer a debit. */
+export function guestDebitTurn(text: string, memory: Conversation['memory'], say: Say) {
+  const system = systemFrom(text);
+  const guest = /\b(?:mteja|wateja|kifurushi|vocha|guest|customer|voucher|package)\b/i.test(text);
+  const noDebit = /\b(?:haukatwi|haikatwi|hazikatwi|haijakatwa|hazijakatwa|hajakatwa|hakatwi|hakukatwa|(?:not|wasn.t|isn.t) (?:charged|debited|deducted)|no (?:money|funds) (?:was |were )?(?:deducted|debited))\b/i.test(text);
+  const authorized = /\b(?:akiingiza|ameingiza|wakiingiza|baada ya|akiweka|ameweka|entered|entering|enters|after)\b.{0,28}\bpin\b|\b(?:confirmed|approved|amethibitisha) (?:the )?(?:payment|prompt|malipo)\b/i.test(text);
+  const support = memory.support;
+  if (guest && noDebit && authorized && !/\b(?:subscription|withdrawal|kutoa pesa|refund|invoice)\b/i.test(text)) {
+    // Keep a description, not the user's PIN or account details.
+    const networks = [...new Set((text.match(/\b(?:mixx?(?: by (?:yas|ya))?|airtel(?: money)?|m-?pesa|halopesa|tigo pesa)\b/gi) ?? [])
+      .map(name => /^mix/i.test(name) ? 'Mixx' : name))];
+    const problem = say('Mteja amethibitisha malipo lakini pesa haijakatwa.', 'Guest approved the payment but was not charged.') +
+      (networks.length ? ' (' + networks.join(', ') + ')' : '');
+    const body = say(
+      'Mteja tayari ameingiza PIN lakini pesa haijakatwa. Kwenye historia ya malipo, muamala unaonyesha Pending, Failed au haupo kabisa? Usitume PIN. Kama bado unasubiri, usirudie malipo.',
+      'The guest approved payment but wasn’t charged. Does the payment history show Pending, Failed, or no entry? Keep the PIN private and avoid another payment while one is pending.');
+    memory.support = {system:system || support?.system || memory.systemInUse || memory.system ||
+      (memory.handoffPending ? memory.lastSupport?.system : undefined), problem, waitingFor:'check', checkInstruction:body, guestDebitCheck:true};
+    memory.dashboardQuestion = 'pending_payment_details';
+    return body;
+  }
+  if (!support?.guestDebitCheck || system && support.system && system !== support.system ||
+      /\b(?:bei|price|buy|kununua|nataka|invoice|how much|install|installation|setup|ninahitaji|naomba)\b/i.test(text)) return;
+  const setup = /\b(?:tp[ -]?link|omada|router|rauter|rauta|mikrotik|cudy)\b/i.test(text) &&
+    /^(?:ya nje|ya ndani|(?:sijakuelewa\s+)?(?:mimi )?natumia|i use|i have|outdoor|indoor)/i.test(text.trim());
+  if (!setup || voucherPaymentStatus(text) || /\b(?:imekatwa|charged|paid|offline|haifanyi|error)\b/i.test(text)) return;
+  const body = /^(?:sijakuelewa|sijaelewa|i don.t understand)/i.test(text.trim()) ? say(
+    'Samahani, nilimaanisha simu ya mteja anayelipa, si router. Tukiangalia jaribio lilelile la malipo, mteja alipata ujumbe wa kukataliwa au simu ilikaa kimya?',
+    'Sorry, I meant the phone used to pay. On that same attempt, did the guest see a rejection or no message at all?')
+    : say('Nimeelewa kuhusu kifaa. Bado tunafuatilia malipo ya mteja. Baada ya kuingiza PIN, simu inaonyesha ujumbe gani? Tuma maneno ya hitilafu tu bila taarifa za siri.',
+    'Thanks for the device details. For the guest payment, what message appears on the phone after approval? Share only the error wording, without private details.');
+  if (support.checkInstruction === body) return;
+  memory.dashboardQuestion = 'pending_payment_details';
+  memory.support = {...support, checkInstruction:body};
+  return body;
 }

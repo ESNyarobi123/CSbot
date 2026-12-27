@@ -27,7 +27,7 @@ import {
 } from './customer-text.js';
 import { voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1659,6 +1659,8 @@ async function answer(
       lastReply.body.match(/^(?:Kwa saa (\d+), ni vifaa gani|For (\d+) hours of backup, which devices)/i);
     const sizingReply = lastReply?.direction === 'outbound' &&
       /^(?:Ili Wi-Fi iendelee kufanya kazi umeme ukikatika|To keep the Wi-Fi running during a power cut)/i.test(lastReply.body);
+    const debitReply = !newSite && !photo && guestDebitTurn(newest, memory, say);
+    if (debitReply) return {body:debitReply, memory:{...memory, language}};
     const intakeState = memory.support;
     const explicitSystem = systemFrom(newest);
     if (!newSite && !photo && intakeState?.problem &&
@@ -5621,10 +5623,6 @@ async function answer(
       return result(written.answer);
     }
   }
-  if (memory.facts?.equipment) {
-    return result(say('Kwa vifaa ulivyotaja, unapanga hotspot ya ndani au ya nje?',
-      'For the equipment you mentioned, are you planning an indoor or outdoor hotspot?'));
-  }
   const backupRequest = /\b(?:paw[ae]\s*b[ae]nk|power\s*bank|back\s*(?:up|pu)|mini ups)\b/i;
   const wifiLoad = /\b(?:wi[ -]?fi|rauta|router|modem|access point|poe)\b/i;
   const outage = /\b(?:umeme|power cut|outage|blackout)\b/i;
@@ -5666,7 +5664,7 @@ async function answer(
   }
   const clarificationLoop = lastReply?.direction === 'outbound' &&
     /^(?:Nataka nijibu swali lako vizuri|I want to answer your question accurately)/i.test(lastReply.body);
-  const requestsAgent = /\b(?:connect(?:ion)? me (?:to|with) (?:a |the )?(?:real )?(?:man|person|agent|human)|naomba (?:kuongea na )?mhudumu|no (?:any )?help provided|hatuelewani|kila muda niwe nafafanua)\b/i.test(newest);
+  const requestsAgent = /\b(?:connect(?:ion)? me (?:to|with) (?:a |the )?(?:real )?(?:man|person|agent|human)|naomba (?:kuongea na )?mhudumu|no (?:any )?help provided|hatuelewani|unaelewa unachojibu|kila muda niwe nafafanua)\b/i.test(newest);
   if (requestsAgent || (clarificationLoop && previousRequest && newest.trim().length > 2 &&
       !/^(?:ok(?:ay)?|asante|thanks|sawa|ndio|ndiyo|yes|no)[.! ]*$/i.test(newest.trim()))) {
     memory.documentSummary = [previousRequest, newest].filter(Boolean).join(' · ').slice(-500);

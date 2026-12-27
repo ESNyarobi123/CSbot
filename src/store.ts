@@ -109,6 +109,7 @@ export interface Conversation {
     awaitingService?: boolean;
     /** Support intake: the problem, the system, and the login email. */
     support?: { problem?: string; system?: 'wotefy' | 'lubfy'; email?: string; waitingFor?: 'problem' | 'email' | 'system' | 'device' | 'check'; attempts?: number; sameEmail?: boolean; checkInstruction?: string; evidenceMediaId?: string; paymentStatus?: string;
+      guestDebitCheck?: true;
       appScope?: 'app' | 'device_setup_reminder';
       portalPreviewPending?: true;
       portalLinkPending?: true;

@@ -4903,3 +4903,31 @@ test('withdrawal failures distinguish unsent requests from missing payouts and p
   assert.match(r.body,/withdrawal history.*rejected/);
   assert.doesNotMatch(r.body,/Pending/);
 });
+
+test('saved equipment cannot override a guest payment issue after approval',async()=>{
+  const memory={language:'sw',facts:{equipment:'TP-Link Omada'},handoffPending:true,lastSupport:{system:'wotefy',problem:'Wateja hawapati huduma'}};
+  const first=await say('Mfumo hausaport mteja anapofanya malipo akiingiza pin ya Mix by ya au Airtel Money muamala haukatwi kwake',memory);
+  assert.match(first.body,/historia ya malipo.*Pending.*Failed/);
+  assert.match(first.memory.support.problem,/Mixx.*Airtel/);
+  assert.equal(first.memory.support.system,'wotefy');
+  const second=await say('Ya nje Ya Tplink ya Omada',structuredClone(first.memory));
+  assert.match(second.body,/malipo ya mteja/);
+  const third=await say('Sijakuelewa Mimi natumia Rauter ya yas na mfumo wa vocha wa tip link Omada kupitia app yenu ya omada',second.memory);
+  assert.match(third.body,/simu ya mteja.*kukataliwa/);
+  const status=await say('Failed',structuredClone(first.memory));
+  assert.match(status.body,/tarehe.*kiasi/i);
+  assert.equal(status.memory.support.paymentStatus,'Failed');
+  const feedback=await say('Hivi we mtoa huduma unaelewa unachojibu?',memory);
+  assert.equal(feedback.handoff,true);
+  for(const r of [first,second,third,status,feedback]) assert.doesNotMatch(r.body,/hotspot ya ndani|WoteFy ina captive/);
+});
+
+test('guest payment diagnosis avoids storing PINs and ignores unrelated sales and payout questions',async()=>{
+  const {guestDebitTurn}=await import('../dist/payment-help.js');
+  const en=(_,english)=>english;
+  const memory={system:'lubfy'};
+  assert.match(guestDebitTurn('The customer entered PIN 4321 but was not charged',memory,en),/payment history/);
+  assert.doesNotMatch(JSON.stringify(memory),/4321/);
+  for (const text of ['Customer entered PIN but withdrawal was not debited','The guest entered a PIN and was charged','How much is a TP-Link router?'])
+    assert.equal(guestDebitTurn(text,memory,en),undefined);
+});
