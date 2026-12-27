@@ -5228,3 +5228,19 @@ test('binding question uses the confirmed platform and reads the package state s
   assert.match(bindingHelp(sw=>sw,'Binding Pending BYPASS PACKAGE expired'),/Expired.*kimeisha/);
   assert.doesNotMatch(bindingHelp(sw=>sw,'Binding Pending BYPASS PACKAGE'),/Expired/);
 });
+
+test('next steps after the Binding screenshot ask for intent before suggesting any change',async()=>{
+  const {bindingHelp}=await import('../dist/dashboard-help.js');
+  const body=bindingHelp(sw=>sw,'Binding Pending BYPASS PACKAGE expired');
+  const memory={systemInUse:'wotefy',language:'sw'};
+  const ask=await say('Natakiwa kufanya nn',memory,[{direction:'outbound',body}]);
+  assert.match(ask.body,/Bypass.*Normal/);
+  assert.ok(!ask.handoff);
+  for(const [choice,expected] of [['Bypass',/kifurushi.*Hifadhi/],['Normal',/Normal.*Hifadhi/]]){
+    const r=await say(choice,structuredClone(ask.memory),[{direction:'outbound',body:ask.body}]);
+    assert.match(r.body,expected);
+    assert.ok(!r.handoff);
+  }
+  const old=await say('Natakiwa kufanya nn',memory,[{direction:'outbound',body,occurred_at:new Date(0)}]);
+  assert.doesNotMatch(old.body,/Bypass/);
+});

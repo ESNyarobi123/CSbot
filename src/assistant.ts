@@ -8,7 +8,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { bindingFollowUp, bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
@@ -1512,6 +1512,11 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (!photo && !newSite && lastReply?.direction === 'outbound' && memory.systemInUse === 'wotefy' &&
+        (!lastReply.occurred_at || Date.now() - lastReply.occurred_at.getTime() < 30*60_000)) {
+      const next = bindingFollowUp(newest, lastReply.body, say);
+      if (next) return {body:next,memory:{...memory,language}};
+    }
     const bindingContext = !newSite && previousRequest && bindingQuestion(previousRequest) &&
       (!lastReply?.occurred_at || Date.now()-lastReply.occurred_at.getTime() < 30*60_000);
     if (bindingQuestion(newest) || bindingContext && (photo || supportSystemAnswer(newest))) {
@@ -1522,6 +1527,7 @@ async function answer(
         const visible = image && await readPhotoText(image.base64);
         if (!photo || visible && /\bbinding\b/i.test(visible) && systemFrom(visible) !== 'lubfy') {
           const sw = !memory.preferredLanguage && /\b(?:nini|nn|maana|inasaidia)\b/i.test(newest);
+          if (memory.support?.waitingFor === 'problem' && !memory.support.problem) delete memory.support;
           return {body: bindingHelp(sw ? line => line : say,visible),memory:{...memory,language:sw?'sw':language,systemInUse:platform}};
         }
       } else if (!platform && !photo) {

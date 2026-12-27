@@ -630,3 +630,16 @@ test('client binding screen does not expose device identifiers or suggest adopti
   assert.doesNotMatch(r,/AA:BB|Controller/);
   assert.equal(groupConnectionStatus(raw,'','lubfy'),undefined);
 });
+
+test('Binding next steps stay within the quoted WoteFy conversation',async()=>{
+  const g=new GroupDiscussion('wotefy');
+  g.restoreBotQuote('q',groupHelp('What does binding mean?','wotefy',false),1000);
+  const ask=quote=>g.suggest({member:'m',text:'What should I do next?',id:'r',seenAt:1200},quote,false,async()=>undefined);
+  assert.match(await ask('q'),/Bypass.*Normal/);
+  assert.doesNotMatch(await ask(undefined)??'',/Bypass/);
+});
+
+test('unlabelled network identifiers are excluded from retained group context',async()=>{
+  const {discussionText}=await import('../dist/group-help.js');
+  for (const text of ['AA:BC:DA:EE:FF:01','Hiki AA-BC-DA-EE-FF-01 kiko pending']) assert.equal(discussionText(text),undefined);
+});

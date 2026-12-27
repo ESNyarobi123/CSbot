@@ -3,7 +3,7 @@ import { asksImageMeaning, connectionStatusScreen } from './product-photo.js';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
-import { bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
+import { bindingFollowUp, bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
 import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
@@ -278,7 +278,7 @@ function offlineGroupAdvice(text: string, platform: GroupPlatform) {
 
 export function discussionText(value: string) {
   const text = value.replace(/(^|\s)@\d+\b/g, '$1').replace(/\s+/g, ' ').trim();
-  if (!text || !publicGroupText(text) || /https?:\/\/|\b(?:code ya vocha|voucher code|mac address)\b/i.test(text)) return;
+  if (!text || !publicGroupText(text) || /\b(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}\b/i.test(text) || /https?:\/\/|\b(?:code ya vocha|voucher code|mac address)\b/i.test(text)) return;
   return text.slice(0, 420);
 }
 
@@ -386,6 +386,11 @@ export class GroupDiscussion {
     }
     if (!text) return;
     if (botQuote) {
+      if (this.platform === 'wotefy') {
+        const next = bindingFollowUp(text,botQuote.text,(sw,en) =>
+          (messageLanguage(text) ?? (/^(?:In |The )/.test(botQuote.text) ? 'en' : 'sw')) === 'en' ? en : sw);
+        if (next) return next;
+      }
       const ipReply = ipScopeReply(text, botQuote.text, (sw,en) =>
         (messageLanguage(text) ?? (botQuote.text.startsWith('Your phone') ? 'en' : 'sw')) === 'en' ? en : sw);
       if (ipReply) return ipReply;

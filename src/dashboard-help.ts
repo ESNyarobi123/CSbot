@@ -724,5 +724,26 @@ export function bindingHelp(say: Say, screen?: string) {
     (/\bpending\b/i.test(screen) ? '*Pending* is a device connection status. ' : '') + '*Bypass* lets a device use Wi-Fi without the portal while its package is active. *Expired* means the displayed package has ended. Check the intended device and its package duration before making changes.');
   return say(
     'Kwenye WoteFy, *Binding* huweka kanuni ya kutumia Wi-Fi kwa kifaa maalumu kupitia anwani yake ya MAC. Kwa mfano, TV iliyowekwa *Bypass* inaweza kuruka portal wakati kifurushi chake kiko hai. *Normal* hutumia portal na *Block* huzuia kifaa.',
-    'In WoteFy, *Binding* sets an access rule for a device using its MAC address. For example, a TV on *Bypass* can skip the portal while its package is active. *Normal* uses the portal and *Block* denies access.');
+    'In WoteFy, *Binding* sets an access rule for a device using its MAC identifier. For example, a TV on *Bypass* can skip the portal while its package is active. *Normal* uses the portal and *Block* denies access.');
+}
+
+// Only the immediately preceding explanation or a quoted CSbot question can supply the subject.
+export function bindingFollowUp(text: string, previous: string, say: Say) {
+  const line = text.trim().replace(/[.!? ]+$/, '').replace(/\s+/g,' ');
+  const choice = /\*Bypass\*.*\*Normal\*.*\?$/i.test(previous) && /\bBinding\b/i.test(previous);
+  const explanation = /\*Binding\*.*\*Bypass\*|\*Bypass\*.*\*Expired\*/i.test(previous);
+  if (!choice && !explanation) return;
+  if (/^(?:sasa )?(?:(?:natakiwa|napaswa|nahitaji) kufanya (?:nn|nini)|nifanye(?:je| nn| nini)|what (?:should|do) i do|what next)(?: sasa| now| next| mkuu)?$/i.test(line)) {
+    return say(
+      'Kwenye Binding, hakiki kwanza kuwa umechagua kifaa sahihi. Unataka kitumie *Bypass* kwa muda wa kifurushi au kirudi kwenye portal kwa *Normal*?',
+      'In Binding, check that you selected the right device. Do you want *Bypass* for the package duration or *Normal* to use the portal?');
+  }
+  if (/^(?:(?:nataka|ni|i want|it should) )?(?:bypass(?: portal)?|kiruke portal|skip the portal)(?: mkuu| please)?$/i.test(line)) {
+    return say('Fungua *Binding* ya kifaa husika. Kama *Bypass Portal* inapatikana, chagua kifurushi kinachofaa, hakiki muda wake kisha bonyeza *Hifadhi binding*. Kifurushi kikiisha, ruhusa hiyo inaisha pia.',
+      'Open *Binding* for that device. If *Bypass Portal* is available, choose an eligible package, check its duration and save the binding. Access ends when the package expires.');
+  }
+  if (/^(?:(?:nataka|ni|i want) )?(?:normal|kitumie portal|kirudi (?:kwenye )?portal|use the portal)(?: mkuu| please)?$/i.test(line)) {
+    return say('Kwenye *Binding* ya kifaa husika, chagua *Normal* kisha *Hifadhi binding*. Kifaa hicho kitatumia portal kama vifaa vingine vya wageni.',
+      'Open *Binding* for the device, select *Normal* and save the binding. That device will use the guest portal.');
+  }
 }
