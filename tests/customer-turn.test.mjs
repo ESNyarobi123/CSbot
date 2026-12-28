@@ -5361,3 +5361,48 @@ test('system payment steps and monthly follow-ups stay separate from installatio
     assert.doesNotMatch(guest.body,/ada ya mwezi ya|mipango ya kila mwezi/);
   }
 });
+
+test('poor service, handshake and a language switch retain the LubFy troubleshooting step',async()=>{
+  const start=await say('Hi Maadam, I need help with LubFy.');
+  const first=await say('Less power internet to my clients',start.memory);
+  assert.match(first.body,/signal weak.*load slowly/);
+  assert.ok(!first.handoff);
+  const ack=await say('🤝',first.memory);
+  assert.match(ack.body,/Okay/);
+  const clarify=await say('Can we use mother language please 🤣',ack.memory);
+  assert.match(clarify.body,/Kiswahili au English/);
+  assert.equal(clarify.memory.preferredLanguage,undefined);
+  const sw=await say('Kiswahili 🤣',clarify.memory);
+  assert.equal(sw.memory.support.system,'lubfy');
+  assert.match(sw.body,/mawimbi.*taratibu/);
+  assert.equal(sw.memory.preferredLanguage,'sw');
+  const speed=await say('Kasi',sw.memory);
+  assert.match(speed.body,/wateja wote/);
+  assert.match((await say('Wateja wote',speed.memory)).body,/waya/);
+  assert.match((await say('Baadhi tu',speed.memory)).body,/Mbps/);
+  assert.match((await say('Mawimbi',sw.memory)).body,/mbali tu/);
+});
+
+test('an unnamed language is clarified without escalating an existing support handoff',async()=>{
+  const memory={language:'en',handoffPending:true,lastSupport:{system:'lubfy',problem:'Slow service'}};
+  for(const q of ['Can we use mother language please 🤣','Could we speak in our mother tongue?']){
+    const r=await say(q,memory);
+    assert.match(r.body,/Kiswahili/);
+    assert.deepEqual(r.memory.lastSupport,memory.lastSupport);
+    assert.ok(!r.handoff);
+  }
+  assert.equal((await say('Can we use Swahili please 🤣',memory)).memory.preferredLanguage,'sw');
+});
+
+test('a balance drop without a withdrawal is investigated without asserting fraud',async()=>{
+  const q='Leo kwenyeakaunt yangu kulitokea upunguaji wapesa';
+  const first=await say(q);
+  assert.match(first.body,/WoteFy au LubFy/);
+  const second=await say('Leo sijatoa pesa ila pesa ilipunguzwa kwenye akaunt sasa sierew ilikuwa vp',first.memory);
+  assert.notEqual(first.body,second.body);
+  assert.doesNotMatch(second.body,/hakuidhinisha|fafanua|mhudumu/);
+  const next=await say('LubFy',second.memory);
+  assert.match(next.body,/Transactions/);
+  const en=await say('My account balance dropped today',{systemInUse:'wotefy',language:'en'});
+  assert.match(en.body,/Withdrawals/);
+});

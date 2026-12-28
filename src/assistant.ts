@@ -22,7 +22,7 @@ import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, lo
 import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, recentCustomerRequest, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  asksGuestCheckoutFee, missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  asksForLocalLanguage, asksGuestCheckoutFee, missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   addressAcquisitionFailed, referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
 import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
@@ -1113,6 +1113,51 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       }
     }
     const quote = conversation.memory;
+    if (!onlyDetect && asksForLocalLanguage(newest)) {
+      return { body:'Tunaweza kuendelea kwa Kiswahili. Ungependa Kiswahili au English?', memory:{...quote,replyStatus:'answered'} };
+    }
+    const quality = quote.support?.waitingFor === 'check' && quote.support.connectionQuality;
+    if (!onlyDetect && (quality === 'speed' || quality === 'signal') && quote.support) {
+      const all = /^(?:(?:kwa )?wateja wote|wote|all(?: customers| clients| of them)?|everyone)[.! ]*$/i.test(newest.trim());
+      const some = /^(?:baadhi(?: tu)?|wengine tu|some(?: of them| customers| clients)?|only some)[.! ]*$/i.test(newest.trim());
+      const near = /^(?:hata karibu|karibu na mbali|even (?:nearby|next to it))[.! ]*$/i.test(newest.trim());
+      const far = /^(?:mbali(?: tu)?|nikiwa mbali|only far away|at a distance)[.! ]*$/i.test(newest.trim());
+      const body = quality === 'speed'
+        ? all ? say('Linganisha kasi ya Wi-Fi na kasi ya kompyuta iliyounganishwa kwa waya kwenye router. Kasi ni ndogo kwenye waya pia?',
+          'Compare Wi-Fi speed with a computer connected by cable to the router. Is it slow over cable too?')
+        : some ? say('Linganisha vikomo vya Mbps vya vifurushi vya wateja hao na vya wanaopata kasi nzuri. Wakiwa eneo moja, bado kuna tofauti?',
+          'Compare their package speed limits with those of customers getting good speeds. Is there still a difference in the same spot?') : undefined
+        : near ? say('Jaribu simu nyingine karibu na kifaa hicho. Inaonyesha mawimbi dhaifu pia?',
+          'Try another phone next to the access point. Does it also show a weak signal?')
+        : far ? say('Tembea kuanzia karibu na kifaa hadi mawimbi yanapopungua. Kuna ukuta au sakafu kati ya maeneo hayo?',
+          'Walk from the access point toward the weak spot. Is there a wall or floor in between?') : undefined;
+      if (body) return {body,memory:{...quote,language,support:{...quote.support,connectionQuality:undefined,
+        problem:[quote.support.problem,quality,newest.trim()].join(' · '),checkInstruction:body}}};
+    }
+    const weakService = /\b(?:internet|intaneti|wi-?fi|mtandao)\b/i.test(newest) &&
+      /\b(?:less power|weak|slow|poor|dhaifu|kasi ndogo|inasuasua|iko slow)\b/i.test(newest) &&
+      /\b(?:my|our|clients?|customers?|guests?|wateja|yangu|wangu|kwangu)\b/i.test(newest) &&
+      !/\b(?:payment|paid|malipo|vocha|voucher|offline|buy|nunua|price|bei|package|plan|not slow|not weak|power supply|power adapter|battery|electricity|umeme|how much)\b/i.test(newest);
+    const choice = languagePreference(newest);
+    const branch = quality && /^(?:kasi|speed|slow|internet speed|ni kasi|kasi ndogo|internet is slow)[.! ]*$/i.test(newest.trim()) ? 'speed'
+      : quality && /^(?:mawimbi|signal|weak signal|coverage|ni mawimbi|mawimbi dhaifu)[.! ]*$/i.test(newest.trim()) ? 'signal' : undefined;
+    if (!onlyDetect && (weakService || branch || quality && choice)) {
+      const lang = choice || quote.preferredLanguage || (/\b(?:wateja|yangu|wangu|kwangu)\b/i.test(newest) ? 'sw' :
+        /\b(?:my|clients?|customers?|guests?)\b/i.test(newest) ? 'en' : language);
+      const stage = branch || (quality && choice ? quality : 'scope');
+      const body = stage === 'signal' ? (lang === 'sw'
+        ? 'Mawimbi yanadhoofika ukiwa mbali tu au hata karibu na kifaa cha Wi-Fi?'
+        : 'Is the signal weak only at a distance, or even next to the access point?')
+        : stage === 'speed' ? (lang === 'sw'
+          ? 'Pima kasi karibu na kifaa cha Wi-Fi. Kasi ni ndogo kwa wateja wote au kwa baadhi tu?'
+          : 'Test the speed near the access point. Is it slow for all customers or only some?')
+        : lang === 'sw' ? 'Kwa wateja wako, mawimbi ya Wi-Fi ni dhaifu au kurasa zinafunguka taratibu hata mawimbi yakiwa mazuri?'
+          : 'Is the Wi-Fi signal weak for your customers, or do pages load slowly even with a strong signal?';
+      const issue = quality && !weakService ? quote.support : {problem:newest.slice(0,280),system:systemFrom(newest) || quote.support?.system || quote.systemInUse};
+      return {body,memory:{...quote,language:lang,preferredLanguage:choice || quote.preferredLanguage,
+        support:{...issue,waitingFor:'check',connectionQuality:stage,checkInstruction:body},replyStatus:'answered'}};
+    }
+
     if (!onlyDetect && !photo && quote.gatewaySwitch && smallTalkOnly(newest)) {
       const memory = {...quote, language};
       const answer = gatewayChange(newest, memory, say);

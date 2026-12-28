@@ -344,12 +344,16 @@ const spokenLanguage = new RegExp(
   `^(?:(?:in|kwa)\\s+)?${languageName}(?:\\s+language?)?(?:[ ,]+(?:tafadhali|please))?(?:[ ,]+(?:kwa sababu|maana|because|since|co[sz]|cuz)\\s+[^\\n]+)?[.!? ]*$`, 'i',
 );
 const swLanguageChoice = /^(?:(?:mimi|mm|tafadhali)\s+)?(?:naongea|ninazungumza|(?:unaweza|tunaweza) (?:kuongea|kuzungumza|kujibu)|tuongee|tuzungumze|tuendelee|nijibu|jibu)\s+(?:kwa\s+)?/i;
-const enLanguageChoice = /^(?:(?:can|could|may|shall) (?:we|you)|(?:we|you) (?:can|could)|let['’]s|please|i)\s+(?:speak|reply|write|talk|chat|discuss?|communicate|continue)\s+(?:(?:in|using)\s+)?/i;
+const enLanguageChoice = /^(?:(?:can|could|may|shall) (?:we|you)|(?:we|you) (?:can|could)|let['’]s|please|i)\s+(?:use|speak|reply|write|talk|chat|discuss?|communicate|continue)\s+(?:(?:in|using)\s+)?/i;
 
 const enStatedLanguage = /^(?:i['’]m|i am)\s+(?:speaking|talking|writing|replying)\s+(?:in\s+)?/i;
 
+export function asksForLocalLanguage(text: string) {
+  return /^(?:(?:can|could|may|shall) (?:we|you)|let['’]s|please)\s+(?:use|speak|chat|talk|continue)(?: in)?\s+(?:(?:our|my|the) )?(?:mother (?:language|tongue)|local language)(?: please)?[\s!?,.\p{S}\uFE0F]*$/iu.test(text.trim());
+}
+
 export function languagePreference(text: string): 'sw' | 'en' | undefined {
-  const value = text.trim();
+  const value = text.trim().replace(/[\p{S}\uFE0F]+$/u, '').trim();
   const bare = bareLanguage.exec(value);
   const conversation = swLanguageChoice.exec(value) ?? enLanguageChoice.exec(value) ?? enStatedLanguage.exec(value);
   const requested = conversation && spokenLanguage.exec(value.slice(conversation[0].length));
@@ -444,6 +448,7 @@ export function normalizedSmallTalk(text: string) {
 }
 
 export function conversationalReaction(text: string) {
+  if (/^(?:🤝[🏻-🏿\uFE0F]?\s*)+$/u.test(text.trim())) return 'receipt';
   const plain = text.trim().replace(/[\s,.!\u2026\p{S}\uFE0F]+$/u, '');
   if (/^(?:sawa|ok(?:ay)?|got it)(?:\s+(?:mkuu|kaka|ndugu|dada|boss))?$/i.test(plain)) return 'receipt';
   if (/^(?:h?m{2,}h?|a{2,}h+|eh+)(?:\s+(?:mkuu|kaka|ndugu|dada|boss))?$/i.test(plain)) return 'hesitation';

@@ -110,7 +110,7 @@ export interface Conversation {
     /** Set while the bot waits for "yes" to its installation/cable offer. */
     awaitingService?: boolean;
     /** Support intake: the problem, the system, and the login email. */
-    support?: { problem?: string; system?: 'wotefy' | 'lubfy'; email?: string; waitingFor?: 'problem' | 'email' | 'system' | 'device' | 'check'; attempts?: number; sameEmail?: boolean; checkInstruction?: string; evidenceMediaId?: string; paymentStatus?: string; refundDetail?: string;
+    support?: { problem?: string; system?: 'wotefy' | 'lubfy'; email?: string; waitingFor?: 'problem' | 'email' | 'system' | 'device' | 'check'; attempts?: number; sameEmail?: boolean; checkInstruction?: string; evidenceMediaId?: string; paymentStatus?: string; refundDetail?: string; connectionQuality?: 'scope' | 'speed' | 'signal';
       guestDebitCheck?: true;
       connectionWarning?: true;
       appScope?: 'app' | 'device_setup_reminder';

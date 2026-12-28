@@ -352,10 +352,17 @@ export function paymentHelp(
   const missingDashboardFunds = /\b(?:dashboard|dashibodi|wallet)\b/i.test(text) &&
     /\b(?:hela|ela|pesa|fedha|salio|funds|money|balance)\b/i.test(text) &&
     /\b(?:ha(?:zi|i|li)onekan[ia]|sizioni|sioni|missing|not (?:showing|visible)|aren.t showing)\b/i.test(text);
-  const balanceProblem = /\b(?:salio|balan[cs](?:e|y)|wallet balance)\b/i.test(text) &&
+  const accountDrop = /\b(?:(?:kwenye)?a(?:kaunt|ccount)i?|wallet|mfumo|pochi|salio)\b/i.test(text) &&
+    /\b(?:(?:wa|ya)?(?:pesa|fedha|hela)|salio|money|balance)\b/i.test(text) &&
+    /\b(?:upunguaji|(?:i|li|zi)(?:me|li)pung(?:ua|uzwa)|decreased|dropped|reduced)\b/i.test(text) &&
+    !/\b(?:bei|price|speed|kasi|data|mbps|wateja|discount|punguzo)\b/i.test(text);
+  const balanceProblem = accountDrop || /\b(?:salio|balan[cs](?:e|y)|wallet balance)\b/i.test(text) &&
     /\b(?:haliko sawa|haiko sawa|sio sawa|si sawa|halilingani|haifanani|limepungua|imepungua|tofauti|(?:is|looks|seems) (?:wrong|off|incorrect)|does(?:n.t| not) (?:add up|match)|missing|lower than expected)\b/i.test(text);
   if (!withdrawal.test(text) && !/\b(?:vocha|voucher|bundle|subscription|invoice)\b/i.test(text) &&
       (missingDashboardFunds || balanceProblem || pending?.kind === 'balance' && supportSystemAnswer(text))) {
+    if (!system && pending?.kind === 'balance' && accountDrop) return answer(say(
+      'Nimeelewa salio limepungua. Angalia historia ya miamala ya siku hiyo, ikiwemo miamala inayosubiri. Ili nikuelekeze kwenye menyu sahihi, ni WoteFy au LubFy?',
+      'I understand your balance dropped. Check the transaction history for that day, including pending entries. Which platform are you on, WoteFy or LubFy?'), 'balance');
     if (!system) return answer(say(
       'Salio hilo unaliona kwenye WoteFy au LubFy? Nikijua mfumo nitakuonyesha sehemu ya kulinganisha salio na miamala.',
       'Are you seeing this balance in WoteFy or LubFy? I can show you where to compare it with your transactions.'), 'balance');

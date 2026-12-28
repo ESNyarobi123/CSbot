@@ -14,7 +14,7 @@ import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { beat } from './heartbeat.js';
 import { advanceSale, currentSale, withoutQuote } from './sales.js';
-import { conversationalReaction, languagePreference, latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripPromotionalNotice, stripRideShare, symptomOf, wantsPaidGuestsOnline } from './customer-text.js';
+import { asksForLocalLanguage, conversationalReaction, languagePreference, latestConsent, platformNotice, rideShareReceipt, smallTalkOnly, stripPromotionalNotice, stripRideShare, symptomOf, wantsPaidGuestsOnline } from './customer-text.js';
 import {
   alertAdmins, cancelFollowUps, customerOptedOut, dueFollowUps, enrichCustomer, enqueue, handleHandoffFeedback,
   markFollowUpSent, recipient, scheduleFollowUp, setCustomerOptedOut, setMode, type Conversation,
@@ -317,7 +317,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const pendingHazard = conversation.memory.handoffPending && update?.status !== 'resolved' &&
         hardwareHazardOf(conversation.memory.lastSupport?.problem ?? '');
       const needsIndependentReply = Boolean(unansweredVoice || asksAboutVoice || hardwareHazardOf(newest, Boolean(pendingHazard)) || reportsUnansweredSupportCall(newest) ||
-        languagePreference(newest) || appSupportRequest(newest) || asksWhichDevicesOnline(newest) || wantsPaidGuestsOnline(newest) || wotefySignupTurn(newest, conversation.memory.wotefySignupPending) ||
+        asksForLocalLanguage(newest) || languagePreference(newest) || appSupportRequest(newest) || asksWhichDevicesOnline(newest) || wantsPaidGuestsOnline(newest) || wotefySignupTurn(newest, conversation.memory.wotefySignupPending) ||
         conversation.memory.dashboardQuestion === 'online_devices_platform' && supportSystemAnswer(newest));
       const previousTurn = history.at(-1);
       const justAsksForSupport = !hasPhoto && supportIntroductionOnly(newest);
