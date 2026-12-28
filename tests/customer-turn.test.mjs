@@ -5315,3 +5315,31 @@ test('short fee comparison replies stay scoped to the immediately preceding ques
   const unrelated=await say('Ndio',first.memory,[history[0],{direction:'outbound',body:'Unahitaji msaada?'}]);
   assert.doesNotMatch(unrelated.body,/tofauti kati ya bei/);
 });
+
+test('controller loss is distinct from a bad password or payment failure',async()=>{
+  const {controllerLossAdvice}=await import('../dist/product-photo.js');
+  const raw='Authentication failed because the connection to Omada\n\nController has been lost.';
+  assert.match(controllerLossAdvice(raw,false),/mawasiliano.*Online au Offline/);
+  assert.equal(controllerLossAdvice('Authentication failed. Incorrect password',false),undefined);
+  assert.equal(controllerLossAdvice('Omada Controller offline, now back online',true),undefined);
+  const r=await say('Connection to Omada Controller has been lost.',{preferredLanguage:'en'});
+  assert.match(r.body,/Online or Offline/);
+  assert.equal(r.handoff,undefined);
+});
+
+test('connection screenshot retains the controller symptom and evidence', {skip:spawnSync('tesseract',['--version']).status!==0}, async()=>{
+  const bytes=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="240"><rect width="1300" height="240" fill="white"/><g font-family="sans-serif" font-size="39"><text x="20" y="80">Authentication failed because the connection to Omada</text><text x="20" y="150">Controller has been lost.</text></g></svg>')).png().toBuffer();
+  const r=await customerTurn(client,chat({}),'Hi SSDomada support, I need help with: Najaribu kumuunganisha mteja inaniletea majibu hayo',[],false,{base64:bytes.toString('base64'),mimetype:'image/png',mediaId:'99'});
+  assert.match(r.body,/mawasiliano na Omada Controller/);
+  assert.equal(r.memory.support.evidenceMediaId,'99');
+  assert.equal(r.memory.support.system,'wotefy');
+});
+
+test('controller status replies use the pending diagnostic once',async()=>{
+  const r=await say('Lost connection to Omada Controller',{preferredLanguage:'sw'});
+  for(const [answer,expected] of [['Online',/simu nyingine/],['Inaonyesha Offline',/umeme.*waya/]]){
+    const next=await say(answer,structuredClone(r.memory));
+    assert.match(next.body,expected);
+    assert.ok(!next.handoff);
+  }
+});

@@ -279,7 +279,7 @@ class Session {
       const raw = image ? await readLabel(image.bytes).catch(() => '') : '';
       if (!groupScreenAllowed(raw, platform, caption)) return skip('excluded_screen');
       text = groupConnectionStatus(raw, caption, platform);
-      if (text && !caption) turn.text = text.includes('TZS') ? 'Malipo yanaanzia ' + text.match(/TZS [0-9,]+/)?.[0] : 'Connected / Pending';
+      if (text && !caption) turn.text = text.includes('mawasiliano na Omada Controller') ? 'Lost connection to Omada Controller' : text.includes('TZS') ? 'Malipo yanaanzia ' + text.match(/TZS [0-9,]+/)?.[0] : 'Connected / Pending';
       const issue = !text && groupScreenIssue(raw, platform);
       if (issue) {
         turn.text = caption || issue;

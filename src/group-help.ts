@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { asksImageMeaning, connectionStatusScreen } from './product-photo.js';
+import { controllerStatusReply, controllerLossAdvice, asksImageMeaning, connectionStatusScreen } from './product-photo.js';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { asksGuestCheckoutFee, earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
@@ -69,6 +69,8 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  const controller = controllerLossAdvice(text, language === 'en');
+  if (controller) return controller;
   const explanation = checkoutExplanation(text, language === 'en' && !/unaambiwa/i.test(text));
   if (explanation) return explanation;
   if (platform === 'wotefy' && bindingQuestion(text)) return bindingHelp(say);
@@ -129,6 +131,8 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
 
 export function groupConnectionStatus(raw: string, caption: string, platform: GroupPlatform) {
   if (!groupScreenAllowed(raw, platform, caption)) return;
+  const controller = controllerLossAdvice(raw, messageLanguage(caption) === 'en');
+  if (controller) return controller;
   const checkout = checkoutExplanation(raw, messageLanguage(caption) === 'en');
   if (checkout) return checkout;
   if (platform === 'wotefy' && /\bbinding\b/i.test(raw) && /\bbypass\b/i.test(raw) &&
@@ -411,6 +415,8 @@ export class GroupDiscussion {
     const botQuote = recent.find(line => line.bot && line.id === quotedId) ?? implicit;
     const replyToBot = Boolean(quotedId && botQuote);
     const directReply = addressedBot || replyToBot;
+    const controllerNext = text && controllerStatusReply(botQuote?.text, text);
+    if (controllerNext) return controllerNext;
     if (text && !directReply && !/[?？]/.test(text) && /\bpayment gateway\b/i.test(text) &&
         /\b(?:makampuni|providers|companies)\b/i.test(text) && minimumEvidence.test(text)) return;
     if (text && /jielez|maelezo|hyo picha|hiyo picha|already explained|already told/i.test(text) &&

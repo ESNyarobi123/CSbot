@@ -428,6 +428,28 @@ export function withdrawalScreenDetails(text?: string, expectedStatus?: 'Pending
   return `Tarehe ${date} · Kiasi ${amount}`;
 }
 
+export function controllerStatusReply(prompt: string | undefined, answer: string) {
+  if (!prompt || !/Omada Controller.*(?:Online au Offline|Online or Offline)\?/i.test(prompt)) return;
+  const status = /^(?:(?:ipo|iko|inaonyesha|inaonesha|it is|shows?)\s+)?(online|offline)[.! ]*$/i.exec(answer.trim())?.[1];
+  if (!status) return;
+  const en = prompt.includes('Online or Offline');
+  if (status.toLowerCase() === 'online') return en
+    ? 'The access point is visible to the Controller. Try opening the portal on another phone. Does it show the same connection error?'
+    : 'Controller inaona access point. Jaribu kufungua ukurasa wa kuingia kwenye simu nyingine. Inaonyesha hitilafu ileile?';
+  return en
+    ? 'Check whether the access point has power and whether its network cable is connected. Are other access points on that site also offline?'
+    : 'Angalia kama access point inapata umeme na waya wa mtandao umeunganishwa. Vifaa vingine vya site hiyo pia vinaonyesha Offline?';
+}
+
+export function controllerLossAdvice(raw: string, english: boolean) {
+  const line = raw.replace(/\s+/g, ' ');
+  if (!/\b(?:connection (?:to|with) (?:the )?omada controller (?:has been |is )?(?:lost|disconnected)|omada controller (?:is |was )?(?:unreachable|disconnected|offline)|lost connection to (?:the )?omada controller)\b/i.test(line)) return;
+  if (/\b(?:reconnected|connection restored|back online|resolved)\b/i.test(line)) return;
+  return english
+    ? 'The portal lost contact with Omada Controller. Open the site in the Controller. Does the access point show Online or Offline?'
+    : 'Ukurasa wa kuingia umepoteza mawasiliano na Omada Controller. Fungua site yako kwenye Controller. Access point inaonyesha Online au Offline?';
+}
+
 export function errorFromScreenText(text: string | undefined): UnderstoodImage | undefined {
   if (!text) return;
   const line = text.replace(/\s+/g, ' ');

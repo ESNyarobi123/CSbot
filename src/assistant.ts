@@ -14,7 +14,7 @@ import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { standaloneLinkPrompt, openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { asksAboutUnreadVoice } from './voice.js';
-import { connectionStatusScreen, albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, trafficAlertFollowUp, trafficAlertGuidance, trafficAlertQuestion, understoodReply, usingPicturedItem, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
+import { controllerStatusReply, controllerLossAdvice, connectionStatusScreen, albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, trafficAlertFollowUp, trafficAlertGuidance, trafficAlertQuestion, understoodReply, usingPicturedItem, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { adviseOnDevice } from './advisor.js';
@@ -1535,6 +1535,20 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const statusReply = !photo && memory.support?.waitingFor === 'check' &&
+      controllerStatusReply(memory.support.checkInstruction, newest);
+    if (statusReply && memory.support) return {body:statusReply,
+      memory:{...memory, language, support:{...memory.support,checkInstruction:statusReply}}};
+    const guestImage = photo && /\b(?:ku(?:mu)?ung(?:a|anisha)|kujiunga|portal|authentication|controller|connect(?:ing)?|login|kuingia|majibu hayo)\b/i.test(newest)
+      ? ('count' in photo ? photo.images?.[0] : photo) : undefined;
+    const controllerAdvice = controllerLossAdvice(newest, language === 'en') ||
+      (guestImage && controllerLossAdvice(await readPhotoText(guestImage.base64) ?? '', language === 'en'));
+    if (controllerAdvice) {
+      const system = systemFrom(newest) || memory.support?.system || memory.systemInUse;
+      return {body:controllerAdvice,memory:{...memory, language, support:{system,
+        problem:'Portal lost connection to Omada Controller',waitingFor:'check',checkInstruction:controllerAdvice,
+        evidenceMediaId:guestImage?.mediaId}}};
+    }
     if (!photo && asksGuestCheckoutFee(newest) && !reportsUnauthorizedPayment(newest) && !paidAccessStillMissing(newest)) {
       const system = systemFrom(newest) || memory.systemInUse;
       return {body:say(
@@ -5246,6 +5260,10 @@ async function answer(
       return outcome;
     }
     const visible = await readPhotoText(photo.base64);
+    const loss = controllerLossAdvice(visible ?? '', language === 'en');
+    if (loss) return {body:loss,memory:{...memory, language, support:{
+      system:memory.support?.system || memory.systemInUse,problem:'Portal lost connection to Omada Controller',
+      waitingFor:'check',checkInstruction:loss,evidenceMediaId:photo.mediaId}}};
     const fleet = fleetSnapshotFromText(visible);
     if (fleet) return fleetSnapshotReply(fleet, memory, say, newest, photo.mediaId);
     if (isCaseScreenshot(newest) && withdrawalPendingScreen(visible)) {

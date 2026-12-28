@@ -686,3 +686,14 @@ test('checkout evidence takes precedence over asking for the same error again', 
 test('guest fee questions allow the payment clause between the payer and the charge',()=>{
   for(const p of ['lubfy','wotefy']) assert.match(groupHelp('Mteja akifanya malipo huo anakatwa..?',p,false),/bei ya kifurushi.*jumla/);
 });
+
+test('controller loss in guest login screenshots takes priority without leaking OCR text',async()=>{
+  const {groupConnectionStatus}=await import('../dist/group-help.js');
+  for(const p of ['wotefy','lubfy']){
+    const raw='Sign in to Example\nAuthentication failed because the connection to Omada\nController has been lost.';
+    const reply=groupConnectionStatus(raw,'',p);
+    assert.match(reply,/mawasiliano na Omada Controller/);
+    assert.doesNotMatch(reply,/Example/);
+    assert.equal(groupConnectionStatus(raw+' PIN 0000','',p),undefined);
+  }
+});
