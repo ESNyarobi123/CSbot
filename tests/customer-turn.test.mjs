@@ -5343,3 +5343,21 @@ test('controller status replies use the pending diagnostic once',async()=>{
     assert.ok(!next.handoff);
   }
 });
+
+test('system payment steps and monthly follow-ups stay separate from installation and guest payments',async()=>{
+  for(const [q,menu,platform] of [
+    ['Naomba kujuwa mfumo wa WoteFy unalipiwaje',/Renew & pay/,'wotefy'],
+    ['Mfumo wa LubFy unalipiwa vipi?',/Billing/,'lubfy']
+  ]){
+    const first=await say(q);
+    assert.match(first.body,menu);
+    assert.equal(first.memory.system,platform);
+    const history=[{direction:'inbound',body:q},{direction:'outbound',body:first.body}];
+    const next=await say('Nataka kujua inamalipo ya kila mwezi?',first.memory,history);
+    assert.match(next.body,/ada ya mwezi|mipango ya kila mwezi/);
+    assert.match(next.body,platform==='wotefy'?/WoteFy/:/LubFy/);
+    assert.doesNotMatch(next.body,/uplink|installation|fafanua/);
+    const guest=await say('Mteja akilipa vocha kila mwezi kuna ada?',first.memory,history);
+    assert.doesNotMatch(guest.body,/ada ya mwezi ya|mipango ya kila mwezi/);
+  }
+});

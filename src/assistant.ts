@@ -3308,6 +3308,24 @@ async function answer(
       /^(?:Ingia kwenye (?:akaunti yako ya WoteFy|LubFy)|Sign in to (?:WoteFy|LubFy)|Kwa WoteFy, ukilipia mpango mapema|On WoteFy, an early renewal|Uki-renew mwenyewe kupitia \*Billing\* ya LubFy|When you renew directly in LubFy)/i.test(lastReply.body)
       ? lastReply.body : undefined;
     const followsRenewal = previousTopic === 'subscription_renewal' || previousTopic === 'subscription_renewal_timing' || Boolean(renewalReply);
+    const monthlyQuestion = /\b(?:kila mwezi|kwa mwezi|monthly|every month|per month)\b/i.test(newest) &&
+      /\b(?:[iu]na\s*malipo|malipo|[iu]nalipiwa|nalipia|nitalipa|ada|pay|paid|charge|fee|billed|billing|subscription)\b/i.test(newest) &&
+      !/\b(?:mteja|wateja|guest|customer|vocha|vouchers?|mauzo|sales|router|installation|ufungaji|nimelipa|pending|already paid|renew early|mapema|invoice|commission|kamisheni)\b/i.test(newest);
+    const monthlySystem = systemFrom(newest) || (followsRenewal && ((renewalReply && systemFrom(renewalReply)) ||
+      (previousRequest && systemFrom(previousRequest)) || memory.system));
+    if (!photo && monthlyQuestion && monthlySystem && !newSite) {
+      const label = monthlySystem === 'wotefy' ? 'WoteFy' : 'LubFy';
+      const menu = monthlySystem === 'wotefy' ? 'Your WoteFy plan' : 'Billing';
+      const plans = await readPlans(monthlySystem, 'subscription').catch(() => undefined);
+      const monthly = plans?.items.flatMap(item => /^month(?:ly)?$/i.test(item.billing_period ?? '') && item.price?.currency === 'TZS' && item.price.amount > 0 ? [item.price] : [])
+        .sort((a,b) => a.amount - b.amount)[0];
+      const body = monthly ? say(
+        `Ndiyo, ${label} ina mipango ya kila mwezi kuanzia *${money(monthly)}*. Unaweza kuona bei ya mpango wako kwenye *${menu}*.`,
+        `Yes, ${label} has monthly plans starting at *${money(monthly)}*. Check *${menu}* for your plan’s price.`)
+        : say(`Sijaweza kuthibitisha ada ya mwezi ya ${label} kwa sasa. Kwenye *${menu}*, angalia bei na muda wa mpango wako.`,
+          `I couldn’t verify a monthly fee for ${label}. Check the price and billing period under *${menu}*.`);
+      return {body, memory:{...memory,language,system:monthlySystem}};
+    }
     const previousQuestion = previousTopic && pendingDashboardQuestion(previousTopic);
     const dashboardContext = pendingDashboard ||
       (previousQuestion === 'site_discovery' || previousQuestion === 'network_address' ? previousQuestion : undefined);
