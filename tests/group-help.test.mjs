@@ -697,3 +697,26 @@ test('controller loss in guest login screenshots takes priority without leaking 
     assert.equal(groupConnectionStatus(raw+' PIN 0000','',p),undefined);
   }
 });
+
+test('private portal address permits only a local controller diagnosis, never general image analysis', async()=>{
+  const {localControllerDiagnostic,groupScreenAllowed}=await import('../dist/group-help.js');
+  const error='Authentication failed because the connection to Omada\nController has been lost.';
+  for(const p of ['wotefy','lubfy']){
+    for(const ip of ['192.168.1.100','10.0.12.135','172.16.12.1']){
+      const raw='Sign in to Example WiFi\n'+ip+'\n'+error;
+      assert.equal(groupScreenAllowed(raw,p),false);
+      const answer=localControllerDiagnostic(raw,'',p);
+      assert.match(answer,/mawasiliano na Omada Controller/);
+      assert.doesNotMatch(answer,/\d|Example/);
+      for(const extra of ['PIN 1234','OTP','0712345678','payment successful','https://example.test','a@example.test','10.1.1.1']){
+        assert.equal(localControllerDiagnostic(raw+'\n'+extra,'',p),undefined);
+      }
+      assert.equal(localControllerDiagnostic(raw,'tayari inafanya kazi',p),undefined);
+      assert.equal(localControllerDiagnostic(raw,'PIN 1234',p),undefined);
+    }
+    for(const value of ['8.8.8.8','192.168.1.999','0712345678','192.168.1.1:8080']){
+      assert.equal(localControllerDiagnostic(value+'\n'+error,'',p),undefined);
+    }
+    assert.equal(localControllerDiagnostic('192.168.1.100\nAuthentication failed','',p),undefined);
+  }
+});

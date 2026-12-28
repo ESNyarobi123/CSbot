@@ -6,7 +6,7 @@ import { config, sessionKey } from './config.js';
 import { shop } from './csolution-pos.js';
 import { db, log, row, transaction } from './db.js';
 import { readLabel } from './product-photo.js';
-import { groupReviewExcerpts, groupConnectionStatus, groupScreenAllowed, groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
+import { localControllerDiagnostic, groupReviewExcerpts, groupConnectionStatus, groupScreenAllowed, groupScreenIssue, discussionText, GroupDiscussion, groupHelp, groupImageHelp, publicGroupText, type GroupPlatform } from './group-help.js';
 import { beat } from './heartbeat.js';
 import { isAlertGroupJid, isIgnoredJid, pairingNumber } from './jid.js';
 import { downloadImage, maxImageBytes } from './media.js';
@@ -274,11 +274,19 @@ class Session {
     const turn = { id, member: message.key.participantAlt ?? message.key.participant ?? id,
       text: body, seenAt: Date.now() };
     let text: string | undefined;
+    let omitQuote = false;
     if (imageMessage) {
       const image = await this.readImage(imageMessage);
       const raw = image ? await readLabel(image.bytes).catch(() => '') : '';
-      if (!groupScreenAllowed(raw, platform, caption)) return skip('excluded_screen');
-      text = groupConnectionStatus(raw, caption, platform);
+      if (!groupScreenAllowed(raw, platform, caption)) {
+        text = localControllerDiagnostic(raw, caption, platform);
+        if (!text) return skip('excluded_screen');
+        omitQuote = true;
+        turn.text = 'Lost connection to Omada Controller';
+        quotedExcerpt = undefined;
+      } else {
+        text = groupConnectionStatus(raw, caption, platform);
+      }
       if (text && !caption) turn.text = text.includes('mawasiliano na Omada Controller') ? 'Lost connection to Omada Controller' : text.includes('TZS') ? 'Malipo yanaanzia ' + text.match(/TZS [0-9,]+/)?.[0] : 'Connected / Pending';
       const issue = !text && groupScreenIssue(raw, platform);
       if (issue) {
@@ -343,7 +351,7 @@ class Session {
       ON CONFLICT DO NOTHING`, [this.account.id, jid, id, this.account.session_version, platform]);
     if (!rowCount) return skip('already_claimed_or_group_disabled');
     try {
-      const sent = await socket.sendMessage(jid, { text }, { quoted: message });
+      const sent = await socket.sendMessage(jid, { text }, omitQuote ? {} : { quoted: message });
       if (sent?.key.id) {
         state.discussion.record({ id: sent.key.id, member: 'bot', text, seenAt: Date.now(), bot: true, replyingTo: turn.member });
         await db.query(`UPDATE whatsapp_group_answers SET sent_at=now(),kind=$4,

@@ -129,6 +129,21 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
   return firstSupportStep({ system: platform, problem: issue }, say);
 }
 
+// A captive portal may display its private IPv4 address on a separate line.
+// Only return fixed diagnostic advice. Never relax the general screenshot gate
+// or pass this image to a model, quote, or review excerpt.
+export function localControllerDiagnostic(raw: string, caption: string, platform: GroupPlatform) {
+  const lines = raw.split(/\r?\n/);
+  const addresses = lines.filter(line => /^\s*(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(line) &&
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(line.trim()) &&
+    line.trim().split('.').every(octet => Number(octet) <= 255));
+  if (addresses.length !== 1) return;
+  const visible = lines.filter(line => line !== addresses[0]).join('\n');
+  if (!groupScreenAllowed(visible, platform, caption) || !discussionText(visible) ||
+      !/\bauthentication failed because the connection to (?:the )?omada controller has been lost\b/i.test(visible.replace(/\s+/g,' '))) return;
+  return controllerLossAdvice(visible, messageLanguage(caption) === 'en');
+}
+
 export function groupConnectionStatus(raw: string, caption: string, platform: GroupPlatform) {
   if (!groupScreenAllowed(raw, platform, caption)) return;
   const controller = controllerLossAdvice(raw, messageLanguage(caption) === 'en');
