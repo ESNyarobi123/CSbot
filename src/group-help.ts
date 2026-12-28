@@ -34,6 +34,22 @@ function feeAdvice(customer: boolean, en: boolean) {
 }
 
 const minimumEvidence = /\b(?:minimum|min amount|at least|no less than|kiwango cha chini|angalau|chini ya|kuanzia)\b/i;
+function checkoutExplanation(value: string, english: boolean) {
+  if (!publicGroupText(value) || resolved.test(value)) return;
+  const text = value.replace(/\s+/g, ' ');
+  const threshold = /\b(?:payments?|malipo)\b.{0,55}?\b(?:starts? (?:at|from)|minimum(?: is| of)?|yanaanzia|kuanzia)\s*:?\s*(?:tzs|tsh|sh)?\s*(\d{1,3}(?:,\d{3})|\d{3,6})\b(?![.,]\d)/i.exec(text);
+  if (threshold && /smaller amount|kiasi kidogo|unaambiwa|inasema|says|error|ujumbe/i.test(text)) {
+    const amount = Number(threshold[1].replace(',', '')).toLocaleString('en-US');
+    return english
+      ? `The message sets a TZS ${amount} minimum for this payment method. For a smaller package, use another method listed at checkout instead of changing the package.`
+      : `Ujumbe unaonyesha njia hii ya malipo inaanzia TZS ${amount}. Kwa kifurushi cha bei ndogo, chagua njia nyingine iliyoonyeshwa kwenye ukurasa wa malipo bila kubadili kifurushi.`;
+  }
+  const prices = /\b(?:kifurush[ia]|package|bundle)\s+(?:cha |ya |of )?(?:tzs\s*)?(\d{3,6})\b.{0,55}?\b(?:wanalazimishwa|analazimishwa|inalazimisha|forced to|requires)\b[^\d]{0,36}(\d{3,6})\b/i.exec(text);
+  if (prices && Number(prices[2]) > Number(prices[1])) return english
+    ? 'Check whether the price changes when selecting the package or only after choosing a payment method. If it changes at checkout, check the minimum for that method.'
+    : 'Angalia kama bei inabadilika wakati wa kuchagua kifurushi au baada ya kuchagua njia ya malipo. Ikibadilika kwenye malipo tu, angalia kiwango cha chini cha njia hiyo.';
+}
+
 function checkoutFee(text: string, language: 'en' | 'sw') {
   const guidance = businessAdvice.checkout_fee[language];
   if (!/\b(?:[aiu]nagoma|[aiu]mekataa|inashindikana|haikubali|haipiti|imekwama|fail(?:s|ed|ing)?|declined|not working|won.t go through)\b/i.test(text)) return guidance;
@@ -53,6 +69,8 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  const explanation = checkoutExplanation(text, language === 'en' && !/unaambiwa/i.test(text));
+  if (explanation) return explanation;
   if (platform === 'wotefy' && bindingQuestion(text)) return bindingHelp(say);
   if ((question || addressedBot || requestingAction) && asksSessionNotification(text)) return sessionNotificationHelp(platform, say);
   if (asksGuestPaymentCheck(text)) return guestPaymentCheck(platform, say);
@@ -110,6 +128,8 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
 
 export function groupConnectionStatus(raw: string, caption: string, platform: GroupPlatform) {
   if (!groupScreenAllowed(raw, platform, caption)) return;
+  const checkout = checkoutExplanation(raw, messageLanguage(caption) === 'en');
+  if (checkout) return checkout;
   if (platform === 'wotefy' && /\bbinding\b/i.test(raw) && /\bbypass\b/i.test(raw) &&
       (!caption || bindingQuestion(caption) || asksImageMeaning(caption))) {
     return bindingHelp((sw,en) => messageLanguage(caption) === 'en' ? en : sw, raw);
@@ -390,6 +410,15 @@ export class GroupDiscussion {
     const botQuote = recent.find(line => line.bot && line.id === quotedId) ?? implicit;
     const replyToBot = Boolean(quotedId && botQuote);
     const directReply = addressedBot || replyToBot;
+    if (text && !directReply && !/[?？]/.test(text) && /\bpayment gateway\b/i.test(text) &&
+        /\b(?:makampuni|providers|companies)\b/i.test(text) && minimumEvidence.test(text)) return;
+    if (text && /jielez|maelezo|hyo picha|hiyo picha|already explained|already told/i.test(text) &&
+        (!quotedId || replyToBot) && !/@\d+/.test(turn.text)) {
+      const own = recent.filter(line => !line.bot && line.member === turn.member &&
+        turn.seenAt - line.seenAt < 180_000).at(-1);
+      const prior = own && checkoutExplanation(own.text, false);
+      if (prior && prior !== botQuote?.text) return 'Samahani kwa kurudia swali. ' + prior;
+    }
     const mentionOnly = /^\s*@\d+[?!. ]*\s*$/.test(turn.text);
     const contact = text ? normalizedSmallTalk(text).replace(/[?!. ]+$/, '') : '';
     const withoutBotName = contact.replace(/^(?:csbot|bot)(?:[\s,:]+|$)|[\s,]+(?:csbot|bot)$/gi, '');

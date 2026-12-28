@@ -664,3 +664,21 @@ test('unclear media continues only an open request from the same member without 
     assert.equal(g.unclearMedia(turn,'image'),undefined);
   }
 });
+
+test('checkout evidence takes precedence over asking for the same error again', async () => {
+  const {groupConnectionStatus}=await import('../dist/group-help.js');
+  for(const platform of ['wotefy','lubfy']){
+    const msg='Unaambiwa payment from this start at Tzs1000 for a smaller amount pay with an mpesa number';
+    assert.match(groupHelp(msg,platform,false),/TZS 1,000.*njia nyingine/);
+    assert.match(groupConnectionStatus('Payments start at TZS 2,000 for a smaller amount use another method','',platform),/TZS 2,000/);
+    assert.equal(groupConnectionStatus(msg+' PIN 4567','',platform),undefined);
+    assert.match(groupHelp('Wateja wakinunua kifurushi cha 500 wanalazimishwa kununua cha 1000',platform,false),/bei inabadilika/);
+    const g=new GroupDiscussion(platform);
+    g.record({id:'a',member:'m',text:msg,seenAt:100});
+    g.record({id:'b',member:'bot',bot:true,replyingTo:'m',text:'Malipo yanakwama hatua gani?',seenAt:200});
+    const ask=(member,text,id)=>g.suggest({member,text,id:'c',seenAt:300},id,false,async()=>undefined);
+    assert.match(await ask('m','Jamani nijielezee mara ngapi boss?','b'),/TZS 1,000/);
+    assert.doesNotMatch(await ask('x','Sas si nishajieleza tayari ?','b')??'',/TZS/);
+    assert.equal(await ask('x','Shida ni PAYMENT GATEWAY makampuni mengi yanakataa malipo chini ya 1000'),undefined);
+  }
+});
