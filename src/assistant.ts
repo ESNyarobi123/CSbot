@@ -12,7 +12,7 @@ import { bindingFollowUp, bindingHelp, bindingQuestion, asksGuestPaymentCheck, g
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
-import { openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
+import { standaloneLinkPrompt, openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { asksAboutUnreadVoice } from './voice.js';
 import { connectionStatusScreen, albumSupportScreen, asksImageMeaning, asksModelInSettings, asksPaymentGatewayRole, asksWhereOnDevice, deviceIdentificationFromReply, deviceLabelLocation, explainAttachedImage, fleetSnapshotFollowUp, fleetSnapshotFromText, fleetSnapshotReference, fleetSnapshotReply, identifiedDeviceReply, isCaseScreenshot, isPaymentSettingsImage, isWifiSpeedClass, labelModel, modelInSettings, paymentGatewayRole, paymentSettingsInReply, photoInquiry, photoReply, portalPreviewControl, printedModel, readPhotoText, referencesImageContext, reportedGuestConnection, screenshotMediaId, supportPhotoInquiry, supportScreenFromText, trafficAlertFollowUp, trafficAlertGuidance, trafficAlertQuestion, understoodReply, usingPicturedItem, wifiSpeedClassOnLabel, withdrawalPendingScreen, withdrawalScreenDetails, type IncomingPhoto } from './product-photo.js';
 import type { PoolClient } from 'pg';
@@ -1073,6 +1073,12 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
   if (customerText === '' && !args[5]) return { body: '', memory: args[1].memory };
   if (customerText !== undefined) args[2] = customerText;
   const [, conversation, newest, history, onlyDetect, photo] = args;
+  // Also protect calls outside the worker's plain-text path, before updating support memory.
+  const linkPrompt = standaloneLinkPrompt(newest, conversation.memory.preferredLanguage ?? conversation.memory.language);
+  if (linkPrompt) {
+    if (!photo) return { body: onlyDetect ? '' : linkPrompt, memory: { ...conversation.memory } };
+    args[2] = '';
+  }
   if (!replyEligible(newest, Boolean(photo))) {
     return { body: '', memory: { ...conversation.memory, replyStatus: 'waiting' }, trace: ['Waiting for a business enquiry'] };
   }

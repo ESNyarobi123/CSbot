@@ -5274,3 +5274,18 @@ test('refund details can arrive in either order without taking over unrelated me
     assert.notEqual((await say(q)).memory.support?.problem,'Ombi la kurejeshewa pesa');
   }
 });
+
+test('links alone cannot become a troubleshooting result or close the pending check',async()=>{
+  const first=await say('Mtandao unayumba hautulii kwanini',{language:'sw',systemInUse:'wotefy'});
+  const before=structuredClone(first.memory);
+  assert.equal(before.support.waitingFor,'check');
+  for(const link of ['https://example.test/path?private=123','www.example.test/a','https://example.test/a\nhttps://example.test/b']){
+    const r=await say(link,first.memory);
+    assert.match(r.body,/kiungo/);
+    assert.doesNotMatch(r.body,/example|private/);
+    assert.deepEqual(r.memory.support,before.support);
+    assert.ok(!r.handoff && !r.memory.lastSupport);
+  }
+  const {standaloneLinkPrompt}=await import('../dist/reply-policy.js');
+  assert.equal(standaloneLinkPrompt('https://example.test/a\nPortal haifunguki'),undefined);
+});

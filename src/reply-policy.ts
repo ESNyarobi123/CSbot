@@ -39,7 +39,7 @@ export function replyEligible(text: string, photo: boolean) {
 }
 
 export function standaloneLinkPrompt(text: string, language?: string) {
-  if (!/^https?:\/\/\S+$/i.test(text.trim())) return;
+  if (!text.trim().split(/\s+/).every(part => /^(?:https?:\/\/|www\.)\S+$/i.test(part))) return;
   return language === 'en'
     ? 'What would you like help with regarding this link? Please leave out passwords and verification codes.'
     : 'Unahitaji msaada gani kuhusu kiungo hiki? Tafadhali usitume nenosiri au namba za uthibitisho.';
