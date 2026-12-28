@@ -1512,6 +1512,42 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const refundProblem = 'Ombi la kurejeshewa pesa';
+    const refundOpen = pendingDashboard === 'pending_payment_details' && memory.support?.problem === refundProblem;
+    const refundRequest = (value: string) =>
+      /\b(?:(?:ni|mni|tu|mtu)rudishi[ae]e?\s+(?:pesa|hela|fedha|malipo)|(?:nataka|naomba|nahitaji)\s+(?:kurejeshewa|kurudishiwa)\s+(?:pesa|hela|fedha|malipo)|(?:naomba|nataka|nahitaji|i (?:want|need|would like))\s+(?:a |my )?refund\b|(?:give|send) me my money back|refund my (?:payment|money))\b/i.test(value) &&
+      !/\b(?:sitaki|msi\w*rudish\w*|don't|do not|already refunded|nimesharudishiwa)\b/i.test(value);
+    const repeatRefund = /^(?:mimi )?(?:nataka|naomba|nahitaji) (?:hela|pesa|fedha) yangu[.! ]*$/i.test(newest.trim()) &&
+      (refundOpen || refundRequest(previousRequest ?? '') || memory.lastSupport?.problem === refundProblem);
+    if (!photo && !newSite && memory.handoffPending && memory.lastSupport?.problem === refundProblem &&
+        (repeatRefund || refundRequest(newest)) && !/\d/.test(newest)) {
+      return {body:say('Timu imepokea ombi lako la kurejeshewa pesa. Bado sina uthibitisho wa matokeo ya ukaguzi.',
+        'The team has your refund request. I don’t have a confirmed outcome yet.'),memory:{...memory,language}};
+    }
+    if (!photo && !newSite && (refundRequest(newest) || repeatRefund || refundOpen)) {
+      const system = systemFrom(newest) || memory.support?.system || memory.systemInUse || memory.system || confirmedSystemInHistory(history);
+      const normalized = newest.replace(/\b(\d{4}-\d{2}-\d{2}|\d{1,2}[/.]\d{1,2}[/.]\d{4})\b/i,'tarehe $1')
+        .replace(/\b(TZS|TSH|USD|KES|UGX)\s*(\d[\d,]*(?:\.\d{1,2})?)\b/i,'kiasi $1 $2');
+      const evidence = paymentDisputeDetails(normalized);
+      const relative = /(?:^|\b(?:nililipa|nimelipa|paid|tarehe|date)\s+)(jana|leo|yesterday|today)\b/i.exec(newest.trim())?.[1];
+      const details = [evidence, !evidence.includes('Tarehe') && relative && 'Tarehe ' + relative,
+        refundOpen && memory.support?.refundDetail].filter(Boolean).join('\n');
+      const date = /Tarehe [^·\n]+/.exec(details)?.[0].trim();
+      const amount = /Kiasi [^·\n]+/.exec(details)?.[0].trim();
+      if (date && amount) return { body: say('Nimepokea tarehe na kiasi. Nimepeleka ombi la kurejeshewa pesa kwa timu ili likaguliwe. Bado halijaidhinishwa.',
+        'I have the date and amount. I’ve sent your refund request to the team for review. Approval is still pending.'),
+        memory: {...memory,language,support:undefined,dashboardQuestion:undefined,lastSupport:{system,problem:refundProblem,checkResult:date+' · '+amount}},
+        handoff:true,supportAlert:'payment_review' };
+      if (refundRequest(newest) || repeatRefund || evidence || relative) {
+        const body = date ? say('Ulilipa kiasi gani? Andika kiasi pamoja na sarafu.', 'How much did you pay? Include the currency.')
+          : amount ? say('Ulilipa tarehe gani?', 'When did you pay?')
+          : refundOpen ? say('Nimekuelewa. Ili timu ifuatilie ombi la kurudishiwa pesa, bado nahitaji tarehe na kiasi ulicholipa tu.', 'I understand. I still need the payment date and amount for the refund review.')
+          : say('Pole kwa usumbufu. Ili timu ikague ombi lako la kurejeshewa pesa, ulilipa tarehe gani na kiasi gani? Usitume PIN au OTP.',
+            'Sorry for the trouble. For the team to review your refund request, when and how much did you pay? Please leave out any PIN or OTP.');
+        return {body,memory:{...memory,language,dashboardQuestion:'pending_payment_details',
+          support:{system,problem:refundProblem,waitingFor:'check',refundDetail:date || amount}}};
+      }
+    }
     if (!photo && !newSite && lastReply?.direction === 'outbound' && memory.systemInUse === 'wotefy' &&
         (!lastReply.occurred_at || Date.now() - lastReply.occurred_at.getTime() < 30*60_000)) {
       const next = bindingFollowUp(newest, lastReply.body, say);

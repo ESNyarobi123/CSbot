@@ -5244,3 +5244,33 @@ test('next steps after the Binding screenshot ask for intent before suggesting a
   const old=await say('Natakiwa kufanya nn',memory,[{direction:'outbound',body,occurred_at:new Date(0)}]);
   assert.doesNotMatch(old.body,/Bypass/);
 });
+
+test('a refund request survives repetition and routes payment details to review once', async () => {
+  const start = await say('Habari Maadam, nahitaji msaada kuhusu LubFy.');
+  const first = await say('Nirudishie pesa yangu kama hamtaki kutoa huduma',start.memory);
+  assert.match(first.body,/kurejeshewa pesa/);
+  const repeat = await say('Nataka pesa yangu',first.memory);
+  assert.match(repeat.body,/tarehe na kiasi/);
+  const done = await say('Nililipa jana TZS 25000',repeat.memory);
+  assert.equal(done.handoff,true);
+  assert.equal(done.supportAlert,'payment_review');
+  assert.equal(done.memory.lastSupport.system,'lubfy');
+  assert.match(done.memory.lastSupport.checkResult,/jana.*25000/);
+  const again = await say('Nataka pesa yangu',{...done.memory,handoffPending:true});
+  assert.match(again.body,/Timu imepokea/);
+  assert.ok(!again.handoff);
+});
+
+test('refund details can arrive in either order without taking over unrelated messages',async()=>{
+  for(const [a,b] of [['TZS 15000','2026-12-22'],['2026-12-22','TZS 15000']]){
+    const start=await say('I want a refund',{systemInUse:'wotefy',language:'en'});
+    const partial=await say(a,start.memory);
+    assert.ok(!partial.handoff);
+    const done=await say(b,partial.memory);
+    assert.equal(done.supportAlert,'payment_review');
+    assert.match(done.memory.lastSupport.checkResult,/2026-12-22.*15000/);
+  }
+  for(const q of ['Nataka pesa yangu','I do not want a refund','Sitaki kurudishiwa pesa']){
+    assert.notEqual((await say(q)).memory.support?.problem,'Ombi la kurejeshewa pesa');
+  }
+});
