@@ -563,7 +563,7 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
   const prefilled = content !== text;
   text = content;
   const sw = swMarkers.test(text) || powerCycle.test(text) ||
-    /\b(?:mteja h?aungi|wateja h?awaungi|kuunga simu?|nmetoa|nimetoa|nilitoa|najaribu|ninajaribu|nashindwa|inakataa|imekataa|kutoa (?:pesa|fedha|h?ela)|mda mrefu|(?:shida|tatizo) (?:nin|nn))\b/i.test(text);
+    /\b(?:anakatwa|wanakatwa|akilipia|akilipa|makato|malipo|mteja h?aungi|wateja h?awaungi|kuunga simu?|nmetoa|nimetoa|nilitoa|najaribu|ninajaribu|nashindwa|inakataa|imekataa|kutoa (?:pesa|fedha|h?ela)|mda mrefu|(?:shida|tatizo) (?:nin|nn))\b/i.test(text);
   const en = enMarkers.test(text) || /\b(?:phones?|devices?)\b.{0,30}\b(?:can.t|cannot) (?:join|connect)\b/i.test(text) ||
     /^(?:about\s+(?:wote[ -]?fy|ss[ -]?domada|lub[ -]?fy)\b|(?:i|we)\s+(?:already\s+)?(?:use|have)\b|(?:i(?:'m| am)|we(?:'re| are))\s+(?:already\s+)?using\b)/i.test(text.trim());
   if (sw && !en) return 'sw';
@@ -574,4 +574,15 @@ export function messageLanguage(text: string): 'sw' | 'en' | undefined {
 
 export function adEnquiry(text: string) {
   return /\b(?:tangazo|advertisement|saw your ad|your ad|came from (?:facebook|instagram)|naomba maelezo zaidi|(?:i(?:'m| am) )?interested|more (?:info|information))\b/i.test(text);
+}
+
+// A prospective fee question is different from a debit dispute or a failed payment.
+export function asksGuestCheckoutFee(text: string) {
+  if (/\b(?:mara mbili|bila idhini|haja\w+|haija\w+|hakuna|imeshindwa|imegoma|inagoma|failed|twice|unauthori[sz]ed|not received|but|lakini|ninachopokea|my payout|refund)\b/i.test(text)) return false;
+  const sw = /\b(?:mteja|wateja)\b/i.test(text) &&
+    /\b(?:malipo|akilipa|wakilipa|analipia|anapolipa|akilipia|wakilipia|wanapolipa)\b/i.test(text) &&
+    /\b(?:anakatwa|wanakatwa|atakatwa|watakatwa|hukatwa|makato|ada ya ziada)\b/i.test(text);
+  const en = /\b(?:guest|customer|customers|guests)\b/i.test(text) &&
+    /\b(?:charged extra|pay extra|charged a fee|pay a fee|checkout fee|payment fee)\b/i.test(text);
+  return (sw || en) && /\?|\b(?:je|mbona|kwanini|ngapi|kiasi gani|akifanya|akilipa|how|does|will|why|is the customer)\b/i.test(text);
 }

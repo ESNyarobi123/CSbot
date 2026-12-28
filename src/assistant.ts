@@ -22,7 +22,7 @@ import { changesCustomerSite, chatContext, compose, grounded, identifyDevice, lo
 import { correctionQuestion, learningExcerpt, learningSignal, paidUsageFeedbackPlatform, recentCustomerRequest, referencedSuggestion, restatedCustomerRequest, reusableKnowledgeQuestion, writeKnowledgeReply } from './learning.js';
 import { config } from './config.js';
 import {
-  missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
+  asksGuestCheckoutFee, missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   addressAcquisitionFailed, referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
 import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
@@ -1095,6 +1095,23 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
   if (!photo && !(accepting && (conversation.memory.documentRequest?.order || recovered))) {
     const language = conversation.memory.preferredLanguage ?? messageLanguage(newest) ?? conversation.memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const lastReply = history.at(-1);
+    const prior = history.at(-2);
+    const previousRequest = prior?.direction === 'inbound' ? prior.body : undefined;
+    const feeComparison = !onlyDetect && previousRequest && asksGuestCheckoutFee(previousRequest) &&
+      lastReply?.direction === 'outbound' && /jumla ni kubwa kuliko bei ya kifurushi|total higher than the package price/i.test(lastReply.body) &&
+      (!lastReply.occurred_at || Date.now() - lastReply.occurred_at.getTime() < 30 * 60_000);
+    if (feeComparison) {
+      const answer = newest.trim();
+      if (/^(?:ndiyo|ndio|naam|yes|ni kubwa|ipo juu|ni zaidi|it is higher)(?: mkuu| boss)?[.! ]*$/i.test(answer)) {
+        return {body:say('Kuna tofauti kati ya bei na jumla. Angalia kama imeandikwa kama ada kwenye simu. Ikiwa haijaelezwa, tuandikie bei ya kifurushi, jumla na mtandao wa malipo bila PIN au OTP.',
+          'The total exceeds the package price. Check whether the difference is listed as a fee. If unclear, share the package price, total and payment network without a PIN or OTP.'),memory:{...conversation.memory,language}};
+      }
+      if (/^(?:hapana|la|no|ni sawa|ziko sawa|same|same price)(?: mkuu| boss)?[.! ]*$/i.test(answer)) {
+        return {body:say('Kama jumla ni sawa na bei ya kifurushi, hakuna ada ya ziada inayoonekana kwenye jumla hiyo.',
+          'If the total matches the package price, no extra fee is shown in that total.'),memory:{...conversation.memory,language}};
+      }
+    }
     const quote = conversation.memory;
     if (!onlyDetect && !photo && quote.gatewaySwitch && smallTalkOnly(newest)) {
       const memory = {...quote, language};
@@ -1518,6 +1535,13 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    if (!photo && asksGuestCheckoutFee(newest) && !reportsUnauthorizedPayment(newest) && !paidAccessStillMissing(newest)) {
+      const system = systemFrom(newest) || memory.systemInUse;
+      return {body:say(
+        'Ili kujua kama mteja anakatwa ada ya ziada, linganisha bei ya kifurushi na jumla inayoonekana kwenye simu kabla ya kuthibitisha malipo. Je, jumla ni kubwa kuliko bei ya kifurushi?',
+        'To check whether the customer pays an extra fee, compare the package price with the total shown on the phone before confirming payment. Is the total higher than the package price?'),
+        memory:{...memory,language,systemInUse:system}};
+    }
     const refundProblem = 'Ombi la kurejeshewa pesa';
     const refundOpen = pendingDashboard === 'pending_payment_details' && memory.support?.problem === refundProblem;
     const refundRequest = (value: string) =>

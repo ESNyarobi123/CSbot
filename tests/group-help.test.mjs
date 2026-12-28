@@ -682,3 +682,7 @@ test('checkout evidence takes precedence over asking for the same error again', 
     assert.equal(await ask('x','Shida ni PAYMENT GATEWAY makampuni mengi yanakataa malipo chini ya 1000'),undefined);
   }
 });
+
+test('guest fee questions allow the payment clause between the payer and the charge',()=>{
+  for(const p of ['lubfy','wotefy']) assert.match(groupHelp('Mteja akifanya malipo huo anakatwa..?',p,false),/bei ya kifurushi.*jumla/);
+});

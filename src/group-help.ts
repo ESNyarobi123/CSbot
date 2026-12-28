@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { asksImageMeaning, connectionStatusScreen } from './product-photo.js';
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
-import { earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
+import { asksGuestCheckoutFee, earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { bindingFollowUp, bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
 import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
@@ -83,6 +83,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
       !/\b(?:ninachopokea|mauzo yangu|my payout|subscription|usajili)\b/i.test(text)) {
     return checkoutFee(text, language);
   }
+  if (asksGuestCheckoutFee(text)) return feeAdvice(true, language === 'en');
   const payerFee = /\b(?:kukw?atwa (?:kwa )?(?:mteja|wateja)|mteja (?:analipia .{0,20})?(?:anakatwa|amekatwa)|wateja wanakatwa|customer (?:is |was )?charged (?:extra|a fee))\b/i.test(text);
   const sellerFee = /\b(?:kiasi (?:ninachopokea|nachopokea|ninachopata)|kwenye mauzo yangu|amount i receive|my payout)\b/i.test(text);
   if (/\b(?:payment|malipo|kulipia|analipia|anaelipia|mobile money|checkout|anapolipa|wakilipa)\b/i.test(text) &&

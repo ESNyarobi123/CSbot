@@ -5289,3 +5289,29 @@ test('links alone cannot become a troubleshooting result or close the pending ch
   const {standaloneLinkPrompt}=await import('../dist/reply-policy.js');
   assert.equal(standaloneLinkPrompt('https://example.test/a\nPortal haifunguki'),undefined);
 });
+
+test('the payer fee question sets the language independently of the support link',async()=>{
+  for(const text of ['Hi SSDomada support, I need help with: mteja akifanya malipo huo anakatwa..?',
+    'Hello LubFy support, I need help with: Je wateja wanakatwa wakilipa?', 'Akilipia mteja hukatwa kiasi gani?']){
+    const r=await say(text,{language:'en'});
+    assert.match(r.body,/bei ya kifurushi.*jumla/);
+    assert.equal(r.memory.language,'sw');
+    assert.ok(!r.handoff);
+  }
+  const en=await say('Does the customer pay a fee at checkout?');
+  assert.match(en.body,/package price/);
+  const {asksGuestCheckoutFee}=await import('../dist/customer-text.js');
+  for(const q of ['Mteja anakatwa mara mbili akilipa?', 'Mteja akilipa anakatwa lakini hajapata vocha?', 'Was the guest charged twice?']){
+    assert.equal(asksGuestCheckoutFee(q),false);
+  }
+});
+
+test('short fee comparison replies stay scoped to the immediately preceding question',async()=>{
+  const q='Hi SSDomada support, I need help with: mteja akifanya malipo huo anakatwa..?';
+  const first=await say(q);
+  const history=[{direction:'inbound',body:q},{direction:'outbound',body:first.body}];
+  assert.match((await say('Ndio mkuu',first.memory,history)).body,/tofauti kati ya bei/);
+  assert.match((await say('Hapana',first.memory,history)).body,/hakuna ada ya ziada inayoonekana/);
+  const unrelated=await say('Ndio',first.memory,[history[0],{direction:'outbound',body:'Unahitaji msaada?'}]);
+  assert.doesNotMatch(unrelated.body,/tofauti kati ya bei/);
+});
