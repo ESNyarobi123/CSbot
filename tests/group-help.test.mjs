@@ -819,3 +819,17 @@ test('a new admin guide needs a high confidence same-language match and is never
   assert.equal(await run('sw',0.99),undefined);
   assert.equal(await run('en',0.8),undefined);
 });
+
+test('an uncertain analogy asks about the inferred task and only the original member can confirm it',async()=>{
+  const g=new GroupDiscussion('wotefy',{examples:async()=>[{question:'Nawezaje kutengeneza vocha?',topic:'voucher_creation'}]});
+  const q={member:'m',id:'q',seenAt:1000,text:'Where do I prepare access slips to hand out to paying guests?'};
+  const answer=await g.suggest(q,undefined,false,async({schema})=>schema.parse({topic:'voucher_creation',language:'en',matchedExample:1,confidence:0.72}));
+  assert.match(answer,/Do you mean.*vouchers/);
+  g.record(q);
+  g.record({member:'bot',bot:true,replyingTo:'m',id:'b',seenAt:1100,text:answer});
+  const confirm=(member,text)=>g.suggest({member,text,id:'c',seenAt:1300},'b',true,async()=>undefined);
+  assert.doesNotMatch(await confirm('other','Yes')??'',/Generate vouchers/);
+  assert.match(await confirm('m','Yes please'),/Generate vouchers/);
+  assert.match(await confirm('m','Ndio mkuu'),/Generate vouchers/);
+  assert.doesNotMatch(await confirm('m','No'),/Generate vouchers/);
+});

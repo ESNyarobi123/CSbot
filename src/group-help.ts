@@ -389,6 +389,15 @@ function pendingContext(text: string) {
 
 // Only the issue is shown to the classifier. The reply always comes from
 // the current dashboard implementation, never from a historical conversation.
+const confirmTask: Record<ReusableTopic,[string,string]> = {
+  voucher_creation:['Unataka kutengeneza vocha za kuwapa wateja waingie kwenye Wi-Fi?', 'Do you mean creating Wi-Fi vouchers to give your customers?'],
+  voucher_creation_package:['Kifurushi hakionekani unapojaribu kuunda vocha?', 'Is the package missing when you try to create a voucher?'],
+  data_usage:['Unataka kuona jumla ya data iliyotumika kwa kipindi fulani?', 'Do you want the total data used over a period?'],
+  portal_qr:['Unahitaji QR ya kufungua ukurasa wa kuingia kwenye Wi-Fi?', 'Do you want a QR code for opening the guest sign-in page?'],
+  portal_packages:['Unataka kusimamia vifurushi vinavyoonekana kwa wateja?', 'Do you want to manage the packages customers see?'],
+  package_speed:['Unataka kujua maana ya kasi iliyowekwa kwenye kifurushi?', 'Do you want to understand the speed setting on a package?'],
+  speed_change:['Unataka kubadilisha kasi ya kifurushi?', 'Are you trying to change the speed of a package?'],
+};
 const reviewedExamples = [
   {question:'Baada ya kutatua tatizo la vocha, muuzaji anataka kuona jumla ya intaneti iliyotumika tangu mwanzo wa mwezi.',topic:'data_usage'},
   {question:'The reseller already made a plan but cannot select it when printing passes.',topic:'voucher_creation_package'},
@@ -524,6 +533,18 @@ export class GroupDiscussion {
     const botQuote = recent.find(line => line.bot && line.id === quotedId) ?? implicit;
     const replyToBot = Boolean(quotedId && botQuote);
     const directReply = addressedBot || replyToBot;
+    if (text && botQuote && botQuote.replyingTo===turn.member) {
+      const topic = reusableTopics.find(t=>confirmTask[t].includes(botQuote.text));
+      if (topic) {
+        const en=confirmTask[topic][1]===botQuote.text;
+        if (/^(?:ndiyo|ndio|naam|yes|yeah|exactly|hicho|hivyo)(?:[ ,]+(?:mkuu|kabisa|please|boss|tafadhali|that's right))*[.!, ]*$/i.test(text)) {
+          return dashboardHelp(topic,this.platform,(sw,english)=>en?english:sw,text);
+        }
+        if (/^(?:no|hapana|sio|si hivyo)[.! ]*$/i.test(text)) {
+          return en?'What are you trying to do instead?':'Ulikusudia kufanya nini hasa?';
+        }
+      }
+    }
     const controllerNext = text && controllerStatusReply(botQuote?.text, text);
     if (controllerNext) return controllerNext;
     if (text && !directReply && !/[?？]/.test(text) && /\bpayment gateway\b/i.test(text) &&
@@ -758,6 +779,15 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
         latest: { speaker: label(turn.member), addressedBot: directReply, replyToBot, text },
       }),
     });
+    if (result?.matchedExample && result.confidence>=0.6 && result.confidence<0.9 &&
+        examples[result.matchedExample-1]?.topic===result.topic &&
+        reusableTopics.includes(result.topic as ReusableTopic) && !mentionsMember &&
+        (!quotedMember || quotedMember.member===turn.member) &&
+        (directReply || /[?？]|(?:naomba|nahitaji|nataka|nawezaje|namna|nifanyeje|nisaidie|how|where|can i|please)/i.test(text))) {
+      const check=confirmTask[result.topic as ReusableTopic][result.language==='en'?1:0];
+      if (check!==botQuote?.text && !recent.some(line=>line.bot && line.replyingTo===turn.member && line.text===check)) return check;
+      return;
+    }
     if (!result || result.topic === 'none' || result.confidence < 0.75) {
       if (replyToBot && /^(?:ndio|ndiyo|hapana|yes|no)(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text) && botQuote?.text.includes('?') && /\b(?:au|or)\b/i.test(botQuote.text)) {
         return /^(?:yes|no)\b/i.test(text)
