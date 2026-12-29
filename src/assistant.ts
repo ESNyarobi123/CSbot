@@ -1720,6 +1720,12 @@ async function answer(
     }
     if (!newSite && !photo) {
       const payout = openWithdrawalCase(memory);
+      if (payout?.checkResult && /^(?:(?:are you |you )?(?:serious|kidding(?: me)?)|really|i already (?:sent|gave) (?:you )?(?:that|the details)|kweli|uko serious|mbona nimeshatuma|nimeshakupa taarifa)[?!. ]*$/i.test(newest.trim())) {
+        return {body:say(
+          'Samahani kwa usumbufu. Taarifa za ombi lako la kutoa pesa tayari zipo kwa timu. Huhitaji kuzituma tena. Bado sina jibu lililothibitishwa kuhusu sababu ya kuchelewa.',
+          'I’m sorry for the frustration. The team already has your withdrawal details. You don’t need to send them again. I don’t have a verified reason for the delay yet.'),
+          memory:{...memory,language}};
+      }
       const feedback = /\b(?:train|teach|improve|fundish\w*|boresha)\b.{0,45}\b(?:your model|(?:your )?(?:bot|ai|assistant)|modeli yenu)\b|\b(?:your memory ability|you forgot my question)\b/i.test(newest);
       const tracking = payout || pendingDashboard === 'pending_withdrawal_details';
       if (tracking && (asksManualApproval(newest) || feedback && previousRequest && asksManualApproval(previousRequest))) {

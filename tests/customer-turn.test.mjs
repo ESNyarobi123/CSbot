@@ -5406,3 +5406,25 @@ test('a balance drop without a withdrawal is investigated without asserting frau
   const en=await say('My account balance dropped today',{systemInUse:'wotefy',language:'en'});
   assert.match(en.body,/Withdrawals/);
 });
+
+test('a labeled withdrawal without currency keeps the delay question and frustration on one case', async()=>{
+  const intro=await say('Hi SSDomada support, I need help with:');
+  const first=await say('I have withdrawn money but it is Pending, why?',intro.memory);
+  const review=await say('Amount withdrawn- 100,000 \nDate 29/12/2026\nBut it is pending',first.memory);
+  assert.equal(review.supportAlert,'payment_review');
+  assert.equal(review.memory.lastSupport.paymentKind,'withdrawal');
+  assert.equal(review.memory.lastSupport.checkResult,'Tarehe 29/12/2026 · Kiasi 100,000 · Hali Pending');
+  const why=await say('Why is it pending?',{...review.memory,handoffPending:true});
+  assert.match(why.body,/cause of the delay/);
+  const reply=await say('Are you serious?',why.memory);
+  assert.match(reply.body,/already has your withdrawal details/);
+  assert.ok(!reply.handoff);
+});
+
+test('withdrawal field parsing rejects ambiguous rows and respects the pending workflow',async()=>{
+  const {paymentDetailsForReview:parse}=await import('../dist/payment-help.js');
+  const type='pending_withdrawal_details';
+  assert.match(parse('Tarehe 12/12/2026\nKiasi nilichotoa: 40000\nBado pending',type),/40000.*Pending/);
+  for(const q of ['Date 31/02/2026\nAmount withdrawn- 100,000','Date 12/12/2026\nAmount 500\nAmount 600','Amount 1234\nDate 12/12/2026\nPIN 0000','Amount 10,00\nDate 12/12/2026']) assert.equal(parse(q,type),undefined);
+  assert.equal(parse('Date 12/12/2026\nAmount 500','pending_payment_details'),undefined);
+});

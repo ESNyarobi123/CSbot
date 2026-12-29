@@ -195,6 +195,32 @@ export function asksManualApproval(text: string) {
     !/\b(?:invoice|voucher|vocha|guest|customer|mteja|subscription|order|refund)\b/i.test(text);
 }
 
+// Resellers often paste labeled fields on separate lines, in either order.
+// Accept an explicitly labeled amount without inferring its currency.
+function withdrawalFields(text: string) {
+  const lines = text.trim().split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  if (lines.length < 2 || lines.length > 3) return;
+  let date: string | undefined, amount: string | undefined, pending = false;
+  for (const line of lines) {
+    const d = /^(?:date|tarehe)\s*[:=-]?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/i.exec(line);
+    if (d && !date) {
+      const [day,month,year] = d.slice(1).map(Number);
+      const check = new Date(Date.UTC(year,month-1,day));
+      if (check.getUTCFullYear()!==year || check.getUTCMonth()!==month-1 || check.getUTCDate()!==day) return;
+      date = d.slice(1).join('/');
+      continue;
+    }
+    const a = /^(?:amount(?: withdrawn)?|withdrawal amount|kiasi(?: nilichotoa)?)\s*(?:[:=]|-\s+)?\s*((?:TZS|TSH|KES|UGX|USD)?\s*(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,9})(?:\.\d{1,2})?)$/i.exec(line);
+    if (a && !amount && /[1-9]/.test(a[1])) { amount = a[1].trim(); continue; }
+    if (!pending && /^(?:(?:but )?it(?: is|'s) |status\s*:?\s*|hali\s*:?\s*|bado )?(?:still )?pending[.!]?$/i.test(line)) {
+      pending=true;
+      continue;
+    }
+    return;
+  }
+  if (date && amount) return 'Tarehe '+date+' · Kiasi '+amount+(pending?' · Hali Pending':'');
+}
+
 export function paymentDetailsForReview(text: string, question?: string) {
   if (question === 'pending_balance_overview') {
     const actual = /\b(?:salio (?:linaloonekana|la sasa)|(?:shown|current) balance)\s*[:=]?\s*((?:TZS|TSH)\s*\d[\d,.]*\b|\d[\d,.]*\s*(?:TZS|TSH)\b)/i.exec(text)?.[1];
@@ -206,6 +232,8 @@ export function paymentDetailsForReview(text: string, question?: string) {
   const details = paymentDisputeDetails(text);
   if (/\bTarehe\b.*\bKiasi\b/.test(details)) return details;
   if (question === 'pending_withdrawal_details') {
+    const fields = withdrawalFields(text);
+    if (fields) return fields;
     const period = reportedWithdrawalPeriod(text);
     if (period) return period;
     const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
