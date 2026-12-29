@@ -720,3 +720,30 @@ test('private portal address permits only a local controller diagnosis, never ge
     assert.equal(localControllerDiagnostic('192.168.1.100\nAuthentication failed','',p),undefined);
   }
 });
+
+test('reseller corrections distinguish an issued pass, a mistaken package and an invalid code',async()=>{
+  const q='Jamani naomba msaada nimekose nikampa mteja vocha ya 10000 Badala ya 1000 na amejiunga nifnyeje';
+  const first=groupHelp(q,'wotefy',false);
+  assert.match(first,/tayari amejiunga.*moja tu.*Delete selected.*atakatwa/);
+  assert.doesNotMatch(first,/10000|block|forget|hatua gani/i);
+  assert.match(groupHelp(q,'lubfy',false),/Kick.*Haimaanishi/);
+  assert.match(groupHelp('I gave my guest the wrong voucher, how can I fix it?', 'wotefy',false),/only that code/);
+  assert.doesNotMatch(groupHelp('Why is my voucher wrong?', 'wotefy',false)??'',/Delete selected/);
+  assert.doesNotMatch(groupHelp('Futa izo vocha za 10k ulizozitengeneza atakua desconected utamuunga upy','wotefy',false)??'',/Delete selected/);
+  const second=groupHelp('Nime muuganisha mteja kifurushi cha mwezi kimakosa je naweza kumuondoa?', 'wotefy',false);
+  assert.match(second,/Unauthorize.*vocha au malipo/);
+  const g=new GroupDiscussion('wotefy');
+  g.record({member:'bot',bot:true,replyingTo:'m',id:'1',text:second,seenAt:1000});
+  const ask=(member,text)=>g.suggest({member,id:'2',text,seenAt:1100},undefined,false,async()=>undefined);
+  assert.match(await ask('m','Kwa vocha'),/Delete selected/);
+  assert.match(await ask('m','Malipo ya simu'),/inbox.*Usimwombe/);
+  assert.doesNotMatch(await ask('other','Kwa vocha')??'',/Delete selected/);
+});
+
+test('a new GB usage question after thanks gets a verified report, vague peer remarks get no diagnosis',async()=>{
+  const q='Nimesha fan ikiwa asanteni naomba mnisaidie kama kunauwezekano wakuangalia kias cha GB nilizo tumia mpaka Sasa kwenye wifi yangu';
+  assert.match(groupHelp(q,'wotefy',false),/Peak hours.*Data used/);
+  assert.match(groupHelp(q,'lubfy',false),/Overview.*download/);
+  const g=new GroupDiscussion('wotefy');
+  assert.equal(await g.suggest({id:'x',member:'m',text:'Na c kawaida sasa',seenAt:1000},undefined,false,async()=>assert.fail('no subject')),undefined);
+});

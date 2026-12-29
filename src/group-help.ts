@@ -58,17 +58,61 @@ function checkoutFee(text: string, language: 'en' | 'sw') {
     : ' Je, ombi la malipo linafika kwenye simu ya mteja au inagoma kabla ya hapo?');
 }
 
+// Keep dashboard actions tied to verified capabilities. Peer suggestions are
+// evidence of the topic, not permission to remove an entire voucher batch.
+const passSubject = /\b(?:vocha|voucher|kifurushi|package|pass)\b/i;
+const passError = /\b(?:kimakosa|makosa|nimekose\w*|nilikose\w*|badala ya|wrong|accidentally|by mistake|instead of)\b/i;
+const usageRequest = /\b(?:gb|mb|data)\b/i;
+function resellerQuestion(text: string, platform: GroupPlatform, english: boolean, classified?: 'pass_correction' | 'data_usage') {
+  const ask = /\?|\b(?:naomba|nif\w*je|naweza|nikisha|msaada|nataka|nahitaji|namna|wapi|help|how|can i|where|please)\b/i.test(text);
+  if (usageRequest.test(text) && ask &&
+      (classified === 'data_usage' || /\b(?:nili[ ]?zo?\s*tumia|nime[ ]?tumia|tulizo\s*tumia|zilizotumika|matumizi|used|usage|consumed)\b/i.test(text)) &&
+      !/\b(?:limit|kikomo|bei|kununua|buy|price|ongeza)\b/i.test(text)) {
+    return dashboardHelp('data_usage',platform,(sw,en)=>english?en:sw,text);
+  }
+  if (classified === 'data_usage' || !passSubject.test(text) || (!classified && !passError.test(text)) ||
+      (!ask && !/\b(?:nikampa|nimempa|niliunganisha|nime\s*mu+n?ganisha|i gave|i assigned)\b/i.test(text)) ||
+      /\b(?:invalid|expired|password|error code|nimefanikiwa|imetatuliwa|resolved|fixed)\b/i.test(text)) return;
+  if (!passError.test(text) || !/\b(?:mteja|wateja|nikampa|nimempa|nimemuunganisha|customer|guest|assigned|issued|gave)\b/i.test(text) ||
+      !/\b(?:nikampa|nimempa|nimempatia|nili(?:mpa|mwandikia)|mu+n?ganisha|nimemuunganisha|amejiunga|assigned|issued|gave|activated|connected)\b/i.test(text)) {
+    if (classified === 'pass_correction') return english
+      ? 'Did you issue the wrong package, or was the voucher rejected when the guest tried to sign in?'
+      : 'Ulimpa mteja kifurushi tofauti au vocha ilikataliwa alipojaribu kuingia?';
+    return;
+  }
+  const active = /\b(?:amejiunga|amesha\s*jiunga|ameingia|anatumia|ameitumia|already (?:used|connected|joined)|active)\b/i.test(text);
+  const voucher = /\b(?:vocha|voucher)\b/i.test(text);
+  return correctionGuide(platform,english,voucher,active);
+}
+
+function correctionGuide(platform: GroupPlatform, english: boolean, voucher: boolean, active: boolean) {
+  if (platform === 'wotefy' && voucher) {
+    const intro = active ? (english ? 'The guest is already connected. ' : 'Mteja tayari amejiunga. ') : '';
+    return intro + (english
+      ? 'Open Vouchers and find the exact code in its batch. If you need to cancel it, select only that code under Delete selected. Confirming an in-use cancellation disconnects that guest. Check the status before issuing a replacement. Keep the code private.'
+      : 'Fungua Vouchers, tafuta kundi la vocha na uhakiki vocha uliyompa. Ukitaka kuibatilisha, chagua hiyo moja tu kisha Delete selected. Ukithibitisha ikiwa inatumika, mteja atakatwa. Hakiki hali yake kabla ya kumpa vocha sahihi. Usitume kodi hapa.');
+  }
+  if (platform === 'wotefy') return english
+    ? 'If the customer is connected, check Clients → Live on WiFi (Omada), if available. Unauthorize removes portal access and may require another payment. Was the package activated by voucher or mobile payment?'
+    : 'Kama mteja amejiunga, mhakiki kwenye Clients → Live on WiFi (Omada) ikiwa ipo. Unauthorize huondoa ruhusa ya kuingia na anaweza kuhitaji kulipa tena. Aliunganishwa kwa vocha au malipo ya simu?';
+  return english
+    ? 'In LubFy, check the guest under Clients → Online. Kick requests a disconnect, but does not confirm cancellation of the package. Is the goal to end the session or correct the package?'
+    : 'Kwenye LubFy, mhakiki mteja kwenye Clients → Online. Kata (Kick) huomba kukata muunganisho. Haimaanishi kifurushi kimefutwa. Unataka kumkata kwa sasa au kusahihisha kifurushi?';
+}
+
 export function groupHelp(body: string, platform: GroupPlatform, addressedBot: boolean) {
   const text = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
   const problemReport = /\b(?:haifunguki|haiji|haionekani|haiconnect|haifanyi kazi|not working|doesn.t open)\b/i.test(text);
   const requestingAction = /\b(?:nataka|nahitaji|ningependa|i (?:want|need) to|we (?:want|need) to)\b/i.test(text);
-  if (resolved.test(text) && !question && !addressedBot) return;
+  if (resolved.test(text) && !question && !addressedBot && !/\b(?:naomba|namna|how|where)\b/i.test(text)) return;
   if (!publicGroupText(text)) return;
   const statedSystem = systemFrom(text);
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  const reseller = resellerQuestion(text,platform,language === 'en');
+  if (reseller) return reseller;
   const controller = controllerLossAdvice(text, language === 'en');
   if (controller) return controller;
   const explanation = checkoutExplanation(text, language === 'en' && !/unaambiwa/i.test(text));
@@ -243,6 +287,8 @@ const discussionTopics = {
   ...Object.fromEntries(Object.entries(businessAdvice).map(([topic, guide]) => [topic, guide.purpose])) as {
     [Topic in keyof typeof businessAdvice]: typeof businessAdvice[Topic]['purpose'];
   },
+  pass_correction: 'Operator assigned the wrong package or voucher and needs to correct it. Not a voucher entry error. Do not classify peer instructions as requests.',
+  data_usage: 'Reseller asks where to see historical data consumption, not a speed limit. The user may thank someone for an earlier solution before asking this new question.',
   voucher_creation: 'Someone needs to create a voucher and has not been shown how.',
   voucher_creation_package: 'While generating a voucher, they cannot find its package in the picker.',
   portal_packages: 'They need help finding or managing the packages visible on their Wi-Fi portal.',
@@ -440,6 +486,18 @@ export class GroupDiscussion {
         turn.seenAt - line.seenAt < 180_000).at(-1);
       const prior = own && checkoutExplanation(own.text, false);
       if (prior && prior !== botQuote?.text) return 'Samahani kwa kurudia swali. ' + prior;
+    }
+    if (text && !quotedId && !addressedBot && !botQuote && !supportTopic.test(text) &&
+        /^(?:na |ila |lakini )?(?:c|si|sio) kawaida(?: sasa)?[.! ]*$/i.test(text)) return;
+    if (text && botQuote && /Aliunganishwa kwa vocha|activated by voucher/i.test(botQuote.text) &&
+        /^(?:kwa |ni |by )?(?:malipo ya simu|simu|mobile payment|mobile money)[.! ]*$/i.test(text)) {
+      return /activated by voucher/i.test(botQuote.text)
+        ? 'For mobile payments, ask support privately to review the transaction and package before disconnecting the customer. Do not ask them to pay again.'
+        : 'Kwa malipo ya simu, tuandikie inbox tukague muamala na kifurushi kabla ya kumkata mteja. Usimwombe alipe tena.';
+    }
+    if (text && botQuote && /Aliunganishwa kwa vocha|activated by voucher/i.test(botQuote.text) &&
+        /^(?:kwa |ni |by )?(?:vocha|voucher)[.! ]*$/i.test(text)) {
+      return correctionGuide(this.platform,/activated by voucher/i.test(botQuote.text),true,false);
     }
     const mentionOnly = /^\s*@\d+[?!. ]*\s*$/.test(turn.text);
     const contact = text ? normalizedSmallTalk(text).replace(/[?!. ]+$/, '') : '';
@@ -649,6 +707,9 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
       return;
     }
     const say = (sw: string, en: string) => result.language === 'en' ? en : sw;
+    if (result.topic === 'pass_correction' || result.topic === 'data_usage') {
+      return resellerQuestion(text,this.platform,result.language === 'en',result.topic);
+    }
     const issue = {
       device_pending: 'Mbona kifaa kiko pending?',
       portal_error: 'Portal haifunguki, nifanyeje?',
@@ -666,7 +727,7 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
     const clarification = clarifications[result.topic as keyof typeof clarifications];
     const answer = business ? say(business.sw, business.en) : clarification ? say(clarification[0], clarification[1]) : result.topic in issue
       ? firstSupportStep({ system: this.platform, problem: issue[result.topic as keyof typeof issue] }, say)
-      : dashboardHelp(result.topic as Exclude<keyof typeof discussionTopics, keyof typeof issue | keyof typeof clarifications | keyof typeof businessAdvice>, this.platform, say, text);
+      : dashboardHelp(result.topic as Exclude<keyof typeof discussionTopics, keyof typeof issue | keyof typeof clarifications | keyof typeof businessAdvice | 'pass_correction' | 'data_usage'>, this.platform, say, text);
     if (answer && (answer === botQuote?.text || (!directReply && this.lastContribution?.text === answer &&
         turn.seenAt - this.lastContribution.seenAt < discussionRepeatInterval))) {
       return directReply ? clarificationFallback(text, true) : undefined;
