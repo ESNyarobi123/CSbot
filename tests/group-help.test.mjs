@@ -889,10 +889,11 @@ test('unquoted feedback requires a concrete outcome from the same reseller direc
     const check=(message,member='a',seenAt=1500,confidence=.99)=>g.confirmResolution(
       {member,id:'f',text:message,seenAt},undefined,async({prompt,schema})=>{
         assert.equal(JSON.parse(prompt).unquoted,true);
-        return schema.parse({outcome:'resolved',confidence});
+        return schema.parse({outcome:'resolved',confidence,action:'Nimefuata ulivyoelekeza',result:'vocha zimetoka vizuri'});
       });
     for(const message of ['Bado haijakubali','Asante sana','Nimefanikiwa asante','Vocha zimetoka ila nina swali'])
       assert.equal(await check(message),false);
+    assert.equal(await check('Nilisikia taarifa hizo jana'),false);
     assert.equal(await check(feedback,'b'),false);
     assert.equal(await check(feedback,'a',130000),false);
     assert.equal(await check(feedback,'a',1500,.8),false);
