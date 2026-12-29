@@ -1,8 +1,8 @@
 import { platformSelection, supportQuestion, symptomOf, systemFrom, systemLabel, voucherCreationRequested } from './customer-text.js';
 
-export const dashboardTopics = ['site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'renewal_scope', 'guest_renewal', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'agent_application', 'speed_change', 'guest_speed_scope', 'client_speed_limit', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
+export const dashboardTopics = ['guest_unblock', 'site_inventory', 'site_performance', 'site_sales', 'sales_payment', 'sales_demand', 'site_discovery', 'arrival_sms', 'join_wifi_qr', 'guest_access_control', 'package_change', 'portal_packages', 'voucher_creation', 'voucher_creation_package', 'voucher_availability', 'subscription_change', 'renewal_scope', 'guest_renewal', 'subscription_renewal', 'subscription_renewal_timing', 'account_password', 'agent_referral', 'agent_application', 'speed_change', 'guest_speed_scope', 'client_speed_limit', 'package_speed', 'speed_mismatch', 'connection_speed', 'bandwidth', 'live_rate', 'data_usage', 'qr', 'portal_qr', 'access_qr', 'network_address', 'controller_address', 'device_address', 'wan_address', 'capabilities'] as const;
 type DashboardTopic = typeof dashboardTopics[number];
-export type DashboardQuestion = 'connected_clients_platform' | 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'guest_speed_scope' | 'client_speed_platform' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'online_devices_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_scope' | 'renewal_platform' | 'renewal_timing_platform' | 'guest_access_platform' | 'password_scope' | 'referral_platform' | 'agent_application_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
+export type DashboardQuestion = 'guest_unblock_platform' | 'connected_clients_platform' | 'qr_purpose' | 'usage_measure' | 'speed_scope' | 'guest_speed_scope' | 'client_speed_platform' | 'sales_step' | 'sales_checkout' | 'package_kind' | 'site_discovery' | 'site_inventory_platform' | 'online_devices_platform' | 'voucher_creation_platform' | 'voucher_creation_package' | 'network_address' | 'controller_platform' | 'renewal_scope' | 'renewal_platform' | 'renewal_timing_platform' | 'guest_access_platform' | 'password_scope' | 'referral_platform' | 'agent_application_platform' | 'pending_payment_type' | 'pending_withdrawal_details' | 'pending_payment_details' | 'pending_balance_details' | 'pending_balance_overview' | 'pending_status_screen';
 type System = 'wotefy' | 'lubfy' | '';
 type Say = (sw: string, en: string) => string;
 export type DeviceAddressContext = { model: string; noController?: boolean };
@@ -227,6 +227,11 @@ export function guestAccessFollowUp(text: string, previousReply: string, say: Sa
 
 export function dashboardTopic(text: string, pending?: DashboardQuestion, followsPackageEdit = false, followsRenewal = false): DashboardTopic | undefined {
   const trims = text.trim();
+  if (pending === 'guest_unblock_platform' && platformSelection(trims)) return 'guest_unblock';
+  if (/\b(?:wateja|mteja|vifaa|kifaa|devices?|guests?|clients?|customers?|simu|phones?)\b/i.test(text) &&
+      !/\b(?:whatsapp|akaunti|accounts?|resellers?|admins?|sitaki|don't|do not)\b/i.test(text) &&
+      (/\b\w*un[ -]?b[lr]ock\w*\b/i.test(text) ||
+       (/\b(?:\w*b[lr]ock\w*|\w*zui[aw]\w*)\b/i.test(text) && /\b(?:bahati mbaya|accident\w*|by mistake|\w*funguli\w*|restore access)\b/i.test(text)))) return 'guest_unblock';
   const repeatPayment = /\b(?:nalipi?a|nitalipi?a|nilipi?e|kulipi?a)\s+(?:tena|upya)\b|\bpay again\b/i.test(text);
   const packageContext = /\b(?:package|kifurushi|mpango|subscription|plan)\b/i.test(text);
   const asksHow = /\b(?:vp|vip[i]?|namna|jinsi|nawezaje|how|where|wapi)\b|\?/i.test(text);
@@ -361,6 +366,7 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
   if (topic === 'network_address') return 'network_address';
   if (topic === 'device_address') return 'network_address';
   if (topic === 'site_inventory' && !system) return 'site_inventory_platform';
+  if (topic === 'guest_unblock') return system ? undefined : 'guest_unblock_platform';
   if (topic === 'voucher_creation') return system ? 'voucher_creation_package' : 'voucher_creation_platform';
   if (topic === 'controller_address' && !system) return 'controller_platform';
   if (topic === 'renewal_scope') return 'renewal_scope';
@@ -373,6 +379,15 @@ export function pendingDashboardQuestion(topic: DashboardTopic, system: System =
 }
 
 export function dashboardHelp(topic: DashboardTopic, system: System, say: Say, text = '') {
+  if (topic === 'guest_unblock') {
+    if (!system) return say('Uliwazuia wateja kwenye WoteFy au LubFy? Nitakuonyesha sehemu ya kuwafungulia.',
+      'Did you block the guests in WoteFy or LubFy? I can show you where to restore access.');
+    const path = system === 'wotefy' ? 'WoteFy' : say('app ya LubFy','the LubFy app');
+    return say(
+      `Kwenye ${path}, fungua *Clients → Blocked*. Linganisha MAC ya kifaa na ile ya Wi-Fi kwenye simu ya mteja. Kwa kila kifaa ulichokizuia kimakosa, bonyeza *Unblock* na uthibitishe. Mwombe mteja aunganishe Wi-Fi tena.`,
+      `In ${path}, open *Clients → Blocked*. Match the device to the Wi-Fi MAC on the guest’s phone. For each device blocked by mistake, tap *Unblock* and confirm. Ask the guest to reconnect to Wi-Fi.`) +
+      (/vocha|vocher|voucher/i.test(text) ? say(' Vocha haiwezi kuondoa block. Ikikataa tena, inaonyesha ujumbe gani?', ' A voucher cannot remove the block. If it still fails, what error appears?') : '');
+  }
   if (topic === 'agent_application') {
     if (!system) return say('Unataka kuomba kuwa wakala wa WoteFy au LubFy? Hatua za kuomba zinategemea mfumo.',
       'Would you like to apply as an agent for WoteFy or LubFy? The application process depends on the platform.');

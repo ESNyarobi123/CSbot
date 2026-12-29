@@ -1,6 +1,6 @@
 import { appSupportRequest, asksWhichDevicesOnline, wotefySignupTurn } from './app-support.js';
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { pendingCaseName, pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
+import { pendingCaseName, pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -316,7 +316,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const asksAboutVoice = !hasPhoto && asksAboutUnreadVoice(newest, history);
       const pendingHazard = conversation.memory.handoffPending && update?.status !== 'resolved' &&
         hardwareHazardOf(conversation.memory.lastSupport?.problem ?? '');
-      const needsIndependentReply = Boolean(unansweredVoice || asksAboutVoice || hardwareHazardOf(newest, Boolean(pendingHazard)) || reportsUnansweredSupportCall(newest) ||
+      const needsIndependentReply = Boolean(unansweredVoice || asksAboutVoice || hardwareHazardOf(newest, Boolean(pendingHazard)) || asksDirectCall(newest) || reportsUnansweredSupportCall(newest) ||
         asksForLocalLanguage(newest) || languagePreference(newest) || appSupportRequest(newest) || asksWhichDevicesOnline(newest) || wantsPaidGuestsOnline(newest) || wotefySignupTurn(newest, conversation.memory.wotefySignupPending) ||
         conversation.memory.dashboardQuestion === 'online_devices_platform' && supportSystemAnswer(newest));
       const previousTurn = history.at(-1);

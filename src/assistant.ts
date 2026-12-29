@@ -25,7 +25,7 @@ import {
   asksForLocalLanguage, asksGuestCheckoutFee, missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   addressAcquisitionFailed, referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksManualApproval, gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1113,6 +1113,29 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       }
     }
     const quote = conversation.memory;
+    const noService = /\bno\s+service\b/i;
+    const recentService = previousRequest && (noService.test(previousRequest) || (lastReply?.direction === "outbound" && noService.test(lastReply.body))) &&
+      (!prior?.occurred_at || Date.now()-prior.occurred_at.getTime()<30*60_000);
+    if (!onlyDetect && !photo && (noService.test(newest) ||
+        (recentService && /^(?:kwenye ukurasa|kwai?yo ni(?:subili|subiri)|nisubiri|on the page|(?:kwenye |on the )?(?:dashibodi|dashboard|portal|guest login|ya wateja|wa wateja|alama ya mtandao))/i.test(newest.trim()))) &&
+        !asksDirectCall(newest) && !hardwareHazardOf(newest)) {
+      const page = /ukurasa|ukiingia kwenye mfumo|dashboard|portal|on the page/i.test(newest);
+      const dashboard = /dashboard|dashibodi|usimamizi/i.test(newest);
+      const guest = /portal|guest login|(?:wa|ya) wateja/i.test(newest);
+      const signal = /alama ya mtandao|status bar/i.test(newest);
+      const body = dashboard && !guest ? say('Kwenye dashibodi, “No service” inaonekana kwa site moja au zote? Je, wateja waliounganishwa bado wanapata intaneti?',
+        'Does “No service” affect one site or all sites on the dashboard? Can connected guests still get online?') :
+        guest && !dashboard ? say('Kwenye ukurasa wa wateja, “No service” inatokea kabla ya kuingiza vocha au baada ya kuituma?',
+          'On the guest page, does “No service” appear before entering the voucher or after submitting it?') :
+        signal ? say('Ujumbe kwenye alama ya mtandao wa simu hauonyeshi moja kwa moja hali ya Wi-Fi. Ukiunganisha Wi-Fi, ukurasa wa kuingia unafunguka?',
+          'The phone status bar alone does not tell us the Wi-Fi status. Does the login page open when you join Wi-Fi?') :
+        page ? say('Umeona “No service” kwenye ukurasa wa mfumo. Ni ukurasa wa kuingia wa wateja au dashibodi yako ya usimamizi? Ukiweza, tuma picha ukiwa umeficha taarifa binafsi.',
+        'You saw “No service” on a system page. Was it the guest login page or your dashboard? You can share a screenshot with private details hidden.') :
+        say('“No service” pekee haitoshi kujua chanzo. Inaonekana juu kwenye alama ya mtandao wa simu, kwenye ukurasa wa kuingia Wi-Fi au kwenye dashibodi yako?',
+          '“No service” alone does not identify the cause. Is it in the phone status bar, on the Wi-Fi login page or on your dashboard?');
+      return {body,memory:{...quote,language}};
+    }
+
     if (!onlyDetect && asksForLocalLanguage(newest)) {
       return { body:'Tunaweza kuendelea kwa Kiswahili. Ungependa Kiswahili au English?', memory:{...quote,replyStatus:'answered'} };
     }
@@ -2389,6 +2412,11 @@ async function answer(
         'Our technical team will receive the report for review. Once you’re in a safe place, you can share the site name here.'),
         memory: { ...memory, language }, handoff: true, supportAlert: 'hardware_safety' };
     }
+    if (!photo && asksDirectCall(newest)) {
+      return { body:say('Nimeelewa ungependa kuongea na mhudumu kwa simu. Sina namba ya simu iliyothibitishwa ya kukupa. Unaweza kuacha muda unaopatikana hapa WhatsApp ili timu ijue ombi lako.',
+        'I understand you want to speak to support by phone. I don’t have a verified number to share. You can leave your preferred call time here on WhatsApp for the team.'),
+        memory:{...memory,language}, handoff: !memory.handoffPending || undefined };
+    }
     if (!photo && /\b(?:nipe|nitumie|naomba)\s+namba(?: yako| yenu| ya mawasiliano)?\b.{0,28}\b(?:ni(?:ku|wa)?pige|tuongee)\b|^ya mawasiliano[.! ]*$/i.test(newest.trim()) &&
         (!/^ya mawasiliano/i.test(newest.trim()) || recentCustomerRequest(history)?.match(/\bnamba\b/i))) {
       return { body: say(
@@ -3411,7 +3439,7 @@ async function answer(
         statedSystem || (renewal && renewalReply && systemFrom(renewalReply)) || referralSystem || previousAddressSystem || ((editingPackage || guestSpeed || topic === 'voucher_creation_package') && packageSystem) || previousPackageSystem || memory.systemInUse || accessSystem || memory.system ||
           (revisitingPackage && confirmedSystemInHistory(history)) ||
           renewalSystem || (topic === 'portal_packages' ? memory.support?.system || memory.lastSupport?.system : '') || '';
-      if (renewal && system) memory.system = system;
+      if ((renewal || topic === 'guest_unblock') && system) memory.system = system;
       if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
       if ((topic === 'package_change' || topic === 'speed_change' || topic === 'guest_speed_scope' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;

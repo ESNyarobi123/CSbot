@@ -10,7 +10,7 @@ import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolated
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
 const publicTopics = new Set([
-  'qr', 'portal_qr', 'join_wifi_qr', 'voucher_creation', 'voucher_availability',
+  'guest_unblock', 'qr', 'portal_qr', 'join_wifi_qr', 'voucher_creation', 'voucher_availability',
   'portal_packages', 'package_change', 'package_speed', 'speed_change',
 ]);
 const resolved = /\b(?:nimefanikiwa|nimeshatatua|imetatuliwa|tayari (?:inafanya kazi|imefunguka)|(?:it.s|it is) working now|already (?:fixed|resolved))\b/i;
@@ -332,6 +332,7 @@ const discussionTopics = {
   reviewed_guide: 'An admin-published guide matches the exact task, language and stage. Require matchedExample. Never select based on product name alone.',
   pass_correction: 'Operator assigned the wrong package or voucher and needs to correct it. Not a voucher entry error. Do not classify peer instructions as requests.',
   data_usage: 'Reseller asks where to see historical data consumption, not a speed limit. The user may thank someone for an earlier solution before asking this new question.',
+  guest_unblock: 'An operator wants to restore access for guests they previously blocked by mistake. Exclude account suspensions and requests to block guests.',
   voucher_creation: 'Someone needs to create a voucher and has not been shown how.',
   voucher_creation_package: 'While generating a voucher, they cannot find its package in the picker.',
   portal_packages: 'They need help finding or managing the packages visible on their Wi-Fi portal.',

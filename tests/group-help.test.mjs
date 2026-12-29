@@ -912,3 +912,10 @@ test('uncertain historical match asks for clarification even without punctuation
     async({schema})=>schema.parse({topic:'voucher_creation',language:'en',matchedExample:1,confidence:0.78}));
   assert.match(answer,/Do you mean.*vouchers/);
 });
+
+test('resellers can reverse accidental guest blocks without sharing device details in public',()=>{
+  for(const platform of ['wotefy','lubfy']){
+    assert.match(groupHelp('Niliwazuia wateja kwa bahati mbaya nawezaje kuwafungulia?',platform,false)??'',/Clients → Blocked/);
+    assert.doesNotMatch(groupHelp('How do I unblock a WhatsApp account on my phone?',platform,false)??'',/Clients → Blocked/);
+  }
+});

@@ -924,3 +924,10 @@ export function joinObservation(text: string, support: Intake | undefined, say: 
   return {body,support:{...support,connectionWarning:undefined,checkInstruction:body,
     problem:support.problem + (browser ? ' · Not secure (browser)' : ' · Not secure (Wi-Fi)')}};
 }
+
+export function asksDirectCall(text:string) {
+  return /\b(?:kuongea|kuzungumza|niongee|tuongee|kuwasiliana)\b/i.test(text) &&
+    /\b(?:nanyinyi|nanyi|watoa huduma|nawatoa huduma|nawasaidizi|support|timu yenu|mhudumu)\b/i.test(text) &&
+    /\b(?:mawasiliano|moja kwa\s*moja|nipige|simu|namba)\b/i.test(text) &&
+    !/\b(?:kubadili|kubadilisha|portal|kuweka|wateja wangu)\b/i.test(text);
+}

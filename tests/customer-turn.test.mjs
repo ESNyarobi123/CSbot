@@ -5428,3 +5428,33 @@ test('withdrawal field parsing rejects ambiguous rows and respects the pending w
   for(const q of ['Date 31/02/2026\nAmount withdrawn- 100,000','Date 12/12/2026\nAmount 500\nAmount 600','Amount 1234\nDate 12/12/2026\nPIN 0000','Amount 10,00\nDate 12/12/2026']) assert.equal(parse(q,type),undefined);
   assert.equal(parse('Date 12/12/2026\nAmount 500','pending_payment_details'),undefined);
 });
+
+test('guest access restoration follows accidental blocking across platform selection and voucher rejection',async()=>{
+  const first=await say('Kuna device 2 nimezi block asa nataka ni zi unblock je nifanyeje ili niweze kufanya kazi?');
+  assert.match(first.body,/WoteFy au LubFy/);
+  for(const platform of ['WoteFy','LubFy']){
+    const next=await say(platform,first.memory);
+    assert.match(next.body,/Clients → Blocked/);
+    assert.ok(next.body.includes(platform));
+    for(const text of ['Yaani Kuna wateja nili wa Brock Kwa bahati mbaya hawawezi kupata huduma hivyo nilitaka niwa unblock','Wateja nikiwawekea vocher inakataa kisa niliwa Brock mwanzo mw bahati mbaya.']){
+      const result=await say(text,next.memory);
+      assert.match(result.body,/Unblock/);
+      if(text.includes('vocher')) assert.match(result.body,/Vocha/);
+    }
+  }
+});
+
+test('No service on a system page narrows the issue without asserting an outage',async()=>{
+  const history=[];
+  for (const [body,expected] of [
+    ['Ninamtambo wenu huku wavocha inaandika no service shida nini',/alama ya mtandao/],
+    ['Kwenye ukurasa wamfumo',/wa wateja au dashibodi/],
+    ['wa wateja',/kabla ya kuingiza vocha/],
+    ['Nikitaka kuongea nanyinyi moja kwamoja mawasiliano',/mhudumu kwa simu/],
+    ['Naomba kuongea nasokuchat yani nipige niongee nawatoa huduma',/mhudumu kwa simu/],
+  ]){
+    const result=await say(body,{preferredLanguage:'sw'},history);
+    assert.match(result.body,expected);
+    history.push({direction:'inbound',body},{direction:'outbound',body:result.body});
+  }
+});
