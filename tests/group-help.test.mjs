@@ -862,3 +862,18 @@ test('confirmed guidance after a clarification learns the original issue rather 
   assert.equal(await g.confirmResolution({member:'m',id:'5',seenAt:500,text:'That worked'},'4'),true);
   assert.deepEqual(learned,['1','voucher_creation']);
 });
+
+test('an untagged struggling reseller gets a useful next step scoped to their own business',async()=>{
+  const g=new GroupDiscussion('wotefy');
+  const ask=(member,text,quoted)=>g.suggest({id:'q',member,text,seenAt:1200},quoted,false,async()=>undefined);
+  const reply=await ask('owner','Wakuu kwangu mauzo ni shida mbk nakata tamaa napata ela ya kulipia mfumo na fiber');
+  assert.match(reply,/wachache.*hawanunui/);
+  g.record({id:'bot',member:'bot',bot:true,replyingTo:'owner',text:reply,seenAt:1100});
+  assert.match(await ask('owner','Wachache sana'),/bango/);
+  assert.match(await ask('owner','Wengi ila hawanunui','bot'),/ombi la malipo/);
+  assert.doesNotMatch(await ask('peer','Wachache sana','bot')??'',/bango/);
+  const other=new GroupDiscussion('lubfy');
+  const run=text=>other.suggest({id:'x',member:'m',text,seenAt:1400},undefined,false,async()=>undefined);
+  assert.match(await run('My sales barely cover fiber and the platform'),/visits low/);
+  assert.doesNotMatch(await run('Mauzo yangu hayaonekani kwenye dashboard nakata tamaa')??'',/wachache/);
+});

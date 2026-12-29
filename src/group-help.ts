@@ -288,6 +288,21 @@ const businessAdvice = {
     sw: "Je, unaona kiwango cha chini kabla au baada ya kuchagua mtandao wa malipo, au unataka kujua kama kuna kikomo?",
     en: "Is a minimum shown before or after you select the payment network, or are you asking whether a limit exists?",
   },
+  wifi_low_sales: {
+    purpose: 'A reseller is discouraged about poor hotspot sales or only covering running costs. Offer help even without a question. Exclude missing sales records, payouts and subscription charges.',
+    sw: 'Pole mkuu, najua inakatisha tamaa kuona mauzo yanaishia kwenye gharama. Jaribu kulinganisha kwa siku chache watu wanaofungua ukurasa wa Wi-Fi na wanaonunua. Kwako wanaofika ni wachache, au wanafika wengi lakini hawanunui?',
+    en: 'It’s frustrating when sales barely cover running costs. For a few days, compare visits to the Wi-Fi sign-in page with purchases. Are visits low, or do many people visit but leave without buying?',
+  },
+  wifi_low_visits: {
+    purpose: 'Few people notice the hotspot or reach the sign-in page. Not a technical failure to open the page.',
+    sw: 'Jaribu kuweka bango dogo lenye jina la Wi-Fi na bei ya kifurushi cha kuanzia pale watu wanaposubiri au kukaa. Kisha angalia kama watu zaidi wanafungua ukurasa wa kuingia.',
+    en: 'Try a small sign with the Wi-Fi name and entry package price where people sit or wait. See whether more people open the sign-in page.',
+  },
+  wifi_low_conversion: {
+    purpose: 'Many guests see the offers but leave without buying. The reason is unknown, not a confirmed payment error.',
+    sw: 'Jaribu kununua kifurushi kama mteja kwa simu nyingine. Angalia kama bei na muda vinaeleweka na kama ombi la malipo linafika. Wateja wanaishia kuchagua kifurushi au wanakwama wakilipa?',
+    en: 'Try the purchase flow on another phone. Check that the price and duration are clear and the payment prompt arrives. Do customers leave at package selection or during payment?',
+  },
   wifi_pricing_costs: {
     purpose: 'People are deciding what to charge for their own hotspot, whether a low price covers costs, or how to estimate a starting price.',
     sw: 'Kabla ya kuweka bei ya vocha, jumlisha gharama za mwezi za intaneti, umeme na matengenezo. Gawanya kwa makadirio ya vocha utakazouza mwezi huo ili kupata gharama ya wastani kwa vocha. Kisha angalia kama bei inayokubalika kwa wateja inaacha nafasi ya kugharamia biashara.',
@@ -582,6 +597,14 @@ export class GroupDiscussion {
         return botQuote.text.startsWith('A platform') ? 'The dashboard Platform fee is commission on mobile sales, separate from the subscription.'
           : 'Kwenye dashboard, Platform fee ni kamisheni ya mauzo ya malipo ya simu. Hiyo ni tofauti na ada ya mpango wa mwezi.';
     }
+    if (text && botQuote?.replyingTo===turn.member &&
+        (botQuote.text===businessAdvice.wifi_low_sales.sw || botQuote.text===businessAdvice.wifi_low_sales.en)) {
+      const lang=botQuote.text===businessAdvice.wifi_low_sales.en?'en':'sw';
+      if (/\b(?:hawanunui|hawanunuwi|hawalipii|don.t buy|without buying|no purchases)\b/i.test(text) &&
+          !/\b(?:malipo|error|failed|inagoma)\b/i.test(text)) return businessAdvice.wifi_low_conversion[lang];
+      if (/^(?:(?:wanaofika|watu|wateja) )?(?:ni )?(?:wachache|few|very few|low visits|few visitors)(?: sana| tu)?[.! ]*$/i.test(text))
+        return businessAdvice.wifi_low_visits[lang];
+    }
     const controllerNext = text && controllerStatusReply(botQuote?.text, text);
     if (controllerNext) return controllerNext;
     if (text && !directReply && !/[?？]/.test(text) && /\bpayment gateway\b/i.test(text) &&
@@ -778,6 +801,16 @@ export class GroupDiscussion {
         dashboardTopic(text, 'voucher_creation_package') === 'voucher_creation_package') {
       const english = messageLanguage(text) === 'en' || !messageLanguage(text) && /^(?:In |Open )/i.test(botQuote.text);
       return dashboardHelp('voucher_creation_package', this.platform, (sw, en) => english ? en : sw);
+    }
+    const poorSales = !quotedId && !mentionsMember && !resolved.test(text) &&
+      /\b(?:mauzo|sales|revenue)\b/i.test(text) &&
+      /\b(?:nakata tamaa|hayatoshi|nauza kidogo|mauzo (?:ni )?(?:madogo|shida|mabaya)|barely cover|sales are (?:poor|low|slow))\b/i.test(text) &&
+      /\b(?:kwangu|yangu|napata|nauza|nakata|my|our|i)\b/i.test(text) &&
+      !/\b(?:dashboard|report|ripoti|haionyeshi|hayaonekani|missing|withdrawal|makato|fee|sio shida)\b/i.test(text);
+    if (poorSales) {
+      const response=businessAdvice.wifi_low_sales[/\b(?:sales|revenue)\b/i.test(text)?'en':'sw'];
+      if(this.lastContribution?.text===response && turn.seenAt-this.lastContribution.seenAt<discussionRepeatInterval) return;
+      return response;
     }
     for (const [member, time] of this.lastLookup) {
       if (turn.seenAt - time.time >= discussionLookupInterval) this.lastLookup.delete(member);
