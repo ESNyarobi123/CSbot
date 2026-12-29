@@ -877,3 +877,37 @@ test('an untagged struggling reseller gets a useful next step scoped to their ow
   assert.match(await run('My sales barely cover fiber and the platform'),/visits low/);
   assert.doesNotMatch(await run('Mauzo yangu hayaonekani kwenye dashboard nakata tamaa')??'',/wachache/);
 });
+
+test('unquoted feedback requires a concrete outcome from the same reseller directly after guidance',async()=>{
+  for(const platform of ['wotefy','lubfy']){
+    const saved=[];
+    const g=new GroupDiscussion(platform,{examples:async()=>[],confirm:async(...args)=>saved.push(args)});
+    const text='Nawezaje kutengeneza vocha?';
+    g.record({member:'a',id:'q',text,seenAt:1000});
+    g.record({member:'bot',bot:true,replyingTo:'a',id:'b',text:groupHelp(text,platform,false),seenAt:1100});
+    const feedback='Nimefuata ulivyoelekeza sasa vocha zimetoka vizuri';
+    const check=(message,member='a',seenAt=1500,confidence=.99)=>g.confirmResolution(
+      {member,id:'f',text:message,seenAt},undefined,async({prompt,schema})=>{
+        assert.equal(JSON.parse(prompt).unquoted,true);
+        return schema.parse({outcome:'resolved',confidence});
+      });
+    for(const message of ['Bado haijakubali','Asante sana','Nimefanikiwa asante','Vocha zimetoka ila nina swali'])
+      assert.equal(await check(message),false);
+    assert.equal(await check(feedback,'b'),false);
+    assert.equal(await check(feedback,'a',130000),false);
+    assert.equal(await check(feedback,'a',1500,.8),false);
+    assert.equal(await check(feedback),true);
+    assert.equal(await check(feedback),false);
+    assert.deepEqual(saved,[['q','voucher_creation']]);
+    g.record({member:'bot',bot:true,replyingTo:'a',id:'next',text:groupHelp(text,platform,false),seenAt:1600});
+    g.record({member:'c',id:'other',text:'Habari zenu',seenAt:1700});
+    assert.equal(await check(feedback,'a',1800),false);
+  }
+});
+
+test('uncertain historical match asks for clarification even without punctuation',async()=>{
+  const g=new GroupDiscussion('lubfy',{examples:async()=>[{question:'Nawezaje kutengeneza vocha?',topic:'voucher_creation'}]});
+  const answer=await g.suggest({member:'m',id:'q',seenAt:1000,text:'Please help me prepare access slips for guests'},undefined,false,
+    async({schema})=>schema.parse({topic:'voucher_creation',language:'en',matchedExample:1,confidence:0.78}));
+  assert.match(answer,/Do you mean.*vouchers/);
+});

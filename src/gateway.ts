@@ -315,7 +315,7 @@ class Session {
     } else {
       text = groupHelp(body, platform, addressedBot);
     }
-    if (!imageMessage && !audioMessage && replyToBot &&
+    if (!imageMessage && !audioMessage && (replyToBot || (!quotedId && !recovered && !context?.mentionedJid?.length)) &&
         await state.discussion.confirmResolution(turn,quotedId).catch(error=>{
           log.warn({code:(error as Error).name}, 'Group confirmation unavailable');
           return false;
