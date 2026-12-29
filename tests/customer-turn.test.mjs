@@ -5458,3 +5458,15 @@ test('No service on a system page narrows the issue without asserting an outage'
     history.push({direction:'inbound',body},{direction:'outbound',body:result.body});
   }
 });
+
+test('repeat page clarification changes diagnostic approach',async()=>{
+  const history=[];
+  const answers=new Set();
+  for(const body of ['ukiingia kwenye mfumo inaandika no service','Kwenye ukurasa wamumo','Kwenye ukurasa wamfumo ndo inaandika no service']){
+    const r=await say(body,{preferredLanguage:'sw'},history);
+    answers.add(r.body);
+    history.push({direction:'inbound',body},{direction:'outbound',body:r.body});
+  }
+  assert.equal(answers.size,3);
+  assert.match(history.at(-1).body,/picha/);
+});

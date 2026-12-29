@@ -1117,11 +1117,11 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     const recentService = previousRequest && (noService.test(previousRequest) || (lastReply?.direction === "outbound" && noService.test(lastReply.body))) &&
       (!prior?.occurred_at || Date.now()-prior.occurred_at.getTime()<30*60_000);
     if (!onlyDetect && !photo && (noService.test(newest) ||
-        (recentService && /^(?:kwenye ukurasa|kwai?yo ni(?:subili|subiri)|nisubiri|on the page|(?:kwenye |on the )?(?:dashibodi|dashboard|portal|guest login|ya wateja|wa wateja|alama ya mtandao))/i.test(newest.trim()))) &&
+        (recentService && /^(?:kwenye ukurasa|kwai?yo ni(?:subili|subiri)|nisubiri|on the page|(?:kwenye |on the |niliingia kwenye |niliunganisha )?(?:akaunti yangu|simu kwenye wi-fi|dashibodi|dashboard|portal|guest login|ya wateja|wa wateja|alama ya mtandao))/i.test(newest.trim()))) &&
         !asksDirectCall(newest) && !hardwareHazardOf(newest)) {
       const page = /ukurasa|ukiingia kwenye mfumo|dashboard|portal|on the page/i.test(newest);
-      const dashboard = /dashboard|dashibodi|usimamizi/i.test(newest);
-      const guest = /portal|guest login|(?:wa|ya) wateja/i.test(newest);
+      const dashboard = /dashboard|dashibodi|usimamizi|akaunti yangu/i.test(newest);
+      const guest = /portal|guest login|simu kwenye wi-fi|(?:wa|ya) wateja/i.test(newest);
       const signal = /alama ya mtandao|status bar/i.test(newest);
       const body = dashboard && !guest ? say('Kwenye dashibodi, “No service” inaonekana kwa site moja au zote? Je, wateja waliounganishwa bado wanapata intaneti?',
         'Does “No service” affect one site or all sites on the dashboard? Can connected guests still get online?') :
@@ -1133,6 +1133,12 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
         'You saw “No service” on a system page. Was it the guest login page or your dashboard? You can share a screenshot with private details hidden.') :
         say('“No service” pekee haitoshi kujua chanzo. Inaonekana juu kwenye alama ya mtandao wa simu, kwenye ukurasa wa kuingia Wi-Fi au kwenye dashibodi yako?',
           '“No service” alone does not identify the cause. Is it in the phone status bar, on the Wi-Fi login page or on your dashboard?');
+      if (page && !dashboard && !guest && history.slice(-6).some(line=>line.direction==='outbound' && line.body===body)) {
+        const follow = say('Kabla ya kuona “No service”, uliingia kwenye akaunti yako ya kusimamia biashara au uliunganisha simu kwenye Wi-Fi kama mteja?',
+          'Just before “No service” appeared, did you sign in to manage your business or join the Wi-Fi as a guest?');
+        return {body:lastReply?.body===follow ? say('Naomba picha ya sehemu inayoonyesha “No service” ili tutambue ukurasa huo. Ficha namba, majina na taarifa za kuingia.',
+          'Please share a screenshot of “No service” so we can identify the screen. Hide names, numbers and login details.') : follow,memory:{...quote,language}};
+      }
       return {body,memory:{...quote,language}};
     }
 
@@ -3443,6 +3449,15 @@ async function answer(
       if (topic === 'account_password' && system) memory.passwordRecoverySystem = system;
       memory.dashboardQuestion = pendingDashboardQuestion(topic, system, newest);
       if ((topic === 'package_change' || topic === 'speed_change' || topic === 'guest_speed_scope' || topic === 'voucher_creation') && system) memory.dashboardPackageSystem = system;
+      if (topic === 'guest_unblock' && system && history.slice(-4).some(line=>line.direction==='outbound' &&
+          line.body.includes('Clients → Blocked') && line.body.toLowerCase().includes(system))) {
+        const body = /vocha|vocher|voucher/i.test(newest) ?
+          say('Vocha haiwezi kuondoa block. Baada ya *Unblock*, kifaa bado kinaonekana kwenye *Blocked* au kimeondoka lakini vocha inakataliwa? Ikiwa imekataliwa, inaandika nini?',
+            'A voucher cannot remove a block. After *Unblock*, is the device still listed under *Blocked*, or is it gone but the voucher fails? What error appears?') :
+          say('Umeweza kuona vifaa vya hao wateja kwenye *Blocked*? Ukikuta kifaa husika, chagua *Unblock* na uthibitishe. Usipoona kifaa, niambie ulikiwekea block wapi.',
+            'Can you see those devices under *Blocked*? Select *Unblock* and confirm for the affected device. If it is missing, where did you apply the block?');
+        return {body,memory:{...memory,language}};
+      }
       const steps = dashboardHelp(topic, system, say, revisitingPackage ? previousDashboardText : newest);
       if (topic === 'subscription_renewal' && system && /\b(?:how much|price|cost|bei|kiasi gani|gharama)\b/i.test(newest)) {
         const rates = await planAside(newest, memory, say);
