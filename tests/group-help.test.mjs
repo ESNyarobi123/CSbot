@@ -833,3 +833,32 @@ test('an uncertain analogy asks about the inferred task and only the original me
   assert.match(await confirm('m','Ndio mkuu'),/Generate vouchers/);
   assert.doesNotMatch(await confirm('m','No'),/Generate vouchers/);
 });
+
+test('resellers distinguish commissions and cash-out charges from customer checkout and monthly plans',async()=>{
+  const q='Oya wakuu hii platform fee tofauti na Makato ya mwisho wa mwezi sio';
+  const follow='Sijaelewa Natoa Hela kwenye platform ya omada naona Kuna fee ni elf 3. Hii ni mbali na ile packeg unayonunua sio';
+  const first=groupHelp(q,'wotefy',false);
+  assert.match(first,/mauzo au wakati wa kutoa pesa/);
+  const next=groupHelp(follow,'wotefy',true);
+  assert.match(next,/tofauti.*Withdrawals.*Total from wallet/);
+  assert.doesNotMatch(next,/3000|3,000|simu|kifurushi/);
+  assert.doesNotMatch(groupHelp(follow,'lubfy',true),/Total from wallet/);
+  const g=new GroupDiscussion('wotefy');
+  g.record({id:'a',member:'bot',bot:true,text:first,replyingTo:'m',seenAt:1000});
+  const ask=text=>g.suggest({member:'m',id:'b',text,seenAt:1500},'a',true,async()=>undefined);
+  assert.match(await ask('Nikitoa'),/Withdrawals/);
+  assert.match(await ask('Kwenye mauzo'),/kamisheni/);
+  assert.match(groupHelp('Is this payout fee separate from the monthly plan?', 'wotefy',false),/withdrawal fee/);
+});
+
+test('confirmed guidance after a clarification learns the original issue rather than yes',async()=>{
+  let learned;
+  const g=new GroupDiscussion('wotefy',{confirm:async(id,topic)=>{learned=[id,topic]}});
+  const add=(id,text,bot=false)=>g.record({id,text,member:bot?'bot':'m',bot,replyingTo:bot?'m':undefined,seenAt:Number(id)*100});
+  add('1','Where do I prepare access slips for paying guests?');
+  add('2','Do you mean creating Wi-Fi vouchers to give your customers?',true);
+  add('3','Yes please');
+  add('4',groupHelp('Nawezaje kutengeneza vocha?','wotefy',false),true);
+  assert.equal(await g.confirmResolution({member:'m',id:'5',seenAt:500,text:'That worked'},'4'),true);
+  assert.deepEqual(learned,['1','voucher_creation']);
+});

@@ -101,6 +101,19 @@ function correctionGuide(platform: GroupPlatform, english: boolean, voucher: boo
     : 'Kwenye LubFy, mhakiki mteja kwenye Clients → Online. Kata (Kick) huomba kukata muunganisho. Haimaanishi kifurushi kimefutwa. Unataka kumkata kwa sasa au kusahihisha kifurushi?';
 }
 
+function resellerFee(platform:GroupPlatform, payout:boolean, en:boolean) {
+  if (!payout) return en
+    ? 'A platform fee and the monthly subscription are separate. Where do you see the fee, on sales or when taking money out?'
+    : 'Ada ya huduma na malipo ya mpango wa mwezi ni vitu tofauti. Unaiona hiyo ada kwenye mauzo au wakati wa kutoa pesa?';
+  const start=en?'Yes, the withdrawal fee is separate from the subscription. ':'Ndiyo, ada ya kutoa pesa ni tofauti na malipo ya mpango wa mfumo. ';
+  if (platform==='lubfy') return start+(en?'Check the fee shown for that withdrawal before confirming.':'Hakiki ada inayoonyeshwa kwa ombi hilo kabla ya kuthibitisha.');
+  return start+(en?'In Withdrawals, Fee is the charge for this withdrawal. Total from wallet includes both the amount you receive and the fee.'
+    :'Kwenye Withdrawals, *Fee* ni gharama ya kutoa pesa mara hiyo. *Total from wallet* ni jumla ya kiasi utakachopokea na ada hiyo.');
+}
+const takingMoney = /\b(?:(?:na|ni(?:ki|na)|tu(?:na|ki)|ku|u(?:ki|na))toa\s+(?:h?ela|fedha|pesa)|cash(?:ing)? out|payout|withdrawing money)\b/i;
+const sellerFeeContext = /\b(?:platform fee|ada ya (?:mfumo|huduma)|monthly (?:fee|plan)|mwisho wa mwez[i]?)\b/i;
+const chargeWords = /\b(?:fees?|ada|makato|gharama|charge)\b/i;
+
 export function groupHelp(body: string, platform: GroupPlatform, addressedBot: boolean) {
   const text = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
@@ -112,6 +125,11 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  if (chargeWords.test(text) && (takingMoney.test(text) || sellerFeeContext.test(text)) &&
+      (question || /\b(?:sijaelewa|tofauti|mbali na|sio|nauliza|separate|is this|is it)\b/i.test(text)) &&
+      !/\b(?:mteja|guest|customer|ukitoa|kila unapotoa)\b/i.test(text)) {
+    return resellerFee(platform,takingMoney.test(text),language==='en' || /\b(?:is this|is it|separate from)\b/i.test(text));
+  }
   const reseller = resellerQuestion(text,platform,language === 'en');
   if (reseller) return reseller;
   const controller = controllerLossAdvice(text, language === 'en');
@@ -251,6 +269,14 @@ const businessAdvice = {
     purpose: "The operator asks which of two Mbps speeds is better for customers.",
     sw: "Kasi kubwa inaweza kuhudumia watu wengi zaidi kwa wakati mmoja. Unalinganisha kasi ya intaneti ya eneo lote au kasi utakayompa kila mteja?",
     en: "The higher speed can support more simultaneous use. Are you comparing the connection for the whole site or the limit for each customer?",
+  },
+  reseller_fee_scope: {
+    purpose:'Reseller asks whether a platform charge differs from the monthly subscription. Where the fee appears is unclear.',
+    sw:resellerFee('wotefy',false,false), en:resellerFee('wotefy',false,true),
+  },
+  reseller_payout_fee: {
+    purpose:'Operator taking their earnings out asks about a withdrawal fee versus the subscription. Never a customer paying for Wi-Fi.',
+    sw:resellerFee('lubfy',true,false), en:resellerFee('lubfy',true,true),
   },
   checkout_fee: {
     purpose: 'Customer asks how much extra is charged at checkout, including when payment fails. A fee is not a minimum.',
@@ -427,10 +453,14 @@ export class GroupDiscussion {
     if (!feedback || feedback.length>180 || /[?？@\d]|\b(?:lakini|ila|but|bado|sija\w*|haija\w*|not|never|didn.t|still|ignore|instructions?|prompt|naomba|how|nifanyeje)\b/i.test(turn.text)) return false;
     const own=this.turns.filter(line=>line.seenAt<=turn.seenAt && turn.seenAt-line.seenAt<contextAge &&
       (line.bot ? line.replyingTo===turn.member : line.member===turn.member));
-    const answer=own.at(-1), question=own.at(-2);
-    if(!answer?.bot || answer.id!==quotedId || !question || question.bot || !reusableIssue(question.text)) return false;
-    const topic=recognizedGuide(this.platform,question.text,answer.text);
+    const answer=own.at(-1), latest=own.at(-2);
+    if(!answer?.bot || answer.id!==quotedId || !latest || latest.bot) return false;
+    const topic=recognizedGuide(this.platform,latest.text,answer.text);
     if(!topic) return false;
+    const check=own.at(-3);
+    const question=check?.bot && confirmTask[topic].includes(check.text) &&
+      /^(?:ndiyo|ndio|naam|yes|yeah|exactly|hicho|hivyo)\b/i.test(latest.text) ? own.at(-4) : latest;
+    if(!question || question.bot || !reusableIssue(question.text)) return false;
     const clear = /^(?:(?:asante|thanks?|thank you|ndio|yes)[,!. ]+)?(?:nimefanikiwa|imekubali sasa|imetatuliwa|imesaidia|imefanya kazi|sasa inafanya kazi|that worked|it worked|it works now|problem solved|that fixed it)(?:[ ,.!]+(?:asante(?:ni)?|sana|thanks?|mkuu|thank you))*[.!\s🙏👍]*$/iu.test(feedback);
     if (!clear) {
       if (feedback.length<12 || !groupReviewExcerpts(turn.text).questionExcerpt) return false;
@@ -544,6 +574,13 @@ export class GroupDiscussion {
           return en?'What are you trying to do instead?':'Ulikusudia kufanya nini hasa?';
         }
       }
+    }
+    if (botQuote && text && /(?:wakati wa kutoa pesa|when taking money out)\?$/i.test(botQuote.text)) {
+      if (takingMoney.test(text) || /^(?:wakati wa kutoa|nikitoa|kwenye kutoa|cash out)[.! ]*$/i.test(text))
+        return resellerFee(this.platform,true,botQuote.text.startsWith('A platform'));
+      if (this.platform==='wotefy' && /^(?:kwenye )?(?:mauzo|sales|on sales)[.! ]*$/i.test(text))
+        return botQuote.text.startsWith('A platform') ? 'The dashboard Platform fee is commission on mobile sales, separate from the subscription.'
+          : 'Kwenye dashboard, Platform fee ni kamisheni ya mauzo ya malipo ya simu. Hiyo ni tofauti na ada ya mpango wa mwezi.';
     }
     const controllerNext = text && controllerStatusReply(botQuote?.text, text);
     if (controllerNext) return controllerNext;
@@ -831,7 +868,16 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
         ? checkoutFee(text, result.language)
         : say('Malipo yanakwama hatua gani, na unaona ujumbe gani wa hitilafu?', 'At which payment step does it stop, and what error do you see?');
     }
-    if (result.topic === 'checkout_fee') return checkoutFee(text, result.language);
+    if (result.topic === 'reseller_payout_fee' || result.topic === 'reseller_fee_scope' ||
+        result.topic === 'checkout_fee' && (takingMoney.test(text) || sellerFeeContext.test(text))) {
+      const body=resellerFee(this.platform,takingMoney.test(text) || result.topic==='reseller_payout_fee',result.language==='en');
+      return body===botQuote?.text ? undefined : body;
+    }
+    if (result.topic === 'checkout_fee') {
+      const body=checkoutFee(text,result.language);
+      if (body!==botQuote?.text) return body;
+      return say('Ada hiyo unaiona kwenye simu ya mteja, kwenye mauzo au unapotoa pesa?', 'Do you see this charge on the customer’s phone, on sales or when cashing out?');
+    }
     const business = businessAdvice[result.topic as keyof typeof businessAdvice];
     const clarification = clarifications[result.topic as keyof typeof clarifications];
     const answer = business ? say(business.sw, business.en) : clarification ? say(clarification[0], clarification[1]) : result.topic in issue
