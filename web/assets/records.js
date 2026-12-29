@@ -223,6 +223,11 @@ async function knowledge(container, signal) {
            .join('')}</select></label>
          <label>Content<textarea name="content" required rows="6" maxlength="8000">${esc(seed.content)}</textarea></label>
          <label>Tags<input name="tags" maxlength="500" value="${esc(seed.tags)}" placeholder="e.g. setup, pricing"></label>
+         ${review ? '' : `<label>Public reseller group guide<select name="groupGuide">
+           <option value="">Off</option>
+           <option value="sw" ${/(^|[ ,])group-guide-sw([ ,]|$)/.test(seed.tags || '') ? 'selected' : ''}>Kiswahili</option>
+           <option value="en" ${/(^|[ ,])group-guide-en([ ,]|$)/.test(seed.tags || '') ? 'selected' : ''}>English</option>
+         </select><small>When published, the selected system’s groups can receive this answer. Describe the problem in the title. Use up to 400 characters of public instructions without customer details.</small></label>`}
          <label>Source URL<input type="url" name="sourceUrl" value="${esc(seed.source_url)}" placeholder="https://"></label>
          ${review ? '' : `<label class="checkbox"><input type="checkbox" name="published" ${seed.published ? 'checked' : ''}> Publish for CSbot replies</label>`}
       <p class="form-error" role="alert"></p><div class="modal-actions"><button class="btn primary" type="submit">Save article</button></div></form>`,
@@ -234,6 +239,13 @@ async function knowledge(container, signal) {
       formError(form, '');
       try {
         const data = formData(form);
+        const guide = data.groupGuide;
+        delete data.groupGuide;
+        if (guide && (data.system === 'general' || data.content.length > 400)) {
+          throw new Error('Choose WoteFy or LubFy and limit the public guide to 400 characters.');
+        }
+        data.tags = (data.tags || '').replace(/(^|[ ,])group-guide-(en|sw)(?=[ ,]|$)/g, '$1').trim();
+        if (guide) data.tags = (data.tags + ' group-guide-' + guide).trim();
         data.published = data.published === 'on';
         if (!data.sourceUrl) delete data.sourceUrl;
         if (review) data.reviewItemId = review.id;

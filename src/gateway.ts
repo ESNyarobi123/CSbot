@@ -1,3 +1,4 @@
+import {groupMemory} from './group-learning.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import makeWASocket, { Browsers, DisconnectReason, downloadContentFromMessage, fetchLatestWaWebVersion, isLidUser, isPnUser,
   jidNormalizedUser, normalizeMessageContent, proto, type WAMessage } from 'baileys';
@@ -255,7 +256,7 @@ class Session {
     if (!publicGroupText(caption)) return skip('private_content');
     let state = this.helpDiscussions.get(jid);
     if (!state || state.platform !== platform) {
-      state = { platform, discussion: new GroupDiscussion(platform) };
+      state = { platform, discussion: new GroupDiscussion(platform,groupMemory(this.account.id,jid,platform)) };
       this.helpDiscussions.set(jid, state);
     }
     let quotedExcerpt: string | undefined;
@@ -314,6 +315,11 @@ class Session {
     } else {
       text = groupHelp(body, platform, addressedBot);
     }
+    if (!imageMessage && !audioMessage && replyToBot &&
+        await state.discussion.confirmResolution(turn,quotedId).catch(error=>{
+          log.warn({code:(error as Error).name}, 'Group confirmation unavailable');
+          return false;
+        })) return skip('confirmed_resolution');
     if (state.discussion.isPeerAdvice(turn, quotedId, addressedBot)) {
       state.discussion.record(turn);
       return skip('peer_advice');
