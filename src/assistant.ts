@@ -3605,6 +3605,11 @@ async function answer(
       },
     );
     if (paymentAnswer) {
+      // A wallet investigation owns the next answer, not an earlier diagnostic prompt.
+      if (paymentAnswer.pending.kind === 'balance' && memory.support?.waitingFor === 'check' && !memory.handoffPending) {
+        delete memory.support;
+        delete memory.diagnosticRequest;
+      }
       if (paymentAnswer.pending.kind === 'withdrawal' && memory.support?.waitingFor === 'problem' && !memory.support.problem) {
         delete memory.support;
       }

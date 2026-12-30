@@ -388,11 +388,12 @@ export function paymentHelp(
     /\b(?:ha(?:zi|i|li)onekan[ia]|sizioni|sioni|missing|not (?:showing|visible)|aren.t showing)\b/i.test(text);
   const accountDrop = /\b(?:(?:kwenye)?a(?:kaunt|ccount)i?|wallet|mfumo|pochi|salio)\b/i.test(text) &&
     /\b(?:(?:wa|ya)?(?:pesa|fedha|hela)|salio|money|balance)\b/i.test(text) &&
-    /\b(?:upunguaji|(?:i|li|zi)(?:me|li)pung(?:ua|uzwa)|decreased|dropped|reduced)\b/i.test(text) &&
+    /\b(?:upunguaji|(?:i|li|zi)(?:me|li|na)pung(?:ua|uzwa)|decreased|dropped|reduced)\b/i.test(text) &&
     !/\b(?:bei|price|speed|kasi|data|mbps|wateja|discount|punguzo)\b/i.test(text);
   const balanceProblem = accountDrop || /\b(?:salio|balan[cs](?:e|y)|wallet balance)\b/i.test(text) &&
     /\b(?:haliko sawa|haiko sawa|sio sawa|si sawa|halilingani|haifanani|limepungua|imepungua|tofauti|(?:is|looks|seems) (?:wrong|off|incorrect)|does(?:n.t| not) (?:add up|match)|missing|lower than expected)\b/i.test(text);
-  if (!withdrawal.test(text) && !/\b(?:vocha|voucher|bundle|subscription|invoice)\b/i.test(text) &&
+  const balanceText = accountDrop ? text.replace(/\b(?:bila kutoa|without withdrawing)\b/gi, ' ') : text;
+  if (!withdrawal.test(balanceText) && !/\b(?:vocha|voucher|bundle|subscription|invoice)\b/i.test(text) &&
       (missingDashboardFunds || balanceProblem || pending?.kind === 'balance' && supportSystemAnswer(text))) {
     if (!system && pending?.kind === 'balance' && accountDrop) return answer(say(
       'Nimeelewa salio limepungua. Angalia historia ya miamala ya siku hiyo, ikiwemo miamala inayosubiri. Ili nikuelekeze kwenye menyu sahihi, ni WoteFy au LubFy?',

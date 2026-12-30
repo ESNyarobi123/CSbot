@@ -5647,3 +5647,15 @@ test('split kilometre units lead to network design and layout follow-up',async()
     assert.match((await say('Maeneo mawili',r.memory)).body,/point-to-point/);
   }
 });
+
+test('a continuing wallet loss is a new issue after an earlier guest checkout investigation',async()=>{
+  for(const [system,text] of [['lubfy','Kwa wallet yangu Hela inapungua na sijatoa unaweza nielekeza kwa nini'],['wotefy','Salio langu linapungua kila siku bila kutoa pesa']]){
+    const old={system,waitingFor:'check',problem:'Malipo ya wateja yanakatwa lakini hawapati huduma'};
+    const intro=await say('Hi Boke, I need help with '+system+'.',{support:old,systemInUse:system});
+    const reply=await say(text,intro.memory);
+    assert.match(reply.body,system==='lubfy'?/Transactions/:/Withdrawals/);
+    assert.doesNotMatch(reply.body,/Malipo ya wateja|Matokeo ya ukaguzi/);
+    assert.equal(reply.memory.paymentHelp?.kind,'balance');
+    assert.notEqual(reply.memory.support?.problem,old.problem);
+  }
+});
