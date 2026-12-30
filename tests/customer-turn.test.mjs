@@ -5639,3 +5639,11 @@ test('a paid guest with time still running and sign-in prompts is not assumed ch
   assert.equal(repeat.memory.lastSupport.problem,text);
   assert.doesNotMatch((await say('Authorization required',{system:'wotefy'})).body,/Asilipe tena/);
 });
+
+test('split kilometre units lead to network design and layout follow-up',async()=>{
+  for(const text of ['Habari naitaji mambo wa kl meters 2 pamoja na MikroTik','Mtambo wakilo meters 2 na MikroTik']){
+    const r=await say(text,{});
+    assert.match(r.body,/kilomita 2.*maeneo mawili.*eneo lote/);
+    assert.match((await say('Maeneo mawili',r.memory)).body,/point-to-point/);
+  }
+});

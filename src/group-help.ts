@@ -780,10 +780,12 @@ export class GroupDiscussion {
     }
     const mentionOnly = /^\s*@\d+[?!. ]*\s*$/.test(turn.text);
     const quotedRequest = quotedId && recent.find(line=>!line.bot && line.id===quotedId);
-    if (addressedBot && mentionOnly && quotedRequest) {
+    const revisit = text && /^(?:je[ ,]+)?(?:(?:hili )?swali(?: hili| hilo)? (?:limepata jibu|limeshajibiwa|limejibiwa)|kuna (?:jibu|majibu|mrejesho)(?: hapa| kuhusu hili)?|(?:was|has) (?:this|that)(?: question)? (?:been )?answered|any (?:updates?|answers?) (?:on|for) this)[?.! ]*$/i.test(text);
+    if ((addressedBot && mentionOnly || revisit) && quotedRequest) {
       const subject=quotedRequest.text;
       if (systemFrom(subject) && systemFrom(subject)!==this.platform) return;
-      const guide=groupHelp(subject,this.platform,true);
+      const guide=groupHelp(subject,this.platform,!revisit);
+      if (revisit) return guide && !recent.some(line=>line.bot && line.text===guide && line.seenAt>=quotedRequest.seenAt) ? guide : undefined;
       if (guide) return guide;
       // Route the quoted question without importing unrelated speakers or reusing member identity.
       const scoped=new GroupDiscussion(this.platform,this.memory);

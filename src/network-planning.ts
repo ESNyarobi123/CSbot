@@ -42,7 +42,8 @@ export function extendCoverage(text: string, pending: CoverageExtension | undefi
   const oneKilometre = pending && !pending.checking && !pending.unitRange &&
     /^(?:(?:kama|takribani|about|around)\s+)?(?:(?:km|kilomita|kilometa) (?:moja|mmoja)|one kilomet(?:re|er))(?:\s+(?:mkuu|kaka|boss))?[.! ]*$/i.test(text.trim());
   const statedDistance = siteDistance(text) ?? (oneKilometre ? 1000 : Number(distanceReply) || undefined);
-  const requested = !cableWords.test(text) && network.test(text) && extending.test(text);
+  const longLink = statedDistance && statedDistance >= 1000 && /\b(?:mtambo|mikrotik|link|daraja)\b/i.test(text) && !/\b(?:sku|eap\s*\d+|rb\d+)\b/i.test(text);
+  const requested = !cableWords.test(text) && (longLink || network.test(text) && extending.test(text));
   const distance = statedDistance ?? pending?.distance;
   const sameBuilding = /\b(?:jengo (?:moja|hilohilo)|nyumba (?:moja|ileile)|(?:the )?same (?:building|house)|one building)\b/i.test(text);
   const separateBuilding = /\b(?:jengo (?:jingine|jengine)|nyumba (?:nyingine|nyengine)|majengo mawili|maeneo mawili|(?:another|a different|second) building|two (?:buildings|locations))\b/i.test(text);

@@ -39,7 +39,7 @@ const contextualRange = /\b(?:umbali(?:\s+kati\s+ya)?|distance(?:\s+of)?|range(?
 const kilometres = /\b(?:kilomit\w*|kilomet\w*|km)\s*(\d+(?:[.,]\d+)?)\b|\b(\d+(?:[.,]\d+)?)\s*(?:kilomit\w*|kilomet\w*|km)\b/i;
 export function siteDistance(text: string, metresInContext = false) {
   if (/\b(?:waya|cables?|wires?|kebo|nyaya|cat\s?-?\s?6)\b/i.test(text)) return undefined;
-  const km = kilometres.exec(text);
+  const km = kilometres.exec(text.replace(/\b(?:wa)?(?:kilo|kl)\s*(?:mita|met(?:er|re)s?)\b/gi, 'km'));
   const range = !km && (metreRange.exec(text) ?? (metresInContext ? contextualRange.exec(text) : null));
   if (range) {
     const start = Number(range[1] ?? range[3]);

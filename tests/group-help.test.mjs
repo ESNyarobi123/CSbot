@@ -1049,3 +1049,15 @@ test('paid session sign-in follows the right group quote and keeps verification 
     assert.match(await ask('Active'),/privately|inbox/);
   }
 });
+
+test('a request for an answer recovers only the quoted question',async()=>{
+  const g=new GroupDiscussion('wotefy');
+  g.restoreQuote('q','Nataka kuwapa ofa ya 50MB wateja wangu trh 1/1/2027 naseti vipi?',1000,'owner');
+  g.record({id:'other',member:'another',text:'Gharama za kutolea zipoje',seenAt:1100});
+  const ask=text=>g.suggest({member:'peer',id:'r',seenAt:1300,text},'q',false,async()=>assert.fail());
+  const answer=await ask('Hili swali limepata jibu?');
+  assert.match(answer,/Total Data.*50 MB/);
+  assert.match(await ask('Any answers on this?'),/50 MB/);
+  g.restoreBotQuote('b',answer,1200);
+  assert.equal(await ask('Kuna majibu hapa?'),undefined);
+});
