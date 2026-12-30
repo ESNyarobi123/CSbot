@@ -292,7 +292,23 @@ const contextAge = 8 * 60_000;
 const discussionLookupInterval = 2_000;
 const discussionRepeatInterval = 90_000;
 
+function dailySalesAlert(platform:GroupPlatform,en:boolean) {
+  if (platform==='lubfy') return businessAdvice.daily_sales_alert[en?'en':'sw'];
+  return en ? 'Open *Notifications* in WoteFy. The daily sales summary is an app notification, not a regular SMS. Can you see the summary there?'
+    : 'Fungua *Notifications* kwenye WoteFy. Muhtasari wa mauzo ya siku ni arifa ya app, si SMS ya kawaida. Unaona muhtasari huo hapo?';
+}
+
 const businessAdvice = {
+  daily_sales_alert: {
+    purpose: 'Reseller is missing the daily sales summary or calls that report an SMS. Include short clarifications after a generic support question. Exclude per-payment receipts and peer suggestions.',
+    sw: 'Unakosa muhtasari kwenye mfumo wenyewe au ni arifa ya simu tu haifiki?',
+    en: 'Is the daily summary missing in the system itself, or is only the phone notification missing?',
+  },
+  licence_steps: {
+    purpose: 'A member asks how to apply for a licence. Clarify the kind before offering steps. Never infer a regulator, price or requirements.',
+    sw: 'Unahitaji hatua za kupata leseni ya biashara ya Wi-Fi, kibali cha kutoa huduma ya intaneti au kuanza kutumia mfumo wa billing?',
+    en: 'Do you mean a business licence, an internet service permit or getting started with the billing platform?',
+  },
   device_warning_light: {
     purpose: "A member describes their router or Wi-Fi device showing a red indicator, including after power returns. Identify the device and indicator before diagnosing.",
     sw: "Taa nyekundu ina maana tofauti kulingana na kifaa. Kwenye rauta yako, kuna maandishi au alama gani karibu na taa hiyo? Ukiniambia na modeli ya rauta, itasaidia kuitambua.",
@@ -805,6 +821,24 @@ export class GroupDiscussion {
       if (pending === 'device') return firstSupportStep({system: this.platform, problem: 'Kifaa kiko pending'}, (sw, english) => en ? english : sw);
       return clarifyPending(en);
     }
+    const dailySales = /\b(?:mauzo (?:y(?:a)? )?(?:kila )?siku|daily (?:sales|revenue)|mauzo ya jana)\b/i.test(text);
+    const missingAlert = /\b(?:s[i]?p[a]?t[i]?|sipokei|sijapata|sioni|haifiki|haiji|missing|not getting|not receiving|don.t get)\b/i.test(text);
+    if (dailySales && missingAlert && /\b(?:sms|arifa|notifications?|muhtasari|ujumbe|taarifa|summary|report)\b/i.test(text)) {
+      return dailySalesAlert(this.platform, /\b(?:daily|missing|receiving)\b/i.test(text));
+    }
+    if (botQuote && botQuote.text===dailySalesAlert(this.platform,botQuote.text.includes('daily')) &&
+        this.platform==='wotefy' && botQuote.replyingTo===turn.member) {
+      const en=botQuote.text.includes('daily');
+      if (/^(?:(?:ni )?(?:ipo|inaonekana|nimeiona|kwenye app ipo)|yes|it is there|i see it)[.! ]*$/i.test(text))
+        return en ? 'Check that your phone allows notifications for the WoteFy app.' : 'Kama taarifa ipo ndani ya app, angalia kwenye mipangilio ya simu kama umeruhusu arifa za WoteFy.';
+      if (/^(?:haipo|sioni|haionekani|hakuna|no|it is missing)[.! ]*$/i.test(text))
+        return en ? 'Which day is missing? Send the date to support privately so the team can check the report.' : 'Ni taarifa ya tarehe gani haipo? Tutumie tarehe hiyo inbox ili timu ikague ripoti.';
+    }
+    if (/\b(?:lesen[i]?|licen[cs](?:e|ing))\b/i.test(text) &&
+        /\b(?:anipe|nipe|nisaidie|naomba|nahitaji|nataka|nawezaje|how|share|please|can someone)\b/i.test(text) &&
+        /\b(?:steps?|hatua|utaratibu|kuomba|kupata|kuchukua|apply|get)\b/i.test(text)) {
+      return businessAdvice.licence_steps[messageLanguage(text)==='en' && !/\bleseni?\b/i.test(text) ? 'en':'sw'];
+    }
     if (/\b(?:lesen[i]?|leseni|licen[cs](?:e|ing))\b/i.test(text) &&
         /\b(?:naomba|nahitaji|nifanyeje|vipi|vp|how|which|do i need)\b|\?/i.test(text)) {
       return messageLanguage(text) === 'en'
@@ -996,6 +1030,10 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
       const body=checkoutFee(text,result.language);
       if (body!==botQuote?.text) return body;
       return say('Ada hiyo unaiona kwenye simu ya mteja, kwenye mauzo au unapotoa pesa?', 'Do you see this charge on the customer’s phone, on sales or when cashing out?');
+    }
+    if (result.topic==='daily_sales_alert') {
+      const guide=dailySalesAlert(this.platform,result.language==='en');
+      return guide===botQuote?.text ? undefined : guide;
     }
     const business = businessAdvice[result.topic as keyof typeof businessAdvice];
     const clarification = clarifications[result.topic as keyof typeof clarifications];

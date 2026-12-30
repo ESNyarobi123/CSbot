@@ -973,3 +973,28 @@ test('a member reporting a previous exchange does not retrigger the embedded que
   }
   assert.match(groupHelp('Nimeuliza gharama za kutolea zipoje jibu ndo hilo ila naomba ufafanue?', 'wotefy',false),/Fee/);
 });
+
+test('daily sales clarification survives a quoted generic question and advances the check',async()=>{
+  const g=new GroupDiscussion('wotefy');
+  g.record({id:'b',member:'bot',bot:true,replyingTo:'m',text:'Ili nikuelekeze vizuri, unakwama hatua gani?',seenAt:1000});
+  const ask=(text,quote='b',member='m')=>g.suggest({text,id:'u',member,seenAt:1500},quote,true,async()=>undefined);
+  const answer=await ask('Sipt iyo sms ya mauzo y siku');
+  assert.match(answer,/Notifications.*si SMS/);
+  assert.match(await ask('Sipati taarifa ya mauzo ya kila siku'),/Notifications/);
+  assert.match(await ask('Missing my daily sales summary'),/Notifications/);
+  g.record({id:'next',member:'bot',bot:true,replyingTo:'m',text:answer,seenAt:1400});
+  assert.match(await ask('ipo','next'),/mipangilio/);
+  assert.match(await ask('haipo','next'),/tarehe/);
+  assert.doesNotMatch(await ask('ipo','next','other')??'',/mipangilio/);
+  assert.doesNotMatch(await ask('Sijapata SMS ya malipo ya mteja')??'',/muhtasari/);
+});
+
+test('requests for licence steps clarify the type, even without a question mark',async()=>{
+  for(const platform of ['wotefy','lubfy']){
+    const g=new GroupDiscussion(platform);
+    const ask=text=>g.suggest({id:'q',text,member:'a',seenAt:1000},undefined,false,async()=>undefined);
+    assert.match(await ask('Kuna ambae amefanikiwa kuchukua leseni anipe steps'),/leseni.*kibali/);
+    assert.match(await ask('Can someone share steps to apply for a licence'),/business licence/);
+    assert.doesNotMatch(await ask('Mimi nimefanikiwa kupata leseni')??'',/kibali/);
+  }
+});
