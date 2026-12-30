@@ -2746,7 +2746,7 @@ async function answer(
     const unexpectedPayment = reportsUnauthorizedPayment(newest);
     if (!newSite && !unexpectedPayment && !quotationWords.test(newest)) {
       const prior = pendingPaymentHelp?.kind === 'balance' ? pendingPaymentHelp : undefined;
-      const observed = reportedBalanceComparison(newest);
+      const observed = reportedBalanceComparison(newest, Boolean(prior));
       const platformAnswer = supportSystemAnswer(newest);
       const balanceFollowUp = balanceComparisonFollowUp(newest);
       const walletDebitedAfterPayment = (text: string) =>

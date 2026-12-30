@@ -5536,3 +5536,24 @@ test('reported payment minimum is answered even while an older case awaits platf
   for(const text of ['Yas wanasema kiwango cha chini ni 1000 nikitoa','Yas wanasema kiwango cha chini ni 10000000','Yas minimum ni ngapi?'])
     assert.equal(reportedCheckoutLimit(text,sw=>sw),undefined);
 });
+
+test('balance reports retain the reseller platform across informal amount and time phrasing',async()=>{
+  const start=await say('Kuna salio limepungua kwenye akaunti yangu limeenda wapi kama 4000 hivi');
+  const selected=await say('Lubfy',start.memory);
+  const detail=await say('Nilikuwa na 5600 asubuhi ya leo lakini naona imebaki 1600 wakati sijatoa.',selected.memory);
+  assert.match(detail.body,/5,600.*1,600.*4,000/);
+  assert.equal(detail.memory.lastSupport.system,'lubfy');
+  assert.equal(detail.supportAlert,'payment_review');
+  const repeat=await say('Awali 5600 sasa 1600',detail.memory);
+  assert.equal(repeat.handoff,undefined);
+  for(const text of ['Mbona sielew jana akaut yangu iliku na 10000 leo ipo 6000','Jana walet yangu ilikuwana sh 10000 leo ipo 6000 nyingine imeendq wap']){
+    const reply=await say(text);
+    assert.match(reply.body,/10,000.*6,000.*4,000/);
+    assert.match(reply.body,/WoteFy au LubFy/);
+    assert.equal(reply.handoff,undefined);
+  }
+  const {reportedBalanceComparison}=await import('../dist/payment-help.js');
+  for(const text of ['Jana nilikuwa na 5000 leo 1000','Jana salio 5000 leo 1000 na 2500','Nilikuwa na vifaa 10 sasa 2','Jana salio 1 GB leo 300 MB']){
+    assert.equal(reportedBalanceComparison(text),undefined);
+  }
+});

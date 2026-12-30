@@ -342,7 +342,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const paymentContext = conversation.memory.dashboardQuestion ?? (!hasPhoto &&
         (openWithdrawalCase(conversation.memory) || priorRequest && pendingWithdrawalTurn(priorRequest)) ? 'pending_withdrawal_details' : undefined);
       const paymentQuestion = !hasPhoto && (onlinePaymentMismatch(newest) || reportedCheckoutLimit(newest,sw=>sw)) || reportsUnauthorizedPayment(newest) ||
-        reportedBalanceComparison(newest) ||
+        reportedBalanceComparison(newest, conversation.memory.paymentHelp?.kind === 'balance') ||
         conversation.memory.paymentHelp?.comparison && (balanceComparisonFollowUp(newest) || supportSystemAnswer(newest)) ||
         symptomOf(newest) === 'paid_access_rejoin' ||
         !hasPhoto && symptomOf(conversation.memory.support?.problem ?? '') === 'paid_access_rejoin' && paidRejoinObservation(newest) ||

@@ -253,21 +253,27 @@ export function paymentDetailsForReview(text: string, question?: string) {
   if (shortReply) return `Tarehe ${shortReply[1]} · Kiasi ${shortReply[2].replace(/[.!]+$/, '')}`;
 }
 
-export function reportedBalanceComparison(text: string): BalanceComparison | undefined {
-  if (!/\b(?:salio|wallet|pochi|akaunti?|account|balance)\b/i.test(text) ||
-      /\b(?:bei|price|invoice|quotation|bajeti|budget|m[ -]?pesa|airtel money|tigo pesa|mixx by yas|bank|benki)\b/i.test(text)) return;
-  const before = /\b(?:jana|awali|mwanzo|yesterday|previously|previous balance|before)\b/i.exec(text);
+export function reportedBalanceComparison(text: string, balanceContext = false): BalanceComparison | undefined {
+  const account = /\b(?:salio|wal{1,2}et|pochi|akaun?t[i]?|account|balance)\b/i.test(text);
+  const denied = /\b(?:sijatoa|sijazitoa|bila kutoa|didn.t withdraw|haven.t withdrawn)\b/i.test(text);
+  if ((!account && !balanceContext && !denied) ||
+      /\b(?:bei|price|invoice|quotation|bajeti|budget|m[ -]?pesa|airtel money|tigo pesa|mixx by yas|bank|benki|wateja|vifaa|vocha|vouchers?|data|gb|mb|mbps|stock|kama niki|what if)\b/i.test(text)) return;
+  const before = /\b(?:jana|awali|mwanzo|yesterday|previously|previous balance|before|(?:ni|i|li|ku)likuwa\s*na|i had)\b/i.exec(text);
   if (!before || before.index > 150) return;
-  const after = /\b(?:leo|sasa|today|now|current balance)\b/i.exec(text.slice(before.index + before[0].length));
-  if (!after || after.index > 220) return;
   const start = before.index + before[0].length;
+  const rest = text.slice(start);
+  // A time phrase can describe the first amount ("asubuhi ya leo").
+  // Only split after the first number and prefer the explicit resulting balance.
+  const after = [...rest.matchAll(/\b(?:leo|sasa|today|now|current balance|imebaki|limebaki|zimebaki|imepungua hadi|down to)\b/gi)]
+    .find(match=>/\d/.test(rest.slice(0,match.index)));
+  if (!after || after.index > 220) return;
   const readAmount = (part: string) => {
     const clean = part.split(/\b(?:otp|pin|nenosiri|password|verification code)\b/i, 1)[0];
-    const matches = [...clean.matchAll(/\b(?:(TZS|TSH|KES|UGX|USD|shilingi)\s*)?(\d{1,3}(?:(?:,\d{3})+|(?:[ \u00a0]\d{3})+)(?:\.\d{1,2})?|\d{1,10}(?:\.\d{1,2})?)(?:\s*(TZS|TSH|KES|UGX|USD|shilingi))?\b/gi)];
+    const matches = [...clean.matchAll(/\b(?:(TZS|TSH|KES|UGX|USD|shilingi|sh)\s*)?(\d{1,3}(?:(?:,\d{3})+|(?:[ \u00a0]\d{3})+)(?:\.\d{1,2})?|\d{1,10}(?:\.\d{1,2})?)(?:\s*(TZS|TSH|KES|UGX|USD|shilingi|sh))?\b/gi)];
     if (matches.length !== 1 || /[-−]\s*\d/.test(clean)) return;
     const [, prefix, digits, suffix] = matches[0];
     const value = Number(digits.replace(/[,\s]/g, ''));
-    const currency = (prefix ?? suffix)?.toUpperCase().replace(/^(?:TSH|SHILINGI)$/, 'TZS');
+    const currency = (prefix ?? suffix)?.toUpperCase().replace(/^(?:TSH|SHILINGI|SH)$/, 'TZS');
     if (Number.isSafeInteger(Math.round(value * 100))) return { value, currency };
   };
   const earlier = readAmount(text.slice(start, start + after.index));
