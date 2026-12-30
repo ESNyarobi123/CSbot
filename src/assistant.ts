@@ -1113,6 +1113,20 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       }
     }
     const quote = conversation.memory;
+    if (!onlyDetect && /^(?:(?:mbona|sasa|lakini)\s+)?(?:(?:ni)?(?:mesha|sha)(?:eleza|jieleza)(?: tokea mwanzo| tayari)?|hayo (?:cyo|sio|si) maelezo yangu|i already explained(?: that)?)[?!. ]*$/i.test(newest.trim())) {
+      const earlier = history.slice(-10).reverse().find(line=>line.direction==='inbound' &&
+        (!line.occurred_at || Date.now()-line.occurred_at.getTime()<86400000) && line.body.length>18 && !/\b(?:msa+da|maelezo|\w*shaeleza|already explained)\b/i.test(line.body));
+      const topic = earlier && dashboardTopic(earlier.body);
+      const system = systemFrom(earlier?.body ?? '') || quote.systemInUse || quote.system || quote.lastSupport?.system || '';
+      const correction = say('Samahani kwa kukuuliza tena. ', 'Sorry for asking you to repeat yourself. ');
+      if (earlier && topic && ['guest_unblock','voucher_creation','data_usage','portal_qr'].includes(topic)) {
+        return {body:correction+dashboardHelp(topic,system,say,earlier.body),
+          memory:{...quote,language,dashboardQuestion:pendingDashboardQuestion(topic,system,earlier.body)}};
+      }
+      return {body:correction+say('Naomba mhudumu apitie ujumbe wako wa awali hapa ili afuatilie tatizo uliloeleza.',
+        'I’ll ask the team to review your earlier messages here and follow up on the original issue.'),
+        memory:{...quote,language},handoff:!quote.handoffPending || undefined,notify:true};
+    }
     const noService = /\bno\s+service\b/i;
     const recentService = previousRequest && (noService.test(previousRequest) || (lastReply?.direction === "outbound" && noService.test(lastReply.body))) &&
       (!prior?.occurred_at || Date.now()-prior.occurred_at.getTime()<30*60_000);
@@ -2832,7 +2846,13 @@ async function answer(
       const debited = /\b(?:nimekatwa|nmekatwa|zimekatwa|imekatwa|imenikata)\b/i.test(line);
       const absent = /\b(?:(?:ha|a)?ija(?:fika|ingia)|hazija(?:fika|ingia))\b/i.test(line);
       const unclearDebit = debited && absent && !/\b(?:vocha|voucher|\w*lip\w*|withdraw\w*|refund|sms|otp|portal|kifurushi)\b/i.test(line);
-      if (awaitingCreditKind && /^(?:ni )?(?:kutoa(?: (?:pesa|h?ela|fedha))?|withdraw(?:al)?|nimetoa|nmetoa|(?:kwenye )?(?:salio la )?mfumo)$/i.test(line)) {
+      if (/\b(?:h?ela|pesa|fedha)\b/i.test(line) &&
+          /\b(?:i|zi)(?:na|me)chelewa\s+(?:sana\s+)?(?:kutoka|kuingia|kufika)\b/i.test(line) &&
+          !/\b(?:vocha|voucher|sms|otp|refund|kifurushi|\w*lip\w*)\b/i.test(line)) {
+        return {body:'Pole kwa kuchelewa. Ulikuwa unatoa pesa kwenye mfumo au unasubiri malipo yaingie?',
+          memory:{...memory,language:'sw',missingCreditKindPending:true}};
+      }
+      if (awaitingCreditKind && /^(?:ni )?(?:(?:natoa|kutoa)(?: (?:pesa|h?ela|fedha))?|withdraw(?:al)?|nimetoa|nmetoa|(?:kwenye )?(?:salio la )?mfumo)$/i.test(line)) {
         withdrawalStatus = 'report';
       } else if (awaitingCreditKind && /^(?:ni )?(?:kulipa|malipo|nimelipa|payment|kwenye simu nilipolipa)$/i.test(line)) {
         return { body: say('Ulipokuwa unalipa, ilikuwa kwa ajili ya vocha ya Wi-Fi au ada ya mfumo? Usitume PIN wala OTP.',

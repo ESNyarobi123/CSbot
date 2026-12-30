@@ -228,3 +228,9 @@ test('a direct request for more help after a check-in alerts both channels with 
   for (const row of queued.slice(0,2)) assert.match(row[3],/LubFy.*session expiry notification/s);
   assert.match(queued[2][3],/reminded the team/);
 });
+
+test('informal check-in feedback stays attached to the original support issue',()=>{
+  for(const answer of ['Bado cjapata msaaada','Cjasaidiwa','Sjapata msaada'])
+    assert.equal(handoffPromptResponse(answer,handoffPrompt.sw),'waiting');
+  assert.equal(handoffPromptResponse('Bado cjapata msaaada na bei ni ngapi?',handoffPrompt.sw),undefined);
+});

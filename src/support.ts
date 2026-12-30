@@ -132,7 +132,8 @@ export const handoffPrompt = {
 
 export function handoffPromptResponse(text: string, previousReply: string) {
   if (previousReply !== handoffPrompt.sw && previousReply !== handoffPrompt.en) return;
-  const reply = text.trim().replace(/[\p{S}\uFE0F\u200D.! ]+$/u, '')
+  const reply = text.trim().replace(/\b(?:cj|cja|sja|sija)(pata|saidiwa|jibiwa)\b/gi,'sija$1')
+    .replace(/\bmsa+da\b/gi,'msaada').replace(/[\p{S}\uFE0F\u200D.! ]+$/u, '')
     .replace(/[,.! ]+(?:mkuu|kaka|boss|ndugu|asante(?: sana)?|thanks|thank you)[.! ]*$/i, '');
   // The check-in explicitly invites requests for further assistance. Match only
   // a complete answer so a new question still reaches normal routing.

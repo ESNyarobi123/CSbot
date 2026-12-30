@@ -5470,3 +5470,26 @@ test('repeat page clarification changes diagnostic approach',async()=>{
   assert.equal(answers.size,3);
   assert.match(history.at(-1).body,/picha/);
 });
+
+test('rejected check-in summary looks back to the reseller issue, not the complaint',async()=>{
+  const history=[
+    {direction:'inbound',body:'Wateja nikiwawekea vocher inakataa kisa niliwa Brock mwanzo mw bahati mbaya.'},
+    {direction:'outbound',body:'Habari, ulipata msaada kwa swali lako?'},
+    {direction:'inbound',body:'Bado cjapata msaaada'},
+    {direction:'outbound',body:'Ni nini hasa kinachotokea?'},
+  ];
+  for(const text of ['Mbona nimeshaeleza tokea mwanzo?','Hayo cyo maelezo yangu']){
+    const r=await say(text,{system:'wotefy'},history);
+    assert.match(r.body,/Clients → Blocked/);
+    assert.equal(r.handoff,undefined);
+  }
+});
+
+test('delayed funds without a transaction type asks which side first',async()=>{
+  for(const text of ['Mbon ela inachelewa kutoka','Pesa zimechelewa sana kufika']){
+    const r=await say(text,{language:'en'});
+    assert.match(r.body,/unatoa pesa.*malipo/);
+    const next=await say('Natoa pesa',r.memory);
+    assert.equal(next.memory.dashboardQuestion,'pending_withdrawal_details');
+  }
+});
