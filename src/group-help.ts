@@ -119,6 +119,11 @@ function payoutPreview(platform:GroupPlatform,en:boolean) {
     : 'Kwenye *Withdrawals*, andika kiasi unachotaka kupokea bila kuthibitisha. Kama kuna gharama, utaiona kwenye *Fee*. *Total from wallet* ni jumla itakayokatwa, yaani kiasi hicho pamoja na ada.';
 }
 
+function payoutDifference(en:boolean) {
+  return en ? 'I can’t confirm that figure. Before confirming, subtract *You receive* from *Total from wallet*. The difference is the fee for that request.'
+    : 'Siwezi kuthibitisha kiasi hicho hapa. Kabla ya kuthibitisha, toa kiasi cha *You receive* kwenye *Total from wallet*. Tofauti ndiyo ada ya ombi hilo.';
+}
+
 function asksPayoutCost(text:string) {
   return /\b(?:kutolea|(?:ni(?:ki|na)|tu(?:na|ki)|ku|na)toa|cash(?:ing)? out|payout)\b/i.test(text) &&
     /\b(?:gharama|makato|ada|wanakata|watanikata|nitakatwa|fees?|charges?|how much)\b/i.test(text) &&
@@ -128,7 +133,7 @@ function asksPayoutCost(text:string) {
 
 // Exact generated text only. Never exempt a member message or a dynamic suffix.
 const safeFeeReplies = new Set((['wotefy','lubfy'] as const).flatMap(platform=>
-  [true,false].flatMap(en=>[resellerFee(platform,true,en),payoutPreview(platform,en)])));
+  [true,false].flatMap(en=>[resellerFee(platform,true,en),payoutPreview(platform,en),payoutDifference(en)])));
 export function botDiscussionText(value:string) {
   return safeFeeReplies.has(value) ? value : discussionText(value);
 }
@@ -628,6 +633,20 @@ export class GroupDiscussion {
     const implicit = !quotedId && !/@\d+/.test(turn.text) && previous?.bot &&
       turn.seenAt - previous.seenAt < 120_000 ? previous : undefined;
     const botQuote = recent.find(line => line.bot && line.id === quotedId) ?? implicit;
+    // A bare amount isn't a verified rate. Only connect it to a payout when the
+    // member references that conversation, never from other members' proximity.
+    if (text && /^(?:(?:ni|yaani|so|is it)\s+)?(?:(?:shilingi|tsh|tzs|sh)\s*)?(?:(?:elfu|elf|laki|milioni)\s*)?\d[\d,. ]*(?:k|m|\/-)?(?: tu| only)?[?？]+$/i.test(text)) {
+      const anchor = quotedId ? recent.find(line=>line.id===quotedId) :
+        !/@\d+/.test(turn.text) && previous && turn.seenAt-previous.seenAt<120_000 ? previous : undefined;
+      if (!anchor) return;
+      const payout = anchor.bot ? safeFeeReplies.has(anchor.text) :
+        asksPayoutCost(anchor.text) && (!systemFrom(anchor.text) || systemFrom(anchor.text)===this.platform);
+      if (payout) {
+        const en = /\b(?:is it|only)\b/i.test(text) || messageLanguage(anchor.text)==='en' && !/\b(?:shilingi|elfu|laki|tu)\b/i.test(text);
+        if (this.platform==='lubfy') return payoutPreview(this.platform,en);
+        return payoutDifference(en);
+      }
+    }
     if (text && this.platform === 'wotefy' && quotedId &&
         /^(?:(?:mie|mimi|na mimi|nami) )?(?:pia )?(?:nataka kujua|nataka nijue|naomba kuelewa|me too|i also want to know)[.!? ]*$/i.test(text) &&
         recent.some(line=>line.id===quotedId && !line.bot && bindingQuestion(line.text) && systemFrom(line.text)!=='lubfy')) {

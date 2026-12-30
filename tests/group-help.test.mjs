@@ -950,3 +950,18 @@ test('fee previews survive bot quote recovery without relaxing privacy for trans
   }
   assert.equal(botDiscussionText('Withdrawals wallet 50000'),undefined);
 });
+
+test('bare amount questions require the right thread and never certify a peer rate',async()=>{
+  const g=new GroupDiscussion('wotefy');
+  const question='Gharama za kutolea zipoje';
+  const fee=groupHelp(question,'wotefy',false);
+  g.record({id:'q',member:'a',text:question,seenAt:1000});
+  g.record({id:'b',member:'bot',bot:true,replyingTo:'a',text:fee,seenAt:1100});
+  const ask=(member,text,quote,seenAt=1500)=>g.suggest({id:'f',member,text,seenAt},quote,false,async()=>assert.fail('must not guess from nearby chatter'));
+  assert.equal(await ask('other','Shilingi elfu 3?'),undefined);
+  assert.equal(await ask('a','3k?',undefined,130000),undefined);
+  for(const response of [await ask('a','Shilingi elfu 3?'),await ask('other','TZS 3,000?', 'b'),await ask('other','3k?', 'q')]){
+    assert.match(response,/You receive.*Total from wallet/);
+    assert.doesNotMatch(response,/3k|3,000|elfu/);
+  }
+});
