@@ -5513,3 +5513,26 @@ test('a power cut pauses the network scope check until the reseller can try agai
   assert.equal(paused.memory.support.internetAccessCheck,true);
   assert.match((await say('wote',paused.memory)).body,/WAN/);
 });
+
+test('online guests are not payment events and repeating the count advances the check',async()=>{
+  const text='Leo nimefunga Mfumo wangu,na ninaona mtu mmoja kalipia kifurushi cha sh 500 lakini nikiangalia watu walioko online wako 9 hapo imekaaje?';
+  const first=await say(text,{system:'lubfy'});
+  assert.match(first.body,/online.*Clients.*Trial/);
+  assert.equal(first.handoff,undefined);
+  const follow=await say('Watu wako online kwenye mfumo lakini hakuna hela waliyolipia',first.memory,[{direction:'inbound',body:text},{direction:'outbound',body:first.body}]);
+  assert.match(follow.body,/tovuti/);
+  const {onlinePaymentMismatch}=await import('../dist/dashboard-help.js');
+  assert.equal(onlinePaymentMismatch('Customer paid but cannot get online'),false);
+  assert.equal(onlinePaymentMismatch('Wateja wamelipa lakini hawapati internet'),false);
+});
+
+test('reported payment minimum is answered even while an older case awaits platform selection',async()=>{
+  const memory={support:{problem:'simu moja haifungui portal',waitingFor:'system'}};
+  const answer=await say('Boss  mbona yass wanasema kiwango cha chini ni 1000',memory);
+  assert.match(answer.body,/TZS 1,000.*njia nyingine/);
+  assert.doesNotMatch(answer.body,/WoteFy au LubFy/);
+  assert.deepEqual(answer.memory.support,memory.support);
+  const {reportedCheckoutLimit}=await import('../dist/dashboard-help.js');
+  for(const text of ['Yas wanasema kiwango cha chini ni 1000 nikitoa','Yas wanasema kiwango cha chini ni 10000000','Yas minimum ni ngapi?'])
+    assert.equal(reportedCheckoutLimit(text,sw=>sw),undefined);
+});

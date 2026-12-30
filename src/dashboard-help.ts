@@ -764,3 +764,31 @@ export function bindingFollowUp(text: string, previous: string, say: Say) {
       'Open *Binding* for the device, select *Normal* and save the binding. That device will use the guest portal.');
   }
 }
+
+// A connected-device count and a payment count measure different events.
+export function onlinePaymentMismatch(text:string) {
+  return /\b(?:watu|wateja|mtu|vifaa|wageni|clients?|customers?|users?|guests?|devices?)\b/i.test(text) &&
+    /\b(?:online|connected|waliounganishwa|waliounganisha)\b/i.test(text) &&
+    /\b(?:kalipia|amelipia|wamelipa|hawajalipa|waliyolipia|hawajalipia|bila kulipia|bila malipo|malipo|payments?|paid|unpaid)\b/i.test(text) &&
+    /\b(?:hakuna|bila (?:kulipia|malipo)|hawaja\w*|sioni|mmoja|only|unpaid|without paying|no payments?|\d+ (?:online|clients|users|guests|devices|wateja|watu|vifaa))\b/i.test(text) &&
+    !/\b(?:hawezi|hawawezi|haingii|not (?:get )?online|not connected|without internet|bila (?:internet|intaneti)|can.t|cannot|offline|refund|withdraw\w*|failed|hajaunganishwa|hapati)\b/i.test(text);
+}
+
+export function onlinePaymentGuide(platform:string,say:Say) {
+  const intro=say('Idadi ya vifaa vilivyo online si lazima ilingane na idadi ya malipo. Kuonekana online pekee hakuthibitishi kuwa mtu anatumia intaneti bure.',
+    'Online devices and payments are different counts. An online entry alone does not prove someone is using the internet for free.');
+  if (!platform) return intro+say(' Unatumia WoteFy au LubFy?', ' Are you using WoteFy or LubFy?');
+  return intro+' '+guestPaymentCheck(platform,say);
+}
+
+// Only repeat the limit reported by the customer, never infer a provider-wide tariff.
+export function reportedCheckoutLimit(text:string,say:Say) {
+  if (!/\b(?:yas+|mixx|m[ -]?pesa|airtel|halopesa|tigo pesa|mobile money)\b/i.test(text) ||
+      !/\b(?:wanasema|inasema|inaonyesha|wamesema|naambiwa|says?|shows?|requires?)\b/i.test(text) ||
+      /\b(?:kutoa|nikitoa|withdraw\w*|payout|salio|wallet|loan|mkopo|bando|kununua data|refund|nimekatwa|debited)\b/i.test(text)) return;
+  const match=text.match(/\b(?:kiwango cha chini|minimum(?: amount)?)\s*(?:ni|is|of)?\s*:?\s*(?:tzs|tsh|sh)?\s*(\d{1,3},\d{3}|\d{3,6})\b(?![.,]\d)/i);
+  if (!match || !Number(match[1].replace(',',''))) return;
+  const amount=Number(match[1].replace(',','')).toLocaleString('en-US');
+  return say(`Kulingana na ujumbe uliouona, kiwango cha chini ni TZS ${amount}. Kama ujumbe unatokea wakati wa kulipia kifurushi cha bei ndogo, angalia kama kuna njia nyingine ya malipo inayokubali kiasi hicho. Ujumbe unatokea baada ya kuchagua mtandao wa malipo?`,
+    `The message you saw indicates a TZS ${amount} minimum. If you’re buying a smaller package, check whether another listed method accepts that amount. Does the message appear after selecting the payment network?`);
+}

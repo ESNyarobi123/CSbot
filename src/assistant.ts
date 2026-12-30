@@ -8,7 +8,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { bindingFollowUp, bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { bindingFollowUp, bindingHelp, bindingQuestion, reportedCheckoutLimit, onlinePaymentMismatch, onlinePaymentGuide, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
@@ -1142,6 +1142,18 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
           !/[?？]|\b(?:betri|battery|solar|bei|nifanyeje)\b/i.test(newest) && !hardwareHazardOf(newest)) {
         return {body:say('Sawa, tusubiri umeme urudi. Ukishajaribu, niambie ulichoona tuendelee pale tulipoishia.',
           'Let’s wait for power to return. Once you’ve checked, tell me what you see and we’ll pick up from there.'),memory:{...quote,language}};
+      }
+    }
+    if (!onlyDetect && !photo && !hardwareHazardOf(newest)) {
+      const minimum=reportedCheckoutLimit(newest,say);
+      if (minimum) return {body:minimum,memory:{...quote,language}};
+      if (onlinePaymentMismatch(newest)) {
+        const platform=systemFrom(newest)||quote.systemInUse||quote.support?.system||quote.system||quote.lastSupport?.system||'';
+        const body=onlinePaymentGuide(platform,say);
+        const repeated=lastReply?.direction==='outbound' && lastReply.body===body;
+        return {body:repeated ? say('Chagua kifaa kimoja ambacho huoni malipo yake. Ukiwa kwenye Wi-Fi hiyo bila data ya simu, kinafungua tovuti bila kuomba vocha?',
+          'Check one device without a matching payment. With mobile data off, can it open a website on that Wi-Fi without entering a voucher?') : body,
+          memory:{...quote,language,dashboardQuestion:platform?undefined:'connected_clients_platform'}};
       }
     }
     const noService = /\bno\s+service\b/i;

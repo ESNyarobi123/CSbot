@@ -1030,3 +1030,9 @@ test('Swahili clarification uses the matching English guide or asks for missing 
   g.restoreBotQuote('q',groupHelp('My AP keeps restarting','wotefy',false),1500);
   assert.match(await ask(),/mipangilio/);
 });
+
+test('group checkout limits use only the reported amount and client checks respect platform',()=>{
+  assert.match(groupHelp('Mixx says minimum is TZS 2,000 for this payment','wotefy',false),/TZS 2,000/);
+  assert.match(groupHelp('Watu wako online lakini hakuna malipo','wotefy',false),/Live clients/);
+  assert.match(groupHelp('Watu wako online lakini hakuna malipo','lubfy',false),/Trial/);
+});

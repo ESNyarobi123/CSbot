@@ -4,7 +4,7 @@ import { controllerStatusReply, controllerLossAdvice, asksImageMeaning, connecti
 import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { asksGuestCheckoutFee, earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
-import { bindingFollowUp, bindingHelp, bindingQuestion, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
+import { bindingFollowUp, bindingHelp, bindingQuestion, reportedCheckoutLimit, onlinePaymentMismatch, onlinePaymentGuide, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
 import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
@@ -195,6 +195,9 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (reseller) return reseller;
   const controller = controllerLossAdvice(text, language === 'en');
   if (controller) return controller;
+  const minimum=reportedCheckoutLimit(text,say);
+  if (minimum) return minimum;
+  if (onlinePaymentMismatch(text)) return onlinePaymentGuide(platform,say);
   const explanation = checkoutExplanation(text, language === 'en' && !/unaambiwa/i.test(text));
   if (explanation) return explanation;
   if (platform === 'wotefy' && bindingQuestion(text)) return bindingHelp(say);

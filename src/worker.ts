@@ -21,7 +21,7 @@ import {
 } from './store.js';
 import { asksAboutUnreadVoice, audioAllowed, pendingVoice, transcribe } from './voice.js';
 import { offerDiagnostic } from './support-diagnostics.js';
-import { passwordRecoveryIssue } from './dashboard-help.js';
+import { reportedCheckoutLimit, onlinePaymentMismatch, passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview, queueUnansweredQuestion } from './learning.js';
 import { referencedPhotoIds, referencesImageContext, type IncomingPhoto } from './product-photo.js';
@@ -341,7 +341,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const priorRequest = history.at(-1)?.direction === 'outbound' && history.at(-2)?.direction === 'inbound' ? history.at(-2)?.body : undefined;
       const paymentContext = conversation.memory.dashboardQuestion ?? (!hasPhoto &&
         (openWithdrawalCase(conversation.memory) || priorRequest && pendingWithdrawalTurn(priorRequest)) ? 'pending_withdrawal_details' : undefined);
-      const paymentQuestion = reportsUnauthorizedPayment(newest) ||
+      const paymentQuestion = !hasPhoto && (onlinePaymentMismatch(newest) || reportedCheckoutLimit(newest,sw=>sw)) || reportsUnauthorizedPayment(newest) ||
         reportedBalanceComparison(newest) ||
         conversation.memory.paymentHelp?.comparison && (balanceComparisonFollowUp(newest) || supportSystemAnswer(newest)) ||
         symptomOf(newest) === 'paid_access_rejoin' ||
