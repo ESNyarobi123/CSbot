@@ -220,20 +220,31 @@ function asksNextCaseStep(text: string) {
   if (/^what (?:do i (?:need to )?|should i )do (?:next|now)[?!. ]*$/i.test(text)) return 'en';
 }
 
+export function repeatsSupportReceipt(text:string, history:ReadonlyArray<{direction:string;body:string;actor?:string}>) {
+  const header=/^\*(?:Ombi lako la msaada limepokelewa|Your support request has been received)\*/i;
+  const normalized=(body:string)=>body.replace(/\s+/g,' ').trim();
+  if (!header.test(text.trim())) return false;
+  const receipt=[...history].reverse().find(line=>line.direction==='outbound' &&
+    (!line.actor || line.actor==='bot') && header.test(line.body.trim()));
+  return Boolean(receipt && normalized(receipt.body)===normalized(text));
+}
+
 export function supportFeedbackLanguage(text: string): 'sw' | 'en' | undefined {
   const line = text.trim().replace(/\s+/g, ' ');
   const swahili = line.replace(/(?:\s+(?:mkuu|kaka|boss|tafadhali|hapa|bado))*[.!? ]*$/i, '');
+  if (/^(?:mbona|mbn|kwanini|kwa nini) (?:(?:mko|mupo|mko tu|uko|upo|mmekaa|umekaa|wako|wapo|timu iko) )?ki?mya(?: sana| tu)?$/i.test(swahili)) return 'sw';
+  if (/^(?:why (?:are you (?:so )?quiet|the silence|no (?:reply|response))|still no response)[.!? ]*$/i.test(line)) return 'en';
   if (/^(?:bado )?na(?:subir[i]?|ngo[jy]a) (?:timu (?:inipe (?:majibu|jibu|mrejesho)|i(?:ni)?jibu)|(?:majibu|jibu|mrejesho) (?:ya|la|wa) timu)$/i.test(swahili)) return 'sw';
   if (/^(?:i(?:.m| am) )?(?:still )?waiting for (?:the |your )?(?:support )?team(?: to (?:reply|respond)|.s (?:response|reply|update))[.!? ]*$/i.test(line)) return 'en';
   if (/^(?:(?:mbona|mbn|kwanini|kwa nini|bado)\s+)*(?:(?:si(?:ja)?(?:pata|pew[ia]|ona)|hamjatoa|hamnipi)\s+(?:feedback|mrejesho|majibu|jibu|taarifa)|sijahudumiwa|sijasaidi(?:ka|wa)|sijapata (?:msaada|jibu)|hamja(?:ni)?jibu|hamnijibu|(?:ni?li(?:sha)?|nimesha)(?:wa|ku)?(?:ambia|eleza|ripoti)(?:\s+kuhusu)?\s+(?:(?:hii|hiyo|ile|hili)\s+)?(?:tatizo|shida|kesi|issue|ishu)(?:\s+(?:yangu|hii|hilo|hiyo))?)$/i.test(swahili)) return 'sw';
   if (/^(?:(?:still\s+)?(?:no (?:feedback|update|reply)(?: yet)?|(?:i )?haven.t (?:heard back|received (?:a |any )?(?:reply|feedback|update))(?: yet)?)|(?:i )?already (?:reported|explained|told you about) (?:the |this |my )?(?:issue|problem|case))[.!? ]*$/i.test(line)) return 'en';
 }
 
-export function supportProgress(text: string, memory: Conversation['memory'], say: Say) {
+export function supportProgress(text: string, memory: Conversation['memory'], say: Say, receiptRepeated = false) {
   const support = memory.support ?? memory.lastSupport;
   const tracked = Boolean(memory.handoffPending || memory.supportUpdate);
   const nextStep = tracked && !memory.support?.waitingFor && asksNextCaseStep(text.trim().replace(/\s+/g,' '));
-  const asksFeedback = supportFeedbackLanguage(text) || nextStep;
+  const asksFeedback = receiptRepeated || supportFeedbackLanguage(text) || nextStep;
   if (nextStep && memory.handoffPending && !memory.supportUpdate) return say(
     'Kwa sasa subiri jibu la timu hapa. Huhitaji kutuma ombi jipya. Ukiona mabadiliko au ujumbe mpya wa hitilafu, tuandikie hapa.',
     'For now, wait for the team’s reply here. You don’t need to open another request. If anything changes or a new error appears, tell us here.');

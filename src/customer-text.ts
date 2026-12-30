@@ -450,6 +450,7 @@ export function normalizedSmallTalk(text: string) {
 export function conversationalReaction(text: string) {
   if (/^(?:🤝[🏻-🏿\uFE0F]?\s*)+$/u.test(text.trim())) return 'receipt';
   const plain = text.trim().replace(/[\s,.!\u2026\p{S}\uFE0F]+$/u, '');
+  if (/^(?:(?:sawa|ok(?:ay)?|poa)[, ]+)?(?:(?:ni?|tu)ta(?:ku|wa)(?:ambia|julisha|jibu)|(?:ni?|tu)takwambia|i(?:['’]ll| will) (?:let you know|get back to you))(?:[, ]+(?:baadaye|baadae|kesho|later|tomorrow|mkuu|kaka|boss|asante|thanks))*$/i.test(plain)) return 'deferred';
   if (/^(?:sawa|ok(?:ay)?|got it)(?:\s+(?:mkuu|kaka|ndugu|dada|boss))?$/i.test(plain)) return 'receipt';
   if (/^(?:h?m{2,}h?|a{2,}h+|eh+)(?:\s+(?:mkuu|kaka|ndugu|dada|boss))?$/i.test(plain)) return 'hesitation';
 }

@@ -5582,3 +5582,45 @@ test('reseller training carries the chosen topic and platform across short follo
     assert.equal(dashboardLesson(text,history,'wotefy',sw=>sw),undefined);
   assert.equal(dashboardLesson('wallet',[{direction:'inbound',body:'mafunzo ya mfumo',occurred_at:new Date(0)}],'lubfy',sw=>sw),undefined);
 });
+
+test('an informal silence complaint follows actual support state without creating a second case',async()=>{
+  const memory={handoffPending:true,lastSupport:{system:'lubfy',problem:'Tofauti ya salio'}};
+  for(const text of ['Mbona kmya','Mbn mko kimya mkuu?', 'Kwa nini mmekaa kimya sana?']){
+    const r=await say(text,memory);
+    assert.match(r.body,/foleni ya timu/);
+    assert.deepEqual(r.memory.lastSupport,memory.lastSupport);
+    assert.equal(r.handoff,undefined);
+  }
+  const progress=await say('Mbona kimya?',{...memory,supportUpdate:{status:'progress'}});
+  assert.match(progress.body,/inaendelea kushughulikia/);
+  assert.doesNotMatch((await say('Mbona kmya')).body,/foleni ya timu/);
+});
+
+test('deferring a purchase retains the price context without confirming or escalating',async()=>{
+  const memory={product:{name:'TP LINK EAP 650'},lastQuote:'EAP 650 — TZS 450,000'};
+  for(const text of ['Nitakwambia','Sawa, nitakujulisha kesho','Ntakujibu baadaye mkuu','I’ll let you know later']){
+    const r=await say(text,memory);
+    assert.match(r.body,/ukiwa tayari|when you’re ready/);
+    assert.deepEqual(r.memory.product,memory.product);
+    assert.equal(r.memory.lastQuote,memory.lastQuote);
+    assert.equal(r.handoff,undefined);
+    assert.equal(r.stage,undefined);
+  }
+  const {conversationalReaction}=await import('../dist/customer-text.js');
+  for(const text of ['Nitakwambia lakini bei gani?', 'Nitakujulisha nikilipa, nipe invoice','Mbona kimya kuhusu oda?'])
+    assert.notEqual(conversationalReaction(text),'deferred');
+});
+
+test('pasting the most recent support receipt checks the existing case rather than nesting reports',async()=>{
+  const {supportReceipt,repeatsSupportReceipt}=await import('../dist/support.js');
+  const memory={handoffPending:true,lastSupport:{system:'wotefy',problem:'Mteja amelipia lakini portal inaomba malipo tena',checkResult:'Sign in required'}};
+  const body=supportReceipt(memory.lastSupport,sw=>sw);
+  const history=[{direction:'outbound',actor:'bot',body},{direction:'inbound',body:'Boss'},{direction:'outbound',body:'Karibu'}];
+  const r=await say(body,memory,history);
+  assert.match(r.body,/foleni ya timu/);
+  assert.deepEqual(r.memory.lastSupport,memory.lastSupport);
+  assert.equal(r.handoff,undefined);
+  assert.equal(repeatsSupportReceipt(body+'\nKuna tatizo jipya',history),false);
+  assert.equal(repeatsSupportReceipt(body,[]),false);
+  assert.equal(repeatsSupportReceipt(body,[...history,{direction:'outbound',body:body+' B'}]),false);
+});

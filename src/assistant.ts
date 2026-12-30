@@ -25,7 +25,7 @@ import {
   asksForLocalLanguage, asksGuestCheckoutFee, missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   addressAcquisitionFailed, referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, repeatsSupportReceipt, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksManualApproval, gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1160,6 +1160,10 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       const lesson=dashboardLesson(newest,history,quote.systemInUse || quote.system || quote.support?.system || quote.lastSupport?.system || '',say);
       if (lesson) return {body:lesson.body,memory:{...quote,language,system:lesson.system||quote.system}};
     }
+    if (!onlyDetect && !photo && (quote.handoffPending || quote.supportUpdate) && repeatsSupportReceipt(newest, history)) {
+      const status=supportProgress(newest,quote,say,true);
+      if (status) return {body:status,memory:{...quote,language,replyStatus:'answered'}};
+    }
     const noService = /\bno\s+service\b/i;
     const recentService = previousRequest && (noService.test(previousRequest) || (lastReply?.direction === "outbound" && noService.test(lastReply.body))) &&
       (!prior?.occurred_at || Date.now()-prior.occurred_at.getTime()<30*60_000);
@@ -1253,6 +1257,11 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
       return { body: say('Karibu 🙏', 'You’re welcome 🙏'), memory: { ...quote, language, replyStatus: 'answered' } };
     }
     const reaction = conversationalReaction(newest);
+    if (!onlyDetect && !photo && reaction === 'deferred') {
+      const lang = quote.preferredLanguage ?? (/\b(?:let you know|get back to you)\b/i.test(newest) ? 'en' : 'sw');
+      return {body:lang==='en' ? 'Sure, we can pick this up when you’re ready.' : 'Sawa, tutaendelea ukiwa tayari.',
+        memory:{...quote,language:lang,replyStatus:'answered'}};
+    }
     if (!onlyDetect && /^(?:nimeongeza email kwenye ombi lako la msaada[. ]+timu tayari ina maelezo ya tatizo|i added the email to your support request[. ]+the team already has the issue details)[.! ]*$/i.test(newest.trim())) {
       return { body: say(
         'Ujumbe huo ni taarifa ya kesi. Kama unahitaji msaada zaidi, niambie kinachokwama sasa.',

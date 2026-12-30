@@ -1,6 +1,6 @@
 import { appSupportRequest, asksWhichDevicesOnline, wotefySignupTurn } from './app-support.js';
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { pendingCaseName, pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
+import { pendingCaseName, pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, repeatsSupportReceipt, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -335,7 +335,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         Boolean(conversation.memory.installationQuote?.order || conversation.memory.documentReviewPending) && requestsOrderPdf(newest);
       if (canReply && !resume && !unansweredVoice && !asksAboutVoice && !hasPhoto &&
         await handleHandoffFeedback(client, conversation, newest, previousTurn, ids)) return;
-      const asksCaseStatus = Boolean(supportProgress(newest, conversation.memory, sw => sw) ||
+      const asksCaseStatus = Boolean(!hasPhoto && repeatsSupportReceipt(newest, history) || supportProgress(newest, conversation.memory, sw => sw) ||
         !hasPhoto && supportResponseTime(newest, conversation.memory, sw => sw,
           previousTurn?.direction === 'outbound' ? previousTurn.body : undefined));
       const priorRequest = history.at(-1)?.direction === 'outbound' && history.at(-2)?.direction === 'inbound' ? history.at(-2)?.body : undefined;
