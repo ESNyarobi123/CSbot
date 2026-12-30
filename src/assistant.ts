@@ -3279,6 +3279,10 @@ async function answer(
       }
       if (help.withdrawal && pendingDashboard === 'pending_withdrawal_details' &&
           lastReply?.direction === 'outbound' && lastReply.body.trim() === help.body.trim()) {
+        if (memory.withdrawalReportedStatus === 'Pending') return {body:say(
+          'Umesema ombi linaonyesha *Pending* na pesa bado hazijafika. Niandikie tarehe na kiasi cha ombi hilo ili timu ilifuatilie. Usitume PIN wala OTP.',
+          'You reported a *Pending* withdrawal and the funds have not arrived. Please share the request date and amount so support can trace it. Never share a PIN or OTP.'),
+          memory:{...memory,language}};
         return { body: say(
           'Nimeelewa bado unasubiri pesa. Kwenye ombi hilo unaona *Pending*, *Completed* au hali nyingine? Kama huoni ombi kabisa, niambie. Usitume PIN wala OTP.',
           'I understand you’re still waiting. Does the withdrawal show *Pending*, *Completed* or another status? Let me know if the request is missing. Never send a PIN or OTP.'),

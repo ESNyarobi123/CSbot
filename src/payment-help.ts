@@ -36,14 +36,19 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
     text = text.replace(/\b(?:ha|hazi)ja(fika|ingia)\b/gi, 'haija$1');
   }
   const ongoing = question === 'pending_withdrawal_details';
+  // Keep payout reports independent of word order and informal spelling.
+  const payoutMention = /\b(?:pesa|fedha|salio|h?e[lr]a)\s+(?:(?:zangu|yangu|hizo|hiyo)\s+)?(?:ni|tu)(?:me(?:sha)?|li)(?:[yz]o|o)?\s*(?:zi|i)?toa\b|\bniliy?o\s*tolea\s+(?:pesa|fedha|h?e[lr]a)\b/i.test(text) &&
+    !/\b(?:sms|otp|vocha|voucher|checkout|kifurushi)\b/i.test(text);
+  const recipientMissing = /\b(?:hazifiki|haifiki|hazijafika|haijafika|hazijaingia|haijaingia)\s+(?:kwa|kwenye)\s+(?:mhusika|muhusika|mpokeaji|namba|simu|laini)\b/i.test(text) &&
+    /\b(?:pesa|fedha|h?e[lr]a)\b/i.test(text) && !/\b(?:sms|otp|vocha|voucher|checkout)\b/i.test(text);
   if (/\bkutoa\s+(?:(?:hiyo|hizo|ile|zile) )?(?:pesa|fedha|h?ela)\b/i.test(text) &&
       /\b(?:imekaa|zimekaa|imekwama|zimekwama|imechelewa|zimechelewa)\b/i.test(text) &&
       /\b(?:m[u]?da mrefu|siku|tangu|bado)\b/i.test(text)) return 'report';
   const missingCredit = /\bsijaona\s+(?:(?:pesa|fedha|h?era|h?ela)\b|(?:m[u]?amala|muhama)\s+wa\s+pesa\b)/i.test(text);
-  const missingPayout = /\b(?:sijapata (?:pesa|fedha|h?ela)|sijaipata|haifiki kwenye (?:cm|simu|laini))\b/i.test(text);
+  const missingPayout = recipientMissing || /\b(?:sijapata (?:pesa|fedha|h?ela)|sijaipata|haifiki kwenye (?:cm|simu|laini))\b/i.test(text);
   const late = missingPayout || /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|haijaingia|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i.test(text) || missingCredit;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
-  const reportedWithdrawal = /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li|sha)\s*(?:toa\s+(?:pesa|fedha|salio|h?e[lr]a)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\bnm(?:e)?toa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nime|nili)ja[rl]ib(?:u)?\s+kutoa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nilo|niliyo)\s+withdraw\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
+  const reportedWithdrawal = payoutMention || /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li|sha)\s*(?:toa\s+(?:pesa|fedha|salio|h?e[lr]a)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\bnm(?:e)?toa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nime|nili)ja[rl]ib(?:u)?\s+kutoa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nilo|niliyo)\s+withdraw\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
   const notReceived = /\b(?:sijapokea|hajapokea|haija(?:fika|ingia|toka)|(?:haven.t|hasn.t|have not|has not|didn.t|did not) received?|(?:not|never) received|nothing (?:arrived|has arrived))\b/i;
   if ((ongoing || reportedWithdrawal || withdrawal.test(text)) && (notReceived.test(text) || missingCredit || missingPayout) &&
       (completedPreviously && ongoing || /\b(?:completed|successful|imekamilika|yamekamilika)\b/i.test(text)) &&
@@ -60,6 +65,7 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
       /\b(?:ina(?:goma|kataa)|imekataa|nashindwa|failed|rejected|declined|keeps failing)\b/i.test(text) &&
       !/\b(?:sms|otp|pin|vocha|voucher|checkout|already paid|nimelipa)\b/i.test(text)) return 'attempt_failed';
   if (!ongoing) return;
+  if (recipientMissing) return 'report';
   const followUp = text.trim().replace(/\s+/g, ' ');
   if (/^(?:(?:ko|kwahiyo|kwa hiyo)\s+)?nifafanue\s+(?:(?:ki)?vipi?|namna gani)\b/i.test(followUp) &&
       !/\b(?:bei|invoice|vocha|installation|router|picha|kifaa)\b/i.test(followUp)) return 'report';

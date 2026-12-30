@@ -5720,3 +5720,24 @@ test('missing Sales tab and daily voucher revenue override checkout troubleshoot
   const f=await say('LubFy',e.memory);
   assert.match(f.body,/Leo.*Vocha.*binding/);
 });
+
+test('withdrawal before or after the amount noun keeps recipient follow-ups away from hardware search',async()=>{
+  const intro='Hi SSDomada support, I need help with:';
+  const a=await say(intro);
+  const first='Kina hera nimetoa naona bado ipo pending';
+  const b=await say(first,a.memory,[{direction:'inbound',body:intro},{direction:'outbound',body:a.body}]);
+  assert.equal(b.memory.withdrawalReportedStatus,'Pending',b.body);
+  assert.equal(b.memory.dashboardQuestion,'pending_withdrawal_details');
+  const c=await say('Picha nilio tolea hera naona hera haifiki kwa muhusika',b.memory,
+    [{direction:'inbound',body:first},{direction:'outbound',body:b.body}]);
+  assert.equal(c.memory.dashboardQuestion,'pending_withdrawal_details',c.body);
+  assert.equal(c.memory.withdrawalReportedStatus,'Pending');
+  assert.doesNotMatch(c.body,/katalogi|POS|kifaa|stock|Completed/i);
+  assert.match(c.body,/Pending.*tarehe na kiasi/);
+  assert.notEqual(c.body,b.body);
+  const {pendingWithdrawalTurn}=await import('../dist/payment-help.js');
+  assert.equal(pendingWithdrawalTurn('Pesa nilizotoa hazijafika kwa mpokeaji'),'report');
+  assert.equal(pendingWithdrawalTurn('Fedha zangu nimetoa bado pending'),'report');
+  assert.equal(pendingWithdrawalTurn('SMS haifiki kwa mpokeaji','pending_withdrawal_details'),undefined);
+  assert.equal(pendingWithdrawalTurn('Hela haifiki kwa muhusika'),undefined);
+});
