@@ -61,6 +61,11 @@ export function trafficAlertGuidance(say: Say, text = '') {
 
 export function trafficAlertFollowUp(text: string, previousReply: string, say: Say) {
   if (!trafficAlertTitle.test(previousReply) || !/\bLive clients\b/i.test(previousReply)) return;
+  if (/\b(?:kuna\s*)?(?:madhara|athari|hasara|hatari|risks?|harm|consequences?)\b|\b(?:nisipomzuia|nisipomblock|if i do not block|if i don.t block)\b/i.test(text) &&
+      !/\b(?:kununua|bei|price|router|umeme|betri|battery|invoice)\b/i.test(text)) {
+    return say('Si lazima umzuie kwa arifa hiyo pekee. Matumizi makubwa yanaweza kupunguza kasi kwa wengine kama uwezo wa mtandao umejaa. Kwenye *Live clients*, linganisha matumizi yake na kasi wanayopata wengine. Arifa peke yake haithibitishi kuwa anasambaza Wi-Fi.',
+      'You don’t need to block someone based on this alert alone. Heavy usage can slow others down if the connection is saturated. Compare their usage in *Live clients* with other guests’ speeds. The alert alone does not prove sharing.');
+  }
   if (/^(?:sawa[, ]+|so[, ]+|je[, ]+)?(?:ni(?:mu?)?\s*(?:block|zuie)|should i block (?:them|the client|this device))(?:\s+(?:mteja|huyu|huyo|hapo|mkuu|sasa))?[.!? ]*$/i.test(text.trim())) {
     return say('Kagua kwanza viashiria kwenye *Live clients* na uthibitishe kifaa kinachohusika. Ukiona kinakiuka masharti ya mtandao wako, unaweza kuamua kukizuia kulingana na masharti hayo.',
       'First check the indicators under *Live clients* and confirm which device is involved. If it violates your network rules, decide whether to block it under those rules.');

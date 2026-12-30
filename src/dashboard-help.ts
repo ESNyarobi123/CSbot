@@ -731,7 +731,7 @@ export function guestPaymentCheck(platform: string, say: (sw: string, en: string
 
 // WoteFy client binding is distinct from adopting an access point.
 export function bindingQuestion(text: string) {
-  return /\bbinding\b/i.test(text) && /\b(?:nini|nn|maana|inasaidia|inafanya|kazi|inatumika|what|mean|purpose|used for)\b/i.test(text) &&
+  return /\bbinding\b/i.test(text) && /\b(?:nini|nn|(?:ina|ina |i)?maana|inasaidia|inafanya|kazi|inatumika|what|mean|purpose|used for)\b/i.test(text) &&
     !/\b(?:ip binding|dhcp|arp|account binding)\b/i.test(text);
 }
 

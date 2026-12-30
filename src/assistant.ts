@@ -1127,6 +1127,23 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
         'I’ll ask the team to review your earlier messages here and follow up on the original issue.'),
         memory:{...quote,language},handoff:!quote.handoffPending || undefined,notify:true};
     }
+    if (!onlyDetect && !photo && lastReply?.direction==='outbound') {
+      const priorAlert = history.at(-3);
+      const alert = trafficAlertFollowUp(newest,lastReply.body,say) ??
+        (priorAlert?.direction==='outbound' && previousRequest &&
+         (!priorAlert.occurred_at || Date.now()-priorAlert.occurred_at.getTime()<1800000) &&
+         /\b(?:kumzuia|block|madhara|athari|kunamadhara|risk)\b/i.test(previousRequest) &&
+         /\b(?:picha|arifa|alert|screenshot|hiyo|image)\b/i.test(newest)
+          ? trafficAlertFollowUp(newest,priorAlert.body,say) : undefined);
+      if (alert) return {body:alert,memory:{...quote,language}};
+      if ((quote.support?.waitingFor==='check' || /online au offline|online or offline/i.test(lastReply.body)) &&
+          /\b(?:umeme|power|electricity)\b/i.test(newest) &&
+          /\b(?:ukirudi|ukija|ukiwaka|ukirejea|when (?:it|power) (?:returns|comes back))\b/i.test(newest) &&
+          !/[?？]|\b(?:betri|battery|solar|bei|nifanyeje)\b/i.test(newest) && !hardwareHazardOf(newest)) {
+        return {body:say('Sawa, tusubiri umeme urudi. Ukishajaribu, niambie ulichoona tuendelee pale tulipoishia.',
+          'Let’s wait for power to return. Once you’ve checked, tell me what you see and we’ll pick up from there.'),memory:{...quote,language}};
+      }
+    }
     const noService = /\bno\s+service\b/i;
     const recentService = previousRequest && (noService.test(previousRequest) || (lastReply?.direction === "outbound" && noService.test(lastReply.body))) &&
       (!prior?.occurred_at || Date.now()-prior.occurred_at.getTime()<30*60_000);
@@ -2482,7 +2499,9 @@ async function answer(
           return { body: scope, memory: { ...memory, language } };
         }
       }
-      if (reportsMissingInternet(newest) && !symptomOf(newest)) {
+      if ((reportsMissingInternet(newest) && !symptomOf(newest)) ||
+          (/\b(?:mi[ck]roti[ck]|router)\b/i.test(newest) && /\b(?:haishiki|haipati|no) (?:internet|intaneti)\b/i.test(newest) &&
+            !/\b(?:malipo|payment|vocha|voucher|portal)\b/i.test(newest))) {
         const instruction = say('Pole kwa kukosa intaneti. Je, tatizo lipo kwenye simu moja tu au kwa wateja wote kwenye Wi-Fi hiyo?',
           'Sorry about the loss of internet access. Is it affecting one phone or all customers on that Wi-Fi network?');
         memory.support = { system: supportSystem || memory.system || undefined, problem: newest.slice(0, 500),

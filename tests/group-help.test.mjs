@@ -919,3 +919,15 @@ test('resellers can reverse accidental guest blocks without sharing device detai
     assert.doesNotMatch(groupHelp('How do I unblock a WhatsApp account on my phone?',platform,false)??'',/Clients → Blocked/);
   }
 });
+
+test('group role and binding questions do not become generic troubleshooting',async()=>{
+  for(const platform of ['wotefy','lubfy']){
+    assert.match(groupHelp('Jaman huyu AI humu wanini?',platform,false)??'',/CSbot/);
+    assert.match(groupHelp('What does this bot do?',platform,false)??'',/CSbot/);
+  }
+  const text='binding inamaana gani msaada';
+  assert.match(groupHelp(text,'wotefy',false)??'',/Bypass/);
+  const g=new GroupDiscussion('wotefy');
+  g.record({id:'a',member:'m',text,seenAt:1000});
+  assert.match(await g.suggest({id:'b',member:'n',text:'Mie pia nataka nijue',seenAt:1100},'a',false,async()=>undefined)??'',/Bypass/);
+});

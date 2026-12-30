@@ -125,6 +125,13 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  if (/\b(?:huyu |hii )?(?:ai|csbot|bot)\b/i.test(text) &&
+      /\b(?:wa\s*nini|kazi (?:yake|yako|gani)|anafanya nini|unafanya nini|anasaidia nini|what (?:does|can|is).{0,32}(?:do|for))\b/i.test(text) &&
+      !/\b(?:bei|price|install|kutengeneza|build)\b/i.test(text)) {
+    const name = platform === 'wotefy' ? 'WoteFy' : 'LubFy';
+    return say(`Mimi ni CSbot. Humu nasaidia kueleza jinsi ya kutumia ${name} na kuchunguza changamoto za Wi-Fi, kama vocha kukataa. Unaweza kuuliza hapa bila kunitaja. Kwa taarifa za akaunti, tuandikie faraghani.`,
+      `I’m CSbot. I help explain ${name} features and troubleshoot Wi-Fi issues such as vouchers failing. You can ask without tagging me. Keep account details in private chat.`);
+  }
   if (chargeWords.test(text) && (takingMoney.test(text) || sellerFeeContext.test(text)) &&
       (question || /\b(?:sijaelewa|tofauti|mbali na|sio|nauliza|separate|is this|is it)\b/i.test(text)) &&
       !/\b(?:mteja|guest|customer|ukitoa|kila unapotoa)\b/i.test(text)) {
@@ -597,6 +604,11 @@ export class GroupDiscussion {
     const implicit = !quotedId && !/@\d+/.test(turn.text) && previous?.bot &&
       turn.seenAt - previous.seenAt < 120_000 ? previous : undefined;
     const botQuote = recent.find(line => line.bot && line.id === quotedId) ?? implicit;
+    if (text && this.platform === 'wotefy' && quotedId &&
+        /^(?:(?:mie|mimi|na mimi|nami) )?(?:pia )?(?:nataka kujua|nataka nijue|naomba kuelewa|me too|i also want to know)[.!? ]*$/i.test(text) &&
+        recent.some(line=>line.id===quotedId && !line.bot && bindingQuestion(line.text) && systemFrom(line.text)!=='lubfy')) {
+      return bindingHelp((sw,en)=>messageLanguage(text)==='en'?en:sw);
+    }
     const replyToBot = Boolean(quotedId && botQuote);
     const directReply = addressedBot || replyToBot;
     if (text && botQuote && botQuote.replyingTo===turn.member) {

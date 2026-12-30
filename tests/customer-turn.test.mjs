@@ -5493,3 +5493,23 @@ test('delayed funds without a transaction type asks which side first',async()=>{
     assert.equal(next.memory.dashboardQuestion,'pending_withdrawal_details');
   }
 });
+
+test('traffic warning risks stay tied to the screenshot across a missed clarification',async()=>{
+  const history=[{direction:'outbound',body:'Arifa ya *Heavy data use* kwenye WoteFy. Fungua *Live clients*.'}];
+  const first='Je kunamadhara bila kumzuia?';
+  assert.match((await say(first,{},history)).body,/kupunguza kasi/);
+  history.push({direction:'inbound',body:first},{direction:'outbound',body:'Unaweza kufafanua?'});
+  const next=await say('Kulingana na hiyo picha kuna madhara yoyote?',{},history);
+  assert.match(next.body,/Live clients/);
+  assert.doesNotMatch(next.body,/POS/);
+});
+
+test('a power cut pauses the network scope check until the reseller can try again',async()=>{
+  const issue='Microtik yangu leo haishiki internet kabsa toka asubuhi nikifungua simu inaandika connection failure';
+  const first=await say(issue);
+  assert.match(first.body,/simu moja/);
+  const paused=await say('Umeme umekatika, ngoja tusubiri ukirudi ntaingia nione',first.memory,[{direction:'inbound',body:issue},{direction:'outbound',body:first.body}]);
+  assert.match(paused.body,/umeme urudi/);
+  assert.equal(paused.memory.support.internetAccessCheck,true);
+  assert.match((await say('wote',paused.memory)).body,/WAN/);
+});
