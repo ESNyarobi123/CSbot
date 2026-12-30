@@ -5682,3 +5682,21 @@ test('a failed device and a request to move the existing system do not become ca
   const shop=await say('Nataka kununua kifaa kingine cha WiFi');
   assert.doesNotMatch(shop.body,/kuhamisha|dhamana/);
 });
+
+test('unverified access points retain the compatibility question across model and platform corrections',async()=>{
+  const a=await say('Habari, Naomba kuuliza huu mfumo wenu unaweza kusapot access point ya tenda (OAP 1200)');
+  assert.match(a.body,/OAP1200.*WoteFy.*LubFy/);
+  const b=await say('Huu mfumo wa Lubfy, unaweza kufanya kazi kwenye access point ya tenda AOP1200?',a.memory);
+  assert.match(b.body,/OAP1200.*AOP1200.*LubFy.*lebo/);
+  const ambiguous=await say('Firmware 1.2.3',structuredClone(b.memory));
+  assert.equal(ambiguous.handoff,undefined);
+  assert.match(ambiguous.body,/OAP1200.*AOP1200/);
+  const c=await say('OAP 1200',b.memory);
+  assert.match(c.body,/OAP1200.*LubFy.*Firmware/);
+  const d=await say('Firmware 1.2.3',c.memory);
+  assert.equal(d.handoff,true);
+  assert.match(d.memory.lastSupport.problem,/OAP1200.*1\.2\.3/);
+  const en=await say('Will my access point ZX-740 work with WoteFy?');
+  assert.match(en.body,/WoteFy.*ZX740/i);
+  for(const r of [a,b,c,d,en]) assert.doesNotMatch(r.body,/TZS|stock|CAT 6/);
+});

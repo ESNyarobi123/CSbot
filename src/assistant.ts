@@ -1,6 +1,6 @@
 import { convertedPrices } from './price-conversion.js';
 import { clientListExplanation, extraAccountTurn, appSupportTurn, asksWhichDevicesOnline, wotefySignupReply, wotefySignupTurn } from './app-support.js';
-import { apReplacement, extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
+import { unverifiedApFit, apReplacement, extraOmadaAccessPoint, installationGuide, networkEquipmentRoles, omadaCompatibilityTurn, sharedOmadaNetwork, ssidControls } from './installation-guide.js';
 import {
   asksPlanCapacity, asksSubscriptionInQuote, cableMeters, cableWords, checkOmadaExpansionCapacity, followsInstallationQuote, hardwareCableOrder, installationQuote, installationWords, omadaSubscriptionAnswer,
   omadaSubscriptionInquiry, quoteSupply, updateInstallationQuote,
@@ -1607,6 +1607,7 @@ async function answer(
     delete memory.system;
     delete memory.systemInUse;
     delete memory.billingChoicePending;
+    delete memory.apFit;
     delete memory.omadaCompatibility;
     delete memory.omadaBandChoicePending;
     delete memory.eap225MeshLabel;
@@ -3598,6 +3599,8 @@ async function answer(
     if (inUse) {
       memory.systemInUse = inUse;
     } else if (!memory.systemInUse) memory.systemInUse = confirmedSystemInHistory(history);
+    const previousApFit = memory.apFit;
+    delete memory.apFit;
     if (!photo && !quotationWords.test(newest)) {
       if (/\bcomfast\b/i.test(newest) &&
           /\b(?:vocha|vouchers?|hotspot|portal|billing)\b/i.test(newest) &&
@@ -3625,6 +3628,16 @@ async function answer(
         '“In stock” means the shop has the item available.') : '';
       if (fit || definition) return { body: [definition, fit?.body].filter(Boolean).join('\n\n'),
         memory: { ...memory, language: answerLanguage, omadaCompatibility: fit?.pending } };
+      const fitLanguage = memory.preferredLanguage ?? (/^(?:will|can|does|is)\s+(?:my|this|the|an?)\b/i.test(newest) ? 'en' : language);
+      const check = unverifiedApFit(newest, previousApFit, memory.systemInUse || memory.system,
+        (sw,en)=>fitLanguage === 'en' ? en : sw);
+      if (check?.firmware) {
+        const {system,model} = check.pending;
+        memory.lastSupport = {system,problem:`Hakiki uoanifu wa portal na AP ${model}, firmware ${check.firmware}`};
+        delete memory.support;
+        return {body:check.body,memory:{...memory,language},handoff:true,supportAlert:'handoff'};
+      }
+      if (check) return {body:check.body,memory:{...memory,language:fitLanguage,apFit:check.pending}};
     }
     const previousReply = [...history].reverse().find(line => line.direction === 'outbound')?.body ?? '';
     const paymentSystem = systemFrom(newest) || pendingPaymentHelp?.system || memory.systemInUse || memory.support?.system || memory.system || '';

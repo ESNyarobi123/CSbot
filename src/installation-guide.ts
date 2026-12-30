@@ -406,3 +406,42 @@ export function installationGuide(text: string, memory: Conversation['memory'], 
   if (model && firmware) delete memory.setup;
   return [title, say(sw, en), platformStep, next].filter(Boolean).join('\n\n');
 }
+
+// Unknown APs need a compatibility check before a product search or setup advice.
+export type ApFit = { model?: string; system?: System; confirm?: string };
+export function unverifiedApFit(text: string, prior: ApFit | undefined, fallback: System | undefined, say: Say) {
+  if (pricing.test(text) || familyOf(text) || emailOf(text) ||
+      /\b(?:stock|nunua|buy|offline|reset|picha|photo|password|pin|otp|serial|voucher code)\b/i.test(text)) return;
+  const explicit = systemFrom(text) || undefined;
+  const platformOnly = explicit && text.trim().split(/\s+/).length <= 3;
+  const ap = /\b(?:access\s*point|ap)\b/i.test(text);
+  const ask = asksCompatibility.test(text) || /\b(?:[iu]naweza kufanya kazi|(?:ku|ina|una)(?:sapot|support)i?|supports?)\b/i.test(text);
+  const code = /\b([a-z]{2,8})[ -]?(\d{2,5}[a-z]?)\b/i.exec(text);
+  const supplied = code && !/^(?:tzs|tsh|usd|mita|meter|wifi|mb|gb|sms)$/i.test(code[1]) ? (code[1]+code[2]).toUpperCase() : undefined;
+  const modelOnly = supplied && text.trim().split(/\s+/).length <= 4;
+  const firmware = firmwareOf(text);
+  const fresh = ask && (ap || supplied && explicit) && (explicit || /\b(?:mfumo|billing|portal|hotspot|vocha|vouchers?|system)\b/i.test(text));
+  if (!fresh && !(prior && (platformOnly || modelOnly || firmware && text.trim().split(/\s+/).length <= 4))) return;
+  const related = !fresh || !supplied || supplied.replace(/\D/g,'') === prior?.model?.replace(/\D/g,'');
+  const model = supplied || (related ? prior?.model : undefined);
+  const system = explicit || (related ? prior?.system : undefined) || fallback;
+  const pending: ApFit = {model,system};
+  const platform = system && systemLabel(system);
+  if (supplied && prior?.model && related && supplied !== prior.model && !prior.confirm) {
+    pending.confirm = prior.model;
+    return {pending,body:say(
+      `Ulitaja *${prior.model}* na sasa *${supplied}*. Ili tukague kama inaweza kufanya kazi na ${platform || 'mfumo'}, kwenye lebo imeandikwa ipi?`,
+      `You mentioned *${prior.model}* and now *${supplied}*. Which one is printed on the label so we can check compatibility with ${platform || 'the system'}?`)};
+  }
+  if (prior?.confirm && !supplied && !fresh) return {pending: {...prior,system},body:say(
+    `Tafadhali thibitisha modeli kwenye lebo kwanza. Ni *${prior.confirm}* au *${prior.model}*?`,
+    `Please confirm the label first. Is it *${prior.confirm}* or *${prior.model}*?`)};
+  if (!model) return {pending,body:say('Ni modeli gani kamili iliyoandikwa kwenye lebo ya access point yako?', 'What exact model is printed on your access point label?')};
+  if (!platform) return {pending,body:say(`Kwa *${model}*, unataka tukague kama inafanya kazi na WoteFy au LubFy?`,`Should we check *${model}* for WoteFy or LubFy?`)};
+  if (firmware) return {pending,firmware,body:say(
+    `Nimepeleka *${model}* yenye firmware ${firmware} kwa timu ihakiki kama inaweza kutumia portal ya ${platform}.`,
+    `I’ve asked support to check *${model}* with firmware ${firmware} for ${platform} portal compatibility.`)};
+  return {pending,body:say(
+    `Bado sijathibitisha kama *${model}* inaweza kutumia portal ya ${platform} moja kwa moja. Kwenye ukurasa wa taarifa za kifaa, *Firmware Version* inaonyesha toleo gani?`,
+    `I haven’t confirmed direct ${platform} portal support for *${model}*. What firmware version appears on the device information page?`)};
+}

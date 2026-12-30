@@ -33,6 +33,7 @@ export interface Conversation {
     wotefySignupPending?: true;
     extraAccountPending?: true;
     setup?: import('./installation-guide.js').SetupContext;
+    apFit?: import('./installation-guide.js').ApFit;
     omadaCompatibility?: import('./installation-guide.js').OmadaCompatibilityContext;
     omadaBandChoicePending?: SharedNetworkContext;
     eap225MeshLabel?: { model?: 'EAP225' | 'EAP225-Outdoor'; version?: string; awaitingSpacing?: true };
