@@ -8,7 +8,7 @@ import {
 } from './installation-quote.js';
 export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
-import { bindingFollowUp, bindingHelp, bindingQuestion, reportedCheckoutLimit, onlinePaymentMismatch, onlinePaymentGuide, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
+import { bindingFollowUp, bindingHelp, bindingQuestion, dashboardLesson, reportedCheckoutLimit, onlinePaymentMismatch, onlinePaymentGuide, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
 import { salesRankingTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
@@ -1155,6 +1155,10 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
           'Check one device without a matching payment. With mobile data off, can it open a website on that Wi-Fi without entering a voucher?') : body,
           memory:{...quote,language,dashboardQuestion:platform?undefined:'connected_clients_platform'}};
       }
+    }
+    if (!onlyDetect && !photo && !hardwareHazardOf(newest)) {
+      const lesson=dashboardLesson(newest,history,quote.systemInUse || quote.system || quote.support?.system || quote.lastSupport?.system || '',say);
+      if (lesson) return {body:lesson.body,memory:{...quote,language,system:lesson.system||quote.system}};
     }
     const noService = /\bno\s+service\b/i;
     const recentService = previousRequest && (noService.test(previousRequest) || (lastReply?.direction === "outbound" && noService.test(lastReply.body))) &&

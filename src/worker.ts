@@ -21,7 +21,7 @@ import {
 } from './store.js';
 import { asksAboutUnreadVoice, audioAllowed, pendingVoice, transcribe } from './voice.js';
 import { offerDiagnostic } from './support-diagnostics.js';
-import { reportedCheckoutLimit, onlinePaymentMismatch, passwordRecoveryIssue } from './dashboard-help.js';
+import { dashboardLesson, reportedCheckoutLimit, onlinePaymentMismatch, passwordRecoveryIssue } from './dashboard-help.js';
 import { acknowledgesCatalogWait, runCommercialRetry } from './commercial-retry.js';
 import { queueTurnFeedback, queueKnowledgeReview, queueUnansweredQuestion } from './learning.js';
 import { referencedPhotoIds, referencesImageContext, type IncomingPhoto } from './product-photo.js';
@@ -316,7 +316,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
       const asksAboutVoice = !hasPhoto && asksAboutUnreadVoice(newest, history);
       const pendingHazard = conversation.memory.handoffPending && update?.status !== 'resolved' &&
         hardwareHazardOf(conversation.memory.lastSupport?.problem ?? '');
-      const needsIndependentReply = Boolean(unansweredVoice || asksAboutVoice || hardwareHazardOf(newest, Boolean(pendingHazard)) || asksDirectCall(newest) || reportsUnansweredSupportCall(newest) ||
+      const needsIndependentReply = Boolean(!hasPhoto && dashboardLesson(newest,history,conversation.memory.systemInUse || conversation.memory.system || conversation.memory.support?.system || conversation.memory.lastSupport?.system || '',sw=>sw) || unansweredVoice || asksAboutVoice || hardwareHazardOf(newest, Boolean(pendingHazard)) || asksDirectCall(newest) || reportsUnansweredSupportCall(newest) ||
         asksForLocalLanguage(newest) || languagePreference(newest) || appSupportRequest(newest) || asksWhichDevicesOnline(newest) || wantsPaidGuestsOnline(newest) || wotefySignupTurn(newest, conversation.memory.wotefySignupPending) ||
         conversation.memory.dashboardQuestion === 'online_devices_platform' && supportSystemAnswer(newest));
       const previousTurn = history.at(-1);

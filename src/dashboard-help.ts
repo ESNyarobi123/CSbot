@@ -792,3 +792,36 @@ export function reportedCheckoutLimit(text:string,say:Say) {
   return say(`Kulingana na ujumbe uliouona, kiwango cha chini ni TZS ${amount}. Kama ujumbe unatokea wakati wa kulipia kifurushi cha bei ndogo, angalia kama kuna njia nyingine ya malipo inayokubali kiasi hicho. Ujumbe unatokea baada ya kuchagua mtandao wa malipo?`,
     `The message you saw indicates a TZS ${amount} minimum. If you’re buying a smaller package, check whether another listed method accepts that amount. Does the message appear after selecting the payment network?`);
 }
+
+// Only carry lesson choices across adjacent turns. A new support or sales
+// request must keep its normal routing even if a lesson was just offered.
+export function dashboardLesson(text:string, history:ReadonlyArray<{body:string;direction:string;occurred_at?:Date}>, known:System, say:Say) {
+  const training = /\b(?:mafunzo|tutorials?|walkthrough|training|nifundishe|teach me)\b/i;
+  const section = (line:string) => /\b(?:wal{1,2}et|pochi)\b/i.test(line) ? 'wallet' :
+    /\b(?:vocha|vouchers?)\b/i.test(line) ? 'voucher' : '';
+  const recent=history.slice(-8).filter(line=>line.direction==='inbound' &&
+    (!line.occurred_at || Date.now()-line.occurred_at.getTime()<3600000));
+  const previous=recent.at(-1)?.body??'';
+  const choice=/^(?:(?:na |tuanzie |anza na |kipengele cha |sehemu ya |the )*)(?:wal{1,2}et|pochi|vocha|vouchers?)(?: na kadhalika| kwanza| please| tu)?[.?! ]*$/i;
+  const priorLesson=training.test(previous);
+  const selecting=platformSelection(text) && (priorLesson || choice.test(previous) && training.test(recent.at(-2)?.body??''));
+  const follow=choice.test(text.trim()) && (priorLesson || platformSelection(previous) && training.test(recent.at(-2)?.body??''));
+  if (!selecting && !follow && !(training.test(text) &&
+      (section(text) || systemFrom(text) || /\b(?:mfumo|dashboard|billing|platform)\b/i.test(text) ||
+        priorLesson || (known && /^(?:sawa |ok )?(?:naomba |nikipata hata )?tutorial[.! ]*$/i.test(text.trim()))))) return;
+  if (/\d|\b(?:invoice|bei|price|pending|imepungua|limepungua|makato|refund|error|nimeshindwa|failed|missing|router|installation|kifaa|devices?|kwa simu|human|mhudumu|admin|otp|pin)\b/i.test(text)) return;
+  const system=systemFrom(text) || (priorLesson || follow ? systemFrom(previous) : '') || known;
+  const topic=section(text) || (selecting ? section(previous) : '');
+  if (!system) return {body:say('Unatumia WoteFy au LubFy? Nitakuongoza hatua kwa hatua hapa.', 'Are you using WoteFy or LubFy? I can walk you through it here.')};
+  if (topic==='voucher') return {system,body:dashboardHelp('voucher_creation',system,say,text)};
+  if (topic==='wallet') return {system,body:system==='wotefy' ? say(
+    'Kwenye WoteFy fungua *Withdrawals*. Hapo utaona sehemu tatu za Wallet.\n\n• *Available* — salio unaloweza kutoa.\n• *Total withdrawn* — jumla uliyokwisha kutoa.\n• *Lifetime earnings* — mapato yote tangu ulipoanza.\n\nKwa sasa angalia tu, huhitaji kutuma ombi la kutoa pesa.',
+    'Open *Withdrawals* in WoteFy. *Available* is what you can withdraw now, *Total withdrawn* is what you have taken out, and *Lifetime earnings* is what you have earned overall. No need to submit a request.') : say(
+    'Kwenye app ya LubFy fungua *Wallet*. *Available* ni salio unaloweza kutoa. *Pending* ni fedha zinazosubiri kukamilika. Chini ya *Withdrawals* utaona historia ya maombi ya kutoa pesa. Unaweza kuangalia bila kutuma ombi.',
+    'Open *Wallet* in the LubFy app. *Available* is what you can withdraw and *Pending* is still clearing. *Withdrawals* lists previous requests. You can check without submitting a request.')};
+  return {system,body:priorLesson ? say(
+    'Tuanze na mfano mmoja. Ukimpa mteja vocha, unatumia *Vouchers*. Ukihitaji kuona salio lako, unatumia *Wallet*. Tuanzie sehemu ipi?',
+    'Use *Vouchers* to issue a guest pass and *Wallet* to check your balance. Which would you like to try first?') : say(
+    `Tunaweza kujifunza ${systemLabel(system)} hapa hatua kwa hatua. Fungua dashibodi yako. Tuanzie kutengeneza vocha au kuangalia salio la Wallet?`,
+    `I can walk you through ${systemLabel(system)} here. Open your dashboard. Shall we start with creating vouchers or checking your wallet balance?`)};
+}

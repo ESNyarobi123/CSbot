@@ -5557,3 +5557,28 @@ test('balance reports retain the reseller platform across informal amount and ti
     assert.equal(reportedBalanceComparison(text),undefined);
   }
 });
+
+test('reseller training carries the chosen topic and platform across short follow-ups',async()=>{
+  let memory={system:'wotefy',preferredLanguage:'sw'};
+  const history=[];
+  for(const [body,expected] of [
+    ['Naitaji kupata mafunzo hata kidogo kuhusu huu mfumo iLi nisiwe na hofu',/WoteFy.*vocha.*Wallet/],
+    ['Sawa nikipata hata tutoriaL itapendeza',/Vouchers.*Wallet/],
+    ['KipengeLe cha waLLet na kadhaLika',/Withdrawals.*\n.*\n.*Available/],
+  ]){
+    const r=await say(body,memory,history);
+    assert.match(r.body,expected);
+    assert.equal(r.handoff,undefined);
+    history.push({direction:'inbound',body},{direction:'outbound',body:r.body});
+    memory=r.memory;
+  }
+  const first=await say('Naomba mafunzo ya wallet');
+  assert.match(first.body,/WoteFy au LubFy/);
+  const next=await say('LubFy',first.memory,[{direction:'inbound',body:'Naomba mafunzo ya wallet'},{direction:'outbound',body:first.body}]);
+  assert.match(next.body,/LubFy.*Pending/);
+  assert.doesNotMatch(next.body,/Lifetime earnings/);
+  const {dashboardLesson}=await import('../dist/dashboard-help.js');
+  for(const text of ['Wallet imepungua','Nahitaji mafunzo ya router','Naomba invoice','Jana salio 5000 leo 2000','Naomba admin anipe mafunzo ya mfumo'])
+    assert.equal(dashboardLesson(text,history,'wotefy',sw=>sw),undefined);
+  assert.equal(dashboardLesson('wallet',[{direction:'inbound',body:'mafunzo ya mfumo',occurred_at:new Date(0)}],'lubfy',sw=>sw),undefined);
+});
