@@ -275,10 +275,12 @@ class Session {
     const turn = { id, member: message.key.participantAlt ?? message.key.participant ?? id,
       text: body, seenAt: Date.now() };
     let text: string | undefined;
+    let imageSkip = 'image_without_supported_topic';
     let omitQuote = false;
     if (imageMessage) {
       const image = await this.readImage(imageMessage);
-      const raw = image ? await readLabel(image.bytes).catch(() => '') : '';
+      let ocrFailed = false;
+      const raw = image ? await readLabel(image.bytes).catch(() => { ocrFailed = true; return ''; }) : '';
       if (!groupScreenAllowed(raw, platform, caption)) {
         text = localControllerDiagnostic(raw, caption, platform);
         if (!text) return skip('excluded_screen');
@@ -296,6 +298,10 @@ class Session {
           : groupHelp(issue, platform, addressedBot);
       }
       const seen = !text && image && await understandImage({ mimetype: image.mimetype, base64: image.bytes.toString('base64') });
+      if (!image) imageSkip = 'image_download_unavailable';
+      else if (!text && !seen) imageSkip = ocrFailed ? 'image_ocr_failed_no_classification'
+        : raw.trim() ? 'image_text_unmatched_no_classification' : 'image_no_text_no_classification';
+      else if (seen && seen.confidence < 0.75) imageSkip = 'image_low_confidence';
       if (seen) {
         text = groupImageHelp(seen, caption, platform);
         // Retain only a verified category for follow-ups, never the model's summary.
@@ -333,7 +339,7 @@ class Session {
     if (!text) {
       const reason = quotedId && !replyToBot ? 'quoted_message_without_supported_contribution'
         : turn.text ? replyToBot ? 'no_supported_bot_follow_up' : 'no_supported_contribution'
-        : audioMessage ? 'voice_not_transcribed' : imageMessage ? 'image_without_supported_topic' : 'no_readable_content';
+        : audioMessage ? 'voice_not_transcribed' : imageMessage ? imageSkip : 'no_readable_content';
       const review = groupReviewExcerpts(turn.text, quotedExcerpt);
       log.info({ account: this.account.id, platform, reason, ...review, replyToBot }, 'WhatsApp help group message skipped');
       if (reason !== 'no_readable_content') {

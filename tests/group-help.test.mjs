@@ -1061,3 +1061,17 @@ test('a request for an answer recovers only the quoted question',async()=>{
   g.restoreBotQuote('b',answer,1200);
   assert.equal(await ask('Kuna majibu hapa?'),undefined);
 });
+
+test('AP status labels from OCR give a scoped answer without classifying counts or payments', async()=>{
+  const {groupScreenIssue}=await import('../dist/group-help.js');
+  for(const platform of ['wotefy','lubfy']){
+    for(const raw of ['AP - Offline','AP\nStatus: Offline','AP · Pending']){
+      const issue=groupScreenIssue(raw,platform);
+      assert.ok(issue);
+      assert.ok(groupHelp(issue,platform,false));
+    }
+    for(const raw of ['AP 0 offline','AP offline: 0','AP payments pending','Receipt AP offline','AP online']){
+      assert.equal(groupScreenIssue(raw,platform),undefined);
+    }
+  }
+});

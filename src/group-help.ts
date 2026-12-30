@@ -303,6 +303,9 @@ export function groupScreenIssue(raw: string, platform: GroupPlatform) {
   const system = systemFrom(text);
   if (!groupScreenAllowed(text, platform)) return;
   if (/\b(?:connected[, ]+without internet|connected[, ]+no internet(?: access)?|imeunganishwa bila intaneti)\b/i.test(text)) return 'Connected without internet';
+  // Match a status label, not an aggregate such as "AP 0 offline" or "AP payments pending".
+  const apStatus = /\bAP\b[\s:·—–-]*(?:status[\s:·—–-]*)?(offline|pending)\b(?!\s*(?:[:=]\s*)?0\b)/i.exec(text);
+  if (apStatus) return apStatus[1].toLowerCase() === 'offline' ? 'Router iko offline' : 'Kifaa kiko pending';
   if (/\b(?:router|device|access point|gateway|eap\d*)\b.{0,24}\boffline\b/i.test(text)) return 'Router iko offline';
   if (/\b(?:device|adoption|access point|eap\d*)\b.{0,20}\bpending\b/i.test(text)) return 'Kifaa kiko pending';
   if (/\b(?:wi-?fi|hotspot|captive)?\s*portal\b.{0,30}\b(?:error|failed|unavailable|not found)\b/i.test(text)) return 'Portal haifunguki';
