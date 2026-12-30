@@ -5711,6 +5711,10 @@ test('missing Sales tab and daily voucher revenue override checkout troubleshoot
   assert.doesNotMatch(c.body,/portal/);
   const d=await say('Nataka kuona mapato ya vocha kwa siku',c.memory);
   assert.notEqual(d.body,c.body);
+  const escalation=await say('Nataka kuona mapato ya vocha kwa siku',d.memory);
+  assert.equal(escalation.handoff,true);
+  assert.match(escalation.memory.lastSupport.problem,/mapato ya vocha/);
+  assert.equal(escalation.memory.lastSupport.system,'wotefy');
   const e=await say('Nataka kuona mapato ya vocha kwa siku');
   assert.match(e.body,/WoteFy au LubFy/);
   const f=await say('LubFy',e.memory);

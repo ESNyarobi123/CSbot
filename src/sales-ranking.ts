@@ -45,7 +45,7 @@ export function salesRankingTurn(text: string, pending: SalesRanking | undefined
     `In ${systemLabel(system)}, an authorized ${admin} can open *Milestone → Custom*, select the dates${periodEn}, and view *${section}*. The figures are available in the dashboard.`), metric].filter(Boolean).join(' ') };
 }
 
-export type SalesView = { system?: System; vouchers: boolean; explained?: boolean };
+export type SalesView = { system?: System; vouchers: boolean; explained?: boolean; askedMenu?: boolean };
 
 export function salesViewTurn(text: string, previous: SalesView | undefined, current: System | undefined, say: Say) {
   const explicit = systemFrom(text) || undefined;
@@ -63,9 +63,15 @@ export function salesViewTurn(text: string, previous: SalesView | undefined, cur
   if (!system) return {pending, body:say('Unataka kuangalia mauzo kwenye WoteFy au LubFy?', 'Do you want to check sales in WoteFy or LubFy?')};
   const repeat = previous?.explained && previous.system === system && previous.vouchers === pending.vouchers;
   pending.explained = true;
-  if (repeat && !/\b(?:web|browser|app)\b/i.test(text)) return {pending,body:say(
+  if (repeat && !/\b(?:web|browser|app)\b/i.test(text)) {
+    if (previous?.askedMenu) return {pending,needsHelp:true,body:say(
+      'Samahani kwa kukuzungusha. Nimeomba mhudumu akusaidie kupata ripoti hiyo. Ukipenda, tuma picha ya menyu ukiwa umeficha taarifa binafsi.',
+      'Sorry for going in circles. I’ve asked support to help you find the report. You can share a screenshot of the menu with private details hidden.')};
+    pending.askedMenu = true;
+    return {pending,body:say(
     'Umefikia sehemu gani? Niambie majina ya menyu unazoona sasa ili nikuelekeze hatua inayofuata.',
     'Which menu options can you see now? I can guide you from there.')};
+  }
   if (!pending.vouchers) {
     const appMenu = system === 'lubfy' ? 'Mauzo (Sales)' : 'Sales';
     const webMenu = system === 'lubfy' ? 'Analytics' : 'Revenue';

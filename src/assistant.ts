@@ -1687,6 +1687,13 @@ async function answer(
     delete memory.salesView;
     if (salesView) {
       delete memory.dashboardQuestion;
+      if (salesView.needsHelp) {
+        const {system,vouchers} = salesView.pending;
+        memory.lastSupport = {system,problem:vouchers ? 'Mteja anahitaji kuona mapato ya vocha kwa siku.' : 'Mteja haoni menyu ya mauzo.',
+          checkResult:'Maelekezo ya app na browser hayajatosha.'};
+        delete memory.support;
+        return {body:salesView.body,memory:{...memory,language},handoff:true,supportAlert:'handoff'};
+      }
       return {body:salesView.body,memory:{...memory,language,salesView:salesView.pending}};
     }
     const statusReply = !photo && memory.support?.waitingFor === 'check' &&
