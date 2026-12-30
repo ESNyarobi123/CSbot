@@ -965,3 +965,11 @@ test('bare amount questions require the right thread and never certify a peer ra
     assert.doesNotMatch(response,/3k|3,000|elfu/);
   }
 });
+
+test('a member reporting a previous exchange does not retrigger the embedded question',async()=>{
+  for(const text of ['Nimeuliza gharama za kutolea zipoje jibu ndo hilo hapo ☝🏻👆','I asked what the payout fee was and that was the answer.']){
+    assert.equal(groupHelp(text,'wotefy',false),undefined);
+    assert.equal(await new GroupDiscussion('wotefy').suggest({id:'f',member:'m',text,seenAt:100},undefined,false,async()=>assert.fail()),undefined);
+  }
+  assert.match(groupHelp('Nimeuliza gharama za kutolea zipoje jibu ndo hilo ila naomba ufafanue?', 'wotefy',false),/Fee/);
+});

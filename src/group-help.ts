@@ -142,13 +142,20 @@ const takingMoney = /\b(?:(?:na|ni(?:ki|na)|tu(?:na|ki)|ku|u(?:ki|na))toa\s+(?:h
 const sellerFeeContext = /\b(?:platform fee|ada ya (?:mfumo|huduma)|monthly (?:fee|plan)|mwisho wa mwez[i]?)\b/i;
 const chargeWords = /\b(?:fees?|ada|makato|gharama|charge)\b/i;
 
+// A member reporting a previous exchange is not asking the embedded question again.
+function recountsAnswer(text:string) {
+  return /\b(?:nimeuliza|niliuliza|aliuliza|tuliuliza|i asked|they asked)\b/i.test(text) &&
+    /\b(?:jibu (?:ndo|ndio|ndiyo|ni) (?:hili|hilo|lile)(?: hapo| hapa)?|ndio jibu (?:lake|hilo)|(?:this|that) (?:is|was) (?:the|their) (?:answer|reply))\b[\s.!\p{S}\p{M}]*$/iu.test(text) &&
+    !/\b(?:naomba|fafanua|sijaelewa|mbona|sielewi|please|explain|why)\b/i.test(text);
+}
+
 export function groupHelp(body: string, platform: GroupPlatform, addressedBot: boolean) {
   const text = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
   const problemReport = /\b(?:haifunguki|haiji|haionekani|haiconnect|haifanyi kazi|not working|doesn.t open)\b/i.test(text);
   const requestingAction = /\b(?:nataka|nahitaji|ningependa|i (?:want|need) to|we (?:want|need) to)\b/i.test(text);
   if (resolved.test(text) && !question && !addressedBot && !/\b(?:naomba|namna|how|where)\b/i.test(text)) return;
-  if (!publicGroupText(text)) return;
+  if (!publicGroupText(text) || recountsAnswer(text)) return;
   const statedSystem = systemFrom(text);
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
@@ -626,6 +633,7 @@ export class GroupDiscussion {
   async suggest(turn: GroupTurn, quotedId?: string, addressedBot = false, decide = deepseekJson) {
     if (this.isPeerAdvice(turn, quotedId, addressedBot)) return;
     const text = discussionText(turn.text);
+    if (text && recountsAnswer(text)) return;
     const statedSystem = text && systemFrom(text);
     if (statedSystem && statedSystem !== this.platform) return;
     const recent = this.turns.filter(line => line.seenAt >= turn.seenAt - contextAge && line.id !== turn.id);
