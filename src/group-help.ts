@@ -250,7 +250,7 @@ export function groupImageHelp(image: UnderstoodImage, caption: string, platform
   if (image.screenProblem === 'login_error') return messageLanguage(caption) === 'en'
     ? 'Does sign-in fail on the dashboard or the guest Wi-Fi page? Keep credentials private.'
     : 'Tatizo la kuingia linatokea kwenye dashboard au kwenye ukurasa wa Wi-Fi wa mteja? Usitume taarifa za kuingia hapa.';
-  const issue = image.screenProblem === 'device_offline' ? 'Router iko offline' : image.screenProblem === 'device_pending' ? 'Mbona kifaa kiko pending?' :
+  const issue = image.screenProblem === 'device_offline' ? (/\b(?:ap|access point|eap\d*)\b/i.test(caption) ? 'Access point iko offline' : 'Kifaa kiko offline') : image.screenProblem === 'device_pending' ? 'Mbona kifaa kiko pending?' :
     image.screenProblem === 'portal_error' ? 'Portal haifunguki, nifanyeje?' : undefined;
   if (!issue) return;
   const say = (sw: string, en: string) => messageLanguage(caption) === 'en' ? en : sw;
@@ -305,8 +305,12 @@ export function groupScreenIssue(raw: string, platform: GroupPlatform) {
   if (/\b(?:connected[, ]+without internet|connected[, ]+no internet(?: access)?|imeunganishwa bila intaneti)\b/i.test(text)) return 'Connected without internet';
   // Match a status label, not an aggregate such as "AP 0 offline" or "AP payments pending".
   const apStatus = /\bAP\b[\s:·—–-]*(?:status[\s:·—–-]*)?(offline|pending)\b(?!\s*(?:[:=]\s*)?0\b)/i.exec(text);
-  if (apStatus) return apStatus[1].toLowerCase() === 'offline' ? 'Router iko offline' : 'Kifaa kiko pending';
-  if (/\b(?:router|device|access point|gateway|eap\d*)\b.{0,24}\boffline\b/i.test(text)) return 'Router iko offline';
+  if (apStatus) return apStatus[1].toLowerCase() === 'offline' ? 'Access point iko offline' : 'Kifaa kiko pending';
+  const offline = /\b(router|device|access point|gateway|eap\d*)\b(.{0,24}?)\boffline\b(?!\s*[:=]?\s*0\b)/i.exec(text);
+  if (offline && !/\b0\s*$/.test(offline[2])) {
+    if (/^(?:access point|eap)/i.test(offline[1])) return 'Access point iko offline';
+    return /^router$/i.test(offline[1]) ? 'Router iko offline' : 'Kifaa kiko offline';
+  }
   if (/\b(?:device|adoption|access point|eap\d*)\b.{0,20}\bpending\b/i.test(text)) return 'Kifaa kiko pending';
   if (/\b(?:wi-?fi|hotspot|captive)?\s*portal\b.{0,30}\b(?:error|failed|unavailable|not found)\b/i.test(text)) return 'Portal haifunguki';
   if (system && /\b(?:login failed|invalid credentials|sign in failed)\b/i.test(text)) return 'Login failed';

@@ -817,6 +817,14 @@ export function firstSupportStep(
   if (symptom === 'trial') return say(
     `Kwa ${systemLabel(support.system)}, tuanze na ujumbe halisi baada ya kubonyeza Free Trial. Jaribu kwenye simu ambayo haijatumia trial ya Wi-Fi hiyo. Ikiwa inagoma hapo pia, inasema nini?`,
     `For ${systemLabel(support.system)}, let’s start with the exact message after tapping Free Trial. Try on a phone that hasn’t used that Wi-Fi’s trial. What does it say if it still fails?`);
+  if (symptom === 'offline' && support.system === 'lubfy' && !/\brouter\b/i.test(support.problem ?? '')) {
+    if (/\b(?:ap|access point|eap\d*)\b/i.test(support.problem ?? '')) return say(
+      'Angalia kama taa za AP zinawaka na kama waya wa mtandao umechomekwa vizuri. Kwenye LubFy, ni AP hiyo pekee iliyo Offline au vifaa vingine vya eneo hilo pia?',
+      'Check the AP lights and make sure its network cable is firmly connected. In LubFy, is only this AP offline or are other devices at that site offline too?');
+    return say(
+      'Kwenye LubFy, angalia kifaa kilionekana online mara ya mwisho lini. Ni kifaa gani kinaonyesha Offline?',
+      'In LubFy, check when the device was last online. Which device is showing Offline?');
+  }
   if (symptom === 'offline') return support.system === 'wotefy' ? say(
     'Kwa WoteFy, hakikisha kifaa kina umeme na uplink, kisha angalia status yake kwenye Omada Controller. Kinaonekana Offline huko pia, au kwenye WoteFy pekee?',
     'For WoteFy, check the device power and uplink, then look up its status in Omada Controller. Is it offline there too, or only in WoteFy?') : say(

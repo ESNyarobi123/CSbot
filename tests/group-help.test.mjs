@@ -1075,3 +1075,19 @@ test('AP status labels from OCR give a scoped answer without classifying counts 
     }
   }
 });
+
+test('LubFy offline reports retain device identity and avoid inferring a router from a screenshot',async()=>{
+  const {groupScreenIssue}=await import('../dist/group-help.js');
+  const screen=raw=>groupHelp(groupScreenIssue(raw,'lubfy'),'lubfy',false);
+  for(const raw of ['AP - Offline','Access point offline','EAP225 Offline']){
+    assert.match(screen(raw),/AP/);
+    assert.doesNotMatch(screen(raw),/WAN|router/i);
+  }
+  for(const raw of ['EAP225 iko offline','AP yangu iko offline']) assert.match(groupHelp(raw,'lubfy',false),/AP/);
+  assert.match(screen('Router offline'),/WAN/);
+  assert.doesNotMatch(screen('Device offline'),/WAN|router/i);
+  assert.equal(groupScreenIssue('Access point offline: 0','lubfy'),undefined);
+  const seen={kind:'error',screenProblem:'device_offline',confidence:0.95};
+  assert.match(groupImageHelp(seen,'AP yangu','lubfy'),/AP/);
+  assert.doesNotMatch(groupImageHelp(seen,'','lubfy'),/WAN|router/i);
+});

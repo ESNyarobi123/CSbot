@@ -260,7 +260,7 @@ export function symptomOf(text: string) {
   if (connectionReport && (guestConnection || signInPage.test(line) && /\bwi-?fi\b/i.test(line)) &&
       (failure.test(line) || /\b(?:inakuja (?:tena|hivyo|iv[y]?o|vile)|tatizo|shida|problem|doesn.t work|happens again)\b/i.test(line))) return 'voucher_stage_unknown';
   if (/\b(?:offline|kimepoteza connection|disconnected)\b/i.test(line) &&
-      /\b(?:device|router|kifaa|gateway|eap|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';
+      /\b(?:device|router|kifaa|gateway|ap|eap\d*|access point|mikrotik|cudy)\b/i.test(line)) return 'offline';
   if (/\b(?:router|kifaa|vifaa|access point|switch|eap|devices?)\b.{0,55}\b(?:haiwaki|hakiwaki|hakina umeme|no power|won.t power on|keeps? restarting|turns? on and off)\b/i.test(line)) return 'power';
   const cycling = powerCycle.exec(line);
   if (cycling) {
