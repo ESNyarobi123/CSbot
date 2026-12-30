@@ -167,6 +167,24 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
     return say(`Mimi ni CSbot. Humu nasaidia kueleza jinsi ya kutumia ${name} na kuchunguza changamoto za Wi-Fi, kama vocha kukataa. Unaweza kuuliza hapa bila kunitaja. Kwa taarifa za akaunti, tuandikie faraghani.`,
       `I’m CSbot. I help explain ${name} features and troubleshoot Wi-Fi issues such as vouchers failing. You can ask without tagging me. Keep account details in private chat.`);
   }
+  if (/\b(?:\w*toa (?:pesa|fedha|h?ela)|payout|cash out)\b/i.test(text) &&
+      /\b(?:(?:dakika|saa|siku|muda) (?:ngapi|gani)|inachukua muda|how (?:long|many minutes)|lini)\b/i.test(text) &&
+      !chargeWords.test(text)) return businessAdvice.payout_duration[language];
+  if (/\b(?:simu (?:za|ya) mkopo|financed phones?)\b/i.test(text) &&
+      /\b(?:kujiunga|kuingia|kuunganisha|join|connect|login|portal)\b/i.test(text) && (question || addressedBot || /\b(?:njia gani|zinasumbua|how|can.t)\b/i.test(text)))
+    return businessAdvice.guest_join_stage[/financed phones?/i.test(text)?'en':language];
+  if (/\b(?:aps?|access points?)\b/i.test(text) &&
+      /\b(?:zinaji|inaji|huji|zina|ina)?\s*(?:reset|reboot|restart)\w*\b/i.test(text) &&
+      /\b(?:mara|mfululizo|often|repeatedly|keeps?|constantly)\b/i.test(text) &&
+      !/\b(?:moshi|smoke|harufu|burning)\b/i.test(text)) return businessAdvice.ap_restart[/\b(?:my|keeps?|repeatedly)\b/i.test(text)?'en':language];
+  if (platform==='wotefy' && /\b(?:ofa|offer|giveaway)\b/i.test(text) && (question || requestingAction)) {
+    const cap=text.match(/\b([1-9]\d{0,4})\s*(mb|gb)\b/i);
+    if (cap && !/\b(?:sio|badala|not|daily|kila siku)\b/i.test(text)) {
+      const amount=cap[1]+' '+cap[2].toUpperCase();
+      return say(`Kwa ofa ya *${amount}* kwa kila mteja, tengeneza kifurushi tofauti kwenye *Packages*. Chagua *Data limit type → Total Data*, weka *Data limit* kuwa ${amount} na uhifadhi. Unataka kugawa vocha siku hiyo au ofa ijitokeze yenyewe?`,
+        `For *${amount}* per guest, create a separate package in *Packages*. Choose *Data limit type → Total Data*, set *Data limit* to ${amount} and save. Will you hand out vouchers or do you need scheduled activation?`);
+    }
+  }
   if (asksPayoutCost(text)) return payoutPreview(platform,language==='en');
   if (chargeWords.test(text) && (takingMoney.test(text) || sellerFeeContext.test(text)) &&
       (question || /\b(?:sijaelewa|tofauti|mbali na|sio|nauliza|separate|is this|is it)\b/i.test(text)) &&
@@ -299,6 +317,21 @@ function dailySalesAlert(platform:GroupPlatform,en:boolean) {
 }
 
 const businessAdvice = {
+  payout_duration: {
+    purpose: 'Time taken for a reseller payout, including how many minutes other operators wait. Never quote fees or promise completion times.',
+    sw: 'Sina muda maalumu uliothibitishwa wa pesa kufika. Kama tayari umetuma ombi, angalia hali yake kwenye historia ya kutoa pesa. Inaonyesha Pending au Completed?',
+    en: 'I don’t have a confirmed payout time. If you already submitted a request, check its status in your payout history. Does it show Pending or Completed?',
+  },
+  guest_join_stage: {
+    purpose: 'Guests cannot join on some phones, including financed devices. Distinguish Wi-Fi association from portal access before recommending alternatives.',
+    sw: 'Kwenye simu inayokwama, fungua mipangilio ya Wi-Fi na uangalie kama imeunganishwa. Ikiwa imeunganishwa, fungua kivinjari ujaribu kufungua tovuti. Simu inakataa kujiunga na Wi-Fi au ukurasa wa kuingiza vocha haufunguki?',
+    en: 'Check whether the affected phone shows Wi-Fi as connected. If connected, try opening a website in the browser. Does the phone fail to join Wi-Fi or does the voucher page fail to open?',
+  },
+  ap_restart: {
+    purpose: 'Access points keep rebooting or resetting themselves. Distinguish loss of configuration from restarting. Exclude requests for how to factory reset.',
+    sw: 'AP ikiwaka tena, jina la Wi-Fi na mipangilio vinabaki au vinafutika? Kama vinabaki, angalia kama AP zinazoathirika zinatumia switch moja ya PoE na kama zinakatika wakati mmoja. Usifanye factory reset kwa sasa.',
+    en: 'After the AP restarts, does it keep its Wi-Fi name and settings or lose them? If it keeps them, check whether the affected APs share a PoE switch and drop together. Avoid a factory reset for now.',
+  },
   daily_sales_alert: {
     purpose: 'Reseller is missing the daily sales summary or calls that report an SMS. Include short clarifications after a generic support question. Exclude per-payment receipts and peer suggestions.',
     sw: 'Unakosa muhtasari kwenye mfumo wenyewe au ni arifa ya simu tu haifiki?',
@@ -646,7 +679,7 @@ export class GroupDiscussion {
     this.turns = [...this.turns.filter(line => line.id !== id), { id, member: member ?? 'bot', text, seenAt: time, bot: !member }].slice(-10);
   }
 
-  async suggest(turn: GroupTurn, quotedId?: string, addressedBot = false, decide = deepseekJson) {
+  async suggest(turn: GroupTurn, quotedId?: string, addressedBot = false, decide = deepseekJson): Promise<string | undefined> {
     if (this.isPeerAdvice(turn, quotedId, addressedBot)) return;
     const text = discussionText(turn.text);
     if (text && recountsAnswer(text)) return;
@@ -729,6 +762,25 @@ export class GroupDiscussion {
       return correctionGuide(this.platform,/activated by voucher/i.test(botQuote.text),true,false);
     }
     const mentionOnly = /^\s*@\d+[?!. ]*\s*$/.test(turn.text);
+    const quotedRequest = quotedId && recent.find(line=>!line.bot && line.id===quotedId);
+    if (addressedBot && mentionOnly && quotedRequest) {
+      const subject=quotedRequest.text;
+      if (systemFrom(subject) && systemFrom(subject)!==this.platform) return;
+      const guide=groupHelp(subject,this.platform,true);
+      if (guide) return guide;
+      // Route the quoted question without importing unrelated speakers or reusing member identity.
+      const scoped=new GroupDiscussion(this.platform,this.memory);
+      return scoped.suggest({...turn,text:subject},undefined,true,decide);
+    }
+    if (text && /\b(?:ki(?:ng|g)(?:e)?re[sz]a|english|kiswahili)\b/i.test(text) &&
+        /\b(?:sijaambulia|sijaelewa|sielewi|tafsiri|nitafsirie|nielezee|kwa kiswahili)\b/i.test(text)) {
+      const original=quotedRequest ? quotedRequest.text : botQuote?.text;
+      const match=Object.values(businessAdvice).find(guide=>guide.en===original);
+      if (match) return match.sw;
+      return 'Naweza kueleza kwa Kiswahili. Nakili hapa sentensi ya Kiingereza inayokuchanganya, bila taarifa binafsi.';
+    }
+    if (text && quotedRequest && /\b(?:sio|si|not)\s*\d+\s*(?:mb|gb)\b/i.test(text) &&
+        /\d+\s*(?:mb|gb)\b/i.test(quotedRequest.text) && !/[?？]/.test(text)) return;
     const contact = text ? normalizedSmallTalk(text).replace(/[?!. ]+$/, '') : '';
     const withoutBotName = contact.replace(/^(?:csbot|bot)(?:[\s,:]+|$)|[\s,]+(?:csbot|bot)$/gi, '');
     const namedCheck = contact !== withoutBotName &&

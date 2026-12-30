@@ -998,3 +998,35 @@ test('requests for licence steps clarify the type, even without a question mark'
     assert.doesNotMatch(await ask('Mimi nimefanikiwa kupata leseni')??'',/kibali/);
   }
 });
+
+test('a tag on a quoted request answers its subject without borrowing the latest group topic',async()=>{
+  for(const platform of ['wotefy','lubfy']){
+    const g=new GroupDiscussion(platform);
+    const text='Simu za mkopo zinasumbua sana..Kuna njia gani nyingine ya hao watu kujiunga';
+    g.restoreQuote('q',text,1000,'guest');
+    g.record({id:'other',member:'another',text:'Gharama za kutolea zipoje',seenAt:1100});
+    const reply=await g.suggest({member:'helper',id:'r',seenAt:1200,text:'@1234567890'},'q',true,async()=>undefined);
+    assert.match(reply,/kujiunga na Wi-Fi.*vocha/);
+    assert.doesNotMatch(reply,/Nipo|Fee/);
+    assert.match(groupHelp(text,platform,false),/kivinjari/);
+    assert.match(groupHelp('Wawekezaji wenzangu hivi nyie mkiwa mnatoa pesa kwenye account zenu zinatumia dakika ngapi',platform,false),/muda maalumu/);
+    assert.match(groupHelp('My AP keeps restarting',platform,false),/PoE/);
+    assert.match(groupHelp('Ninashida moja kuna baadhi ya AP zinaji reset mara Kawa mara tatizo linasababishwa na nn?',platform,false),/mipangilio/);
+  }
+});
+
+test('offer setup respects units and a peer correction does not elicit business advice',async()=>{
+  const text='Nataka kuwapa ofa ya 50MB wateja wangu trh 1/1/2027 naseti vipi?';
+  const g=new GroupDiscussion('wotefy');
+  g.restoreQuote('q',text,1000,'owner');
+  assert.match(groupHelp(text,'wotefy',false),/Total Data.*50 MB/);
+  assert.equal(await g.suggest({member:'peer',text:'Mh 50mb sio 500mb',seenAt:1100,id:'a'},'q',false,async()=>assert.fail()),undefined);
+});
+
+test('Swahili clarification uses the matching English guide or asks for missing text',async()=>{
+  const g=new GroupDiscussion('wotefy');
+  const ask=()=>g.suggest({member:'m',id:'f',seenAt:2000,text:'Kigreza bosi, Sijaambulia kitu hapa'},'q',false,async()=>undefined);
+  assert.match(await ask(),/Nakili/);
+  g.restoreBotQuote('q',groupHelp('My AP keeps restarting','wotefy',false),1500);
+  assert.match(await ask(),/mipangilio/);
+});
