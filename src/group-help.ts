@@ -1,3 +1,4 @@
+import { salesViewTurn } from './sales-ranking.js';
 import {reusableTopics,type GroupMemory,type ReusableTopic} from './group-learning.js';
 import { z } from 'zod';
 import { controllerStatusReply, controllerLossAdvice, asksImageMeaning, connectionStatusScreen } from './product-photo.js';
@@ -160,6 +161,8 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  const salesView = salesViewTurn(text,undefined,platform,say);
+  if (salesView) return salesView.body;
   if (/\b(?:huyu |hii )?(?:ai|csbot|bot)\b/i.test(text) &&
       /\b(?:wa\s*nini|kazi (?:yake|yako|gani)|anafanya nini|unafanya nini|anasaidia nini|what (?:does|can|is).{0,32}(?:do|for))\b/i.test(text) &&
       !/\b(?:bei|price|install|kutengeneza|build)\b/i.test(text)) {

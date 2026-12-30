@@ -68,6 +68,7 @@ export interface Conversation {
     withdrawalReportedStatus?: 'Pending' | 'Completed' | 'CompletedNotReceived';
     withdrawalObservations?: { debited?: true; noSms?: true };
     commissionCheck?: { system?: 'wotefy' | 'lubfy'; requested?: true; contact?: 'phone' };
+    salesView?: import('./sales-ranking.js').SalesView;
     salesRanking?: import('./sales-ranking.js').SalesRanking;
     product?: { id: string; name: string };
     /** The device just discussed, which can differ from the one on the quote. */

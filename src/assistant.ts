@@ -10,7 +10,7 @@ export { cableMeters } from './installation-quote.js';
 import { deepseekJson } from './deepseek.js';
 import { bindingFollowUp, bindingHelp, bindingQuestion, dashboardLesson, reportedCheckoutLimit, onlinePaymentMismatch, onlinePaymentGuide, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic, dashboardTopics, deviceAddressFollowUp, deviceAddressHelp, guestAccessFollowUp, passwordRecoveryHelp, passwordRecoveryIssue, passwordScopeFromHistory, passwordSystemFor, pendingDashboardQuestion } from './dashboard-help.js';
 import { agentCommissionTurn, offeredCommissionCheck } from './agent-commission.js';
-import { salesRankingTurn } from './sales-ranking.js';
+import { salesRankingTurn, salesViewTurn } from './sales-ranking.js';
 import { choosesCurrentDocumentProduct, confirmsProforma, documentItemListPending, orderSummary, previewChangedProduct, quotationTurn, quotationWords, recoverProformaConfirmation, requestsDocumentItemList, requestsOrderPdf, revisesDocumentItemList, revisesIssuedProforma } from './quotation.js';
 import { standaloneLinkPrompt, openingGreeting, replyEligible, replyToLocationQuestion, unrelatedChat, type ReplyHistoryLine } from './reply-policy.js';
 import { asksAboutUnreadVoice } from './voice.js';
@@ -1682,6 +1682,13 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const salesView = !photo && salesViewTurn(newest, newSite ? undefined : memory.salesView,
+      memory.systemInUse || memory.system || memory.support?.system, say);
+    delete memory.salesView;
+    if (salesView) {
+      delete memory.dashboardQuestion;
+      return {body:salesView.body,memory:{...memory,language,salesView:salesView.pending}};
+    }
     const statusReply = !photo && memory.support?.waitingFor === 'check' &&
       controllerStatusReply(memory.support.checkInstruction, newest);
     if (statusReply && memory.support) return {body:statusReply,

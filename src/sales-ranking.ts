@@ -44,3 +44,46 @@ export function salesRankingTurn(text: string, pending: SalesRanking | undefined
     `Kwenye ${systemLabel(system)}, mwenye ruhusa ya ${admin} afungue *Milestone → Custom* na achague tarehe za kipindi${periodSw}. Orodha iko kwenye *${section}*. Takwimu zinaonekana ndani ya dashboard.`,
     `In ${systemLabel(system)}, an authorized ${admin} can open *Milestone → Custom*, select the dates${periodEn}, and view *${section}*. The figures are available in the dashboard.`), metric].filter(Boolean).join(' ') };
 }
+
+export type SalesView = { system?: System; vouchers: boolean; explained?: boolean };
+
+export function salesViewTurn(text: string, previous: SalesView | undefined, current: System | undefined, say: Say) {
+  const explicit = systemFrom(text) || undefined;
+  const sales = /\b(?:sales|mauzo|mapato|revenue|earnings)\b/i.test(text);
+  const vouchers = /\b(?:vocha|vouchers?)\b/i.test(text);
+  const missing = /\b(?:sio+n[ai]?|haionekani|siioni|sioni|can.t (?:see|find)|missing)\b/i.test(text);
+  const menu = /\b(?:kipenge[lr]e|sehemu|menu|tab|section|button|kwenye account|akaunti)\b/i.test(text);
+  const view = /\b(?:kuona|naonaje|kuangalia|naangaliaje|naangalia|nitaona|wapi|where|view|check|see|find|show)\b/i.test(text);
+  const follow = previous && (explicit && text.trim().split(/\s+/).length <= 3 ||
+    /^(?:kwenye |kwa |on |ni )?(?:app|web|browser|simu|vocha|vouchers?|leo|today|bado sioni)[.?! ]*$/i.test(text.trim()));
+  if (!follow && !(sales && (missing && menu || vouchers && view))) return;
+  if (/\b(?:error|resource was not found|permission|ruhusa|hitilafu|makadirio|projected|estimate|profit|faida|commission|kamisheni|top|bora|tofauti|hayalingani|mismatch)\b/i.test(text)) return;
+  const system = explicit || previous?.system || current;
+  const pending: SalesView = {system,vouchers:vouchers || !!previous?.vouchers};
+  if (!system) return {pending, body:say('Unataka kuangalia mauzo kwenye WoteFy au LubFy?', 'Do you want to check sales in WoteFy or LubFy?')};
+  const repeat = previous?.explained && previous.system === system && previous.vouchers === pending.vouchers;
+  pending.explained = true;
+  if (repeat && !/\b(?:web|browser|app)\b/i.test(text)) return {pending,body:say(
+    'Umefikia sehemu gani? Niambie majina ya menyu unazoona sasa ili nikuelekeze hatua inayofuata.',
+    'Which menu options can you see now? I can guide you from there.')};
+  if (!pending.vouchers) {
+    const appMenu = system === 'lubfy' ? 'Mauzo (Sales)' : 'Sales';
+    const webMenu = system === 'lubfy' ? 'Analytics' : 'Revenue';
+    return {pending,body:say(
+      `Kwenye app ya ${systemLabel(system)} tafuta *${appMenu}*. Kwenye browser fungua *${webMenu}*. Ni sehemu gani unayotafuta?`,
+      `In the ${systemLabel(system)} app, open *${appMenu}*. On the web, open *${webMenu}*. Which section are you looking for?`)};
+  }
+  if (system === 'lubfy') {
+    const web = say('Kwa vocha pekee, fungua *Analytics* kwenye browser ya LubFy, chagua tarehe kisha soma *Voucher* kwenye mgawanyo wa mapato.',
+      'For vouchers alone, open *Analytics* in the LubFy browser dashboard, select your date and read *Voucher* in the revenue breakdown.');
+    const app = say('Kwenye app ya LubFy, fungua *Mauzo (Sales) → Leo → Vocha*. Kiasi hicho kinajumuisha pia mauzo ya binding.',
+      'In the LubFy app, open *Sales → Today → Vouchers*. That figure includes binding sales.');
+    return {pending,body:/\b(?:web|browser)\b/i.test(text) ? web : app+'\n\n'+web};
+  }
+  const web = say(
+    'Kwenye browser ya WoteFy, fungua *Revenue → Voucher & binding cash*. Kwenye orodha, weka tarehe ileile ya kuanza na kumaliza, kisha soma kiasi cha *Voucher*.',
+    'On WoteFy web, open *Revenue → Voucher & binding cash*. In list view, set both dates to the same day and read the *Voucher* amount.');
+  const app = say('Kwenye app ya WoteFy, fungua *Sales → Today (Leo)*. Soma *Voucher* kwa mapato ya vocha za leo.',
+    'In the WoteFy app, open *Sales → Today*. Read *Voucher* for today’s voucher revenue.');
+  return {pending,body:/\b(?:web|browser)\b/i.test(text) ? web : /\bapp\b/i.test(text) ? app : app+'\n\n'+web};
+}

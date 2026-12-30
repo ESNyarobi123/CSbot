@@ -1091,3 +1091,9 @@ test('LubFy offline reports retain device identity and avoid inferring a router 
   assert.match(groupImageHelp(seen,'AP yangu','lubfy'),/AP/);
   assert.doesNotMatch(groupImageHelp(seen,'','lubfy'),/WAN|router/i);
 });
+
+test('daily voucher revenue is distinct from missing customers and depends on the platform',()=>{
+  const q='Nataka kuona mapato ya vocha kwa siku';
+  assert.match(groupHelp(q,'wotefy',false),/Revenue.*Voucher/);
+  assert.match(groupHelp(q,'lubfy',false),/Leo.*binding/);
+});

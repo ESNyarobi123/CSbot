@@ -5700,3 +5700,19 @@ test('unverified access points retain the compatibility question across model an
   assert.match(en.body,/WoteFy.*ZX740/i);
   for(const r of [a,b,c,d,en]) assert.doesNotMatch(r.body,/TZS|stock|CAT 6/);
 });
+
+test('missing Sales tab and daily voucher revenue override checkout troubleshooting',async()=>{
+  const a=await say('Vip mbona sioon sales kwenye account yang ya wotefy');
+  assert.match(a.body,/Sales.*Revenue/);
+  const b=await say('Sion kipengere cha sales',a.memory);
+  assert.notEqual(b.body,a.body);
+  const c=await say('Wanaona mimi sasa nataka kuona mapato ya siku kwenye vocha',{...b.memory,dashboardQuestion:'sales_step'});
+  assert.match(c.body,/Today.*Voucher.*Revenue.*tarehe/s);
+  assert.doesNotMatch(c.body,/portal/);
+  const d=await say('Nataka kuona mapato ya vocha kwa siku',c.memory);
+  assert.notEqual(d.body,c.body);
+  const e=await say('Nataka kuona mapato ya vocha kwa siku');
+  assert.match(e.body,/WoteFy au LubFy/);
+  const f=await say('LubFy',e.memory);
+  assert.match(f.body,/Leo.*Vocha.*binding/);
+});
