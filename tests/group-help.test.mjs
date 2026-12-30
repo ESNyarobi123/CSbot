@@ -931,3 +931,22 @@ test('group role and binding questions do not become generic troubleshooting',as
   g.record({id:'a',member:'m',text,seenAt:1000});
   assert.match(await g.suggest({id:'b',member:'n',text:'Mie pia nataka nijue',seenAt:1100},'a',false,async()=>undefined)??'',/Bypass/);
 });
+
+test('fee previews survive bot quote recovery without relaxing privacy for transaction data',async()=>{
+  const {discussionText,botDiscussionText}=await import('../dist/group-help.js');
+  for(const text of ['Gharama za kutolea zipoje','Kwahiyo kwamfano nikitoa laki 3 kwa mara moja wanakata bei gani','Nikitoa pesa nitakatwa kiasi gani?']){
+    const answer=groupHelp(text,'wotefy',false);
+    assert.match(answer,/Withdrawals.*Fee.*Total from wallet/);
+    assert.doesNotMatch(answer,/mpango|mwezi|3k|3,000|3000/);
+    assert.equal(discussionText(answer),undefined);
+    assert.equal(botDiscussionText(answer),answer);
+    assert.equal(botDiscussionText(answer+' OTP 123456'),undefined);
+    assert.doesNotMatch(groupHelp(text,'lubfy',false),/Total from wallet/);
+    const g=new GroupDiscussion('wotefy');
+    g.record({id:'a',text:answer,member:'bot',bot:true,seenAt:1000,replyingTo:'m'});
+    assert.equal(g.isBotReply('a',1100),true);
+    g.restoreBotQuote('b',answer,1200);
+    assert.equal(g.isBotReply('b',1300),true);
+  }
+  assert.equal(botDiscussionText('Withdrawals wallet 50000'),undefined);
+});

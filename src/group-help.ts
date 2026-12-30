@@ -110,6 +110,29 @@ function resellerFee(platform:GroupPlatform, payout:boolean, en:boolean) {
   return start+(en?'In Withdrawals, Fee is the charge for this withdrawal. Total from wallet includes both the amount you receive and the fee.'
     :'Kwenye Withdrawals, *Fee* ni gharama ya kutoa pesa mara hiyo. *Total from wallet* ni jumla ya kiasi utakachopokea na ada hiyo.');
 }
+function payoutPreview(platform:GroupPlatform,en:boolean) {
+  if (platform==='lubfy') return en
+    ? 'I can’t verify the charge for that amount here. Check the fee on your LubFy payout request before confirming.'
+    : 'Sina ada iliyothibitishwa kwa kiasi hicho. Angalia ada kwenye ombi la kutoa pesa la LubFy kabla ya kuthibitisha.';
+  return en
+    ? 'In *Withdrawals*, enter the amount you want to receive without confirming. If a charge applies, it appears as *Fee*. *Total from wallet* is the amount plus the fee.'
+    : 'Kwenye *Withdrawals*, andika kiasi unachotaka kupokea bila kuthibitisha. Kama kuna gharama, utaiona kwenye *Fee*. *Total from wallet* ni jumla itakayokatwa, yaani kiasi hicho pamoja na ada.';
+}
+
+function asksPayoutCost(text:string) {
+  return /\b(?:kutolea|(?:ni(?:ki|na)|tu(?:na|ki)|ku|na)toa|cash(?:ing)? out|payout)\b/i.test(text) &&
+    /\b(?:gharama|makato|ada|wanakata|watanikata|nitakatwa|fees?|charges?|how much)\b/i.test(text) &&
+    /[?？]|\b(?:gani|ngapi|zipoje|ikoje|kiasi gani|how much|what)\b/i.test(text) &&
+    !/\b(?:tofauti|mwezi|mpango|monthly|separate|vocha|voucher|mteja|customer|kifurushi|commission|kodi|risiti|kutoa huduma|kutoa vifaa|kutoa bidhaa)\b/i.test(text);
+}
+
+// Exact generated text only. Never exempt a member message or a dynamic suffix.
+const safeFeeReplies = new Set((['wotefy','lubfy'] as const).flatMap(platform=>
+  [true,false].flatMap(en=>[resellerFee(platform,true,en),payoutPreview(platform,en)])));
+export function botDiscussionText(value:string) {
+  return safeFeeReplies.has(value) ? value : discussionText(value);
+}
+
 const takingMoney = /\b(?:(?:na|ni(?:ki|na)|tu(?:na|ki)|ku|u(?:ki|na))toa\s+(?:h?ela|fedha|pesa)|cash(?:ing)? out|payout|withdrawing money)\b/i;
 const sellerFeeContext = /\b(?:platform fee|ada ya (?:mfumo|huduma)|monthly (?:fee|plan)|mwisho wa mwez[i]?)\b/i;
 const chargeWords = /\b(?:fees?|ada|makato|gharama|charge)\b/i;
@@ -132,6 +155,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
     return say(`Mimi ni CSbot. Humu nasaidia kueleza jinsi ya kutumia ${name} na kuchunguza changamoto za Wi-Fi, kama vocha kukataa. Unaweza kuuliza hapa bila kunitaja. Kwa taarifa za akaunti, tuandikie faraghani.`,
       `I’m CSbot. I help explain ${name} features and troubleshoot Wi-Fi issues such as vouchers failing. You can ask without tagging me. Keep account details in private chat.`);
   }
+  if (asksPayoutCost(text)) return payoutPreview(platform,language==='en');
   if (chargeWords.test(text) && (takingMoney.test(text) || sellerFeeContext.test(text)) &&
       (question || /\b(?:sijaelewa|tofauti|mbali na|sio|nauliza|separate|is this|is it)\b/i.test(text)) &&
       !/\b(?:mteja|guest|customer|ukitoa|kila unapotoa)\b/i.test(text)) {
@@ -522,7 +546,7 @@ export class GroupDiscussion {
   }
 
   record(turn: GroupTurn) {
-    const text = discussionText(turn.text);
+    const text = turn.bot ? botDiscussionText(turn.text) : discussionText(turn.text);
     if (!text) return;
     this.turns = this.turns.filter(line => line.seenAt >= turn.seenAt - contextAge && line.id !== turn.id);
     this.turns.push({ ...turn, text });
@@ -589,7 +613,7 @@ export class GroupDiscussion {
 
   restoreQuote(id: string, body: string, time: number, member?: string) {
     if (this.turns.some(line => line.id === id && line.seenAt >= time - contextAge && (member || line.bot))) return;
-    const text = discussionText(body);
+    const text = member ? discussionText(body) : botDiscussionText(body);
     if (!text) return;
     this.turns = [...this.turns.filter(line => line.id !== id), { id, member: member ?? 'bot', text, seenAt: time, bot: !member }].slice(-10);
   }
@@ -936,7 +960,9 @@ Approved topics: ${JSON.stringify(discussionTopics)}`,
     }
     if (result.topic === 'reseller_payout_fee' || result.topic === 'reseller_fee_scope' ||
         result.topic === 'checkout_fee' && (takingMoney.test(text) || sellerFeeContext.test(text))) {
-      const body=resellerFee(this.platform,takingMoney.test(text) || result.topic==='reseller_payout_fee',result.language==='en');
+      const body=result.topic==='reseller_payout_fee' && !/\b(?:tofauti|mpango|mwezi|monthly|separate|subscription)\b/i.test(text)
+        ? payoutPreview(this.platform,result.language==='en')
+        : resellerFee(this.platform,takingMoney.test(text) || result.topic==='reseller_payout_fee',result.language==='en');
       return body===botQuote?.text ? undefined : body;
     }
     if (result.topic === 'checkout_fee') {
