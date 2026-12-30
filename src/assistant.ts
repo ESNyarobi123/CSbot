@@ -25,7 +25,7 @@ import {
   asksForLocalLanguage, asksGuestCheckoutFee, missingGuestSignIn, accountQuestion, adEnquiry, confirmsSystemUse, conversationalReaction, customerAddress, customerProfile, deviceIdentificationPrompt, emailOf, emailPattern, guestAccessObservation, introducedName, isFarewell, languagePreference, messageLanguage, modelName, namesNewDevice, paidUsageFeedback, platformNotice, profitQuestion, regionQuestion, smallTalkOnly, smallTalkReply,
   addressAcquisitionFailed, referencesSupportScreenshot, rideShareReceipt, stripPromotionalNotice, stripRideShare, supportQuestion, symptomOf, systemFrom, systemLabel, usageCarryover, voucherCheckStage, wantsPaidGuestsOnline, wifiConnectedWithoutInternet,
 } from './customer-text.js';
-import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, repeatsSupportReceipt, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
+import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidSignInPrompt, paidSignInHelp, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, repeatsSupportReceipt, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
 import { asksManualApproval, gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
@@ -1163,6 +1163,22 @@ export async function customerTurn(...args: Parameters<typeof respond>): Promise
     if (!onlyDetect && !photo && (quote.handoffPending || quote.supportUpdate) && repeatsSupportReceipt(newest, history)) {
       const status=supportProgress(newest,quote,say,true);
       if (status) return {body:status,memory:{...quote,language,replyStatus:'answered'}};
+    }
+    if (!onlyDetect && !photo && paidSignInPrompt(newest) && !paidRejoinObservation(newest) && !hardwareHazardOf(newest)) {
+      const current=quote.support ?? (quote.handoffPending && quote.supportUpdate?.status!=='resolved' ? quote.lastSupport : undefined);
+      if (current && symptomOf(current.problem??'')==='paid_access_rejoin' &&
+          (!systemFrom(newest) || !current.system || systemFrom(newest)===current.system)) {
+        const body=paidSignInHelp(say);
+        if (!quote.support) return {body:supportProgress(newest,quote,say,true)??body,memory:{...quote,language}};
+        if (quote.support.checkInstruction===body && current.system) {
+          const lastSupport={problem:current.problem,system:current.system,email:current.email,evidenceMediaId:current.evidenceMediaId,
+            checkResult:'Simu inaendelea kuomba ruhusa ya kuingia baada ya malipo. Hali ya kifurushi haijathibitishwa.'};
+          return {body:say('Nimepeleka kwa timu taarifa kuwa simu bado inaomba kuingia baada ya malipo. Mteja asilipe tena wakati timu inakagua muunganisho wake.',
+            'I’ve sent the repeated sign-in prompt to support for review. Avoid paying again while the team checks the connection.'),
+            memory:{...quote,language,lastSupport,support:undefined},handoff:true,supportAlert:'handoff'};
+        }
+        return {body,memory:{...quote,language,support:{...quote.support,checkInstruction:body,waitingFor:'check'}}};
+      }
     }
     const noService = /\bno\s+service\b/i;
     const recentService = previousRequest && (noService.test(previousRequest) || (lastReply?.direction === "outbound" && noService.test(lastReply.body))) &&
@@ -4950,7 +4966,7 @@ async function answer(
     const explicitSystem = systemFrom(newest);
     let intakeState: NonNullable<Conversation['memory']['support']> = explicitSystem && carried?.system && explicitSystem !== carried.system
       ? { problem: carried.problem, waitingFor: carried.waitingFor === 'system' ? 'system' as const : undefined }
-      : { ...carried, system: carried?.system ?? memory.systemInUse };
+      : { ...carried, system: carried?.system ?? memory.systemInUse ?? (currentSymptom==='paid_access_rejoin' && !newSite ? memory.system : undefined) };
     if (recoveredReport && !intakeState.problem) intakeState = { ...intakeState, problem: recoveredReport, waitingFor: 'check' };
     const previousSymptom = symptomOf(intakeState.problem ?? '');
     const connectionReply = !photo && !newSite && (!currentSymptom || currentSymptom === 'intermittent_connection') &&
@@ -5038,8 +5054,8 @@ async function answer(
             'Nimepeleka taarifa ya makato yaliyorudiwa kwa timu. Subiri ukaguzi kabla ya kulipa tena. Ukiweza, tuma tarehe na kiasi cha kila muamala.',
             'I’ve sent the report of the repeated charge to the team. Wait for the review before paying again. If you can, send the date and amount of each transaction.')
             : say(
-              'Nimepeleka kwa timu taarifa kuwa portal iliomba malipo tena wakati kifurushi bado kilionekana *Active*. Subiri ukaguzi kabla ya kulipia tena. Ukiweza, tuma jina la site na muda ambao simu ilirudi.',
-              'I’ve told the team the portal requested payment again while the package still showed *Active*. Wait for the review before paying again. If you can, share the site name and when the phone rejoined.'),
+              'Nimepeleka kwa timu taarifa kuwa mteja amekwama kuingia wakati kifurushi bado kilionekana *Active*. Subiri ukaguzi kabla ya kulipia tena. Ukiweza, tuma jina la site na muda ambao tatizo lilitokea.',
+              'I’ve told the team the guest could not access the service while the package still showed *Active*. Wait for the review before paying again. If you can, share the site name and when the issue occurred.'),
           { handoff: true, supportAlert: observed === 'charged_twice' ? 'payment_review' : 'handoff' });
         }
       }

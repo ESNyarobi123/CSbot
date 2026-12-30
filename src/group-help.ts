@@ -5,7 +5,7 @@ import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { asksGuestCheckoutFee, earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { bindingFollowUp, bindingHelp, bindingQuestion, reportedCheckoutLimit, onlinePaymentMismatch, onlinePaymentGuide, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
-import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinObservation } from './support.js';
+import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinCheck, paidSignInPrompt, paidSignInHelp, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
@@ -237,6 +237,7 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
     return dashboardHelp(topic, platform, say, text);
   }
   const symptom = symptomOf(text);
+  if (symptom === 'paid_access_rejoin') return paidRejoinCheck(say);
   if (symptom === 'offline' || symptom === 'voucher_creation' || symptom === 'redirect' || symptom === 'device_pending' || symptom === 'wifi_join' ||
       symptom === 'intermittent_connection' || symptom === 'wifi_no_internet') {
     return firstSupportStep({ system: platform, problem: text }, say);
@@ -711,6 +712,19 @@ export class GroupDiscussion {
         /^(?:(?:mie|mimi|na mimi|nami) )?(?:pia )?(?:nataka kujua|nataka nijue|naomba kuelewa|me too|i also want to know)[.!? ]*$/i.test(text) &&
         recent.some(line=>line.id===quotedId && !line.bot && bindingQuestion(line.text) && systemFrom(line.text)!=='lubfy')) {
       return bindingHelp((sw,en)=>messageLanguage(text)==='en'?en:sw);
+    }
+    if (text && botQuote && (botQuote.replyingTo===turn.member || quotedId)) {
+      const en=botQuote.text===paidRejoinCheck((_,english)=>english) || botQuote.text===paidSignInHelp((_,english)=>english);
+      if (en || botQuote.text===paidRejoinCheck(sw=>sw) || botQuote.text===paidSignInHelp(sw=>sw)) {
+        if (paidSignInPrompt(text) && !paidRejoinObservation(text)) {
+          const answer=paidSignInHelp((sw,english)=>en?english:sw);
+          if (answer!==botQuote.text) return answer;
+          return en?'Please message us privately so support can check that phone session.':'Tuandikie inbox ili timu ikague muunganisho wa simu hiyo.';
+        }
+        if (paidRejoinObservation(text)==='active') return en
+          ? 'Avoid paying again. Message support privately so the team can compare the active package with the phone session.'
+          : 'Mteja asilipe tena. Tuandikie inbox ili timu ilinganishe kifurushi kilicho hai na muunganisho wa simu yake.';
+      }
     }
     const replyToBot = Boolean(quotedId && botQuote);
     const directReply = addressedBot || replyToBot;

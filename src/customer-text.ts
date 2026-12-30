@@ -178,7 +178,10 @@ export function symptomOf(text: string) {
   const returningGuest = /\b(?:aki(?:rudi|toka)|niki(?:rudi|toka)|waki(?:rudi|toka)|akirud|kurudi|amerudi|reconnect\w*|return(?:s|ed|ing)?|came back|join(?:s|ed)? again)\b/i.test(line);
   const askedToRepay = /\b(?:(?:(?:a|wa|ni|ku)?lip(?:a|ia|e|ie)|malipo|kutozwa)\s+tena|(?:pay|payment)\s+again|(?:asks?|prompts?|asked|prompted) .{0,20}(?:repay|pay again))\b/i.test(line);
   const hadPaid = /\b(?:ka(?:sha)?lip(?:a|ia)|(?:ni|a|wa|tu)(?:li|me)(?:sha)?lip(?:a|ia)|paid|previous payment|(?:vocha|voucher|kifurushi|package)\s+(?:(?:ya |was )?(?:awali|previous|active)|bado))\b/i.test(line);
-  if (returningGuest && askedToRepay && hadPaid && hotspotCheckout.test(line)) return 'paid_access_rejoin';
+  const runningSession = /\b(?:online|active|(?:muda|masaa|saa) (?:bado )?(?:yanaenda|unaenda|unaendelea|yanaendelea)|(?:time|timer) (?:is )?(?:still )?running)\b/i.test(line);
+  const prompt = askedToRepay || /\b(?:tena (?:a|wa|ni|ku)?lip(?:a|ia|e|ie)|(?:sign[ -]?in|authori[sz]ation|login) required)\b/i.test(line);
+  if (hadPaid && hotspotCheckout.test(line) && (returningGuest && askedToRepay ||
+      runningSession && prompt && !/\b(?:offline|not online|not active|refund|subscription|invoice)\b/i.test(line))) return 'paid_access_rejoin';
   if (/\b(?:vifurushi|kifurushi|packages?)\b/i.test(line) &&
       /\b(?:haihifadhi|havihifadhi|haijasave|nashindwa ku(?:hifadhi|hariri)|siwezi ku(?:hifadhi|hariri)|(?:won.t|doesn.t|can.t|cannot|unable to) (?:save|edit|update)|(?:save|update|edit) (?:fails?|shows an error))\b/i.test(line)) return 'package_edit';
   if (/\b(?:can.t|cannot|unable to|siwezi|nimeshindwa)\s+(?:ku[ -]?)?(?:add|sajili|ongeza|ingiza)\s+(?:(?:my|a|the|another|new|omada)\s+){0,3}(?:device|router|access?\s*point|AP|EAP|kifaa|vifaa)\b/i.test(line)) return 'device_enrollment';

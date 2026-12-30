@@ -5624,3 +5624,18 @@ test('pasting the most recent support receipt checks the existing case rather th
   assert.equal(repeatsSupportReceipt(body,[]),false);
   assert.equal(repeatsSupportReceipt(body,[...history,{direction:'outbound',body:body+' B'}]),false);
 });
+
+test('a paid guest with time still running and sign-in prompts is not assumed charged twice',async()=>{
+  const text='Mteja amelipia then inamuhtaji Tena alipia lakininpiah inamuonesha yupo online na masaa yanaenda';
+  const first=await say(text,{system:'wotefy',language:'sw'});
+  assert.match(first.body,/kifurushi cha awali.*Active/);
+  const prompt=await say('Sign in required akat amelipia',first.memory);
+  assert.match(prompt.body,/ruhusa.*Asilipe tena/);
+  assert.equal(prompt.handoff,undefined);
+  const repeat=await say('Authorization required',prompt.memory);
+  assert.equal(repeat.handoff,true);
+  assert.equal(repeat.memory.lastSupport.system,'wotefy');
+  assert.match(repeat.memory.lastSupport.checkResult,/haijathibitishwa/);
+  assert.equal(repeat.memory.lastSupport.problem,text);
+  assert.doesNotMatch((await say('Authorization required',{system:'wotefy'})).body,/Asilipe tena/);
+});

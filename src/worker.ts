@@ -1,6 +1,6 @@
 import { appSupportRequest, asksWhichDevicesOnline, wotefySignupTurn } from './app-support.js';
 import { asksNewCommercialQuestion, supportConfirmation } from './admin-support.js';
-import { pendingCaseName, pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, repeatsSupportReceipt, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
+import { pendingCaseName, pendingCasePlatform, asksHowToCheck, confirmsActivePlanDuringDeviceCheck, guestDevicePortalStep, guestPortalNavigation, handoffPrompt, hardwareHazardOf, paidSignInPrompt, paidRejoinObservation, pendingDeviceReply, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, requestsHumanReply, supportIntroductionOnly, repeatsSupportReceipt, supportProgress, supportResponseTime, supportSystemAnswer } from './support.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
@@ -345,7 +345,7 @@ const worker = new Worker<{ conversationId: string; firstMessage: string }>(name
         reportedBalanceComparison(newest, conversation.memory.paymentHelp?.kind === 'balance') ||
         conversation.memory.paymentHelp?.comparison && (balanceComparisonFollowUp(newest) || supportSystemAnswer(newest)) ||
         symptomOf(newest) === 'paid_access_rejoin' ||
-        !hasPhoto && symptomOf(conversation.memory.support?.problem ?? '') === 'paid_access_rejoin' && paidRejoinObservation(newest) ||
+        !hasPhoto && symptomOf(conversation.memory.support?.problem ?? '') === 'paid_access_rejoin' && (paidSignInPrompt(newest) || paidRejoinObservation(newest)) ||
         (!hasPhoto && voucherCheckoutObservation(newest, conversation.memory)) ||
         confirmsActivePlanDuringDeviceCheck(newest, conversation.memory.support) ||
         pendingWithdrawalTurn(newest, paymentContext, hasPhoto,

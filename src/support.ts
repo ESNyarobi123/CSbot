@@ -661,10 +661,20 @@ export function voucherPaymentPrompt(problem: string) {
     /\b(?:kulip(?:ia|a)|malipo|alip(?:e|ie)|pay|payment)\b/i.test(problem);
 }
 
-function paidRejoinCheck(say: Say) {
+export function paidRejoinCheck(say: Say) {
   return say(
-    'Kwa mteja aliyeshalipia, hakiki kifurushi cha awali kabla ya kulipia tena. Angalia hali ya kifurushi au kipindi cha matumizi kwenye mfumo wakati simu ileile iliporudi kwenye Wi-Fi ileile. Kinaonekana bado kiko *Active* au muda wake umeisha?',
-    'For a customer who already paid, check the original package before paying again. In the system, look at the package or session status when the same phone rejoined the same Wi-Fi. Does it still show *Active*, or has it expired?');
+    'Kwa mteja aliyeshalipia, hakiki kifurushi cha awali kabla ya kulipia tena. Angalia hali ya kifurushi cha simu hiyo kwenye mfumo. Kinaonekana bado kiko *Active* au muda wake umeisha?',
+    'For a customer who already paid, check the original package before paying again. Check the package or session status for that phone in the dashboard. Does it still show *Active*, or has it expired?');
+}
+
+export function paidSignInPrompt(text:string) {
+  return /\b(?:sign[ -]?in|authori[sz]ation|login) required\b/i.test(text) &&
+    !/\b(?:admin|dashboard|akaunti|account|password|router|controller|invoice|not required)\b/i.test(text);
+}
+
+export function paidSignInHelp(say:Say) {
+  return say('Ujumbe huo unaomba ruhusa ya kuingia kwenye mtandao. Hauonyeshi kuwa mteja amekatwa tena. Asilipe tena kwa sasa. Kwenye mfumo, kifurushi cha simu hiyo kinaonyesha *Active* au *Expired*?',
+    'That prompt asks for network sign-in and does not confirm a second charge. Avoid paying again for now. Does the package for that phone show *Active* or *Expired* in the dashboard?');
 }
 
 export function paidRejoinObservation(text: string) {

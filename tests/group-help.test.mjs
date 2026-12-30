@@ -1036,3 +1036,16 @@ test('group checkout limits use only the reported amount and client checks respe
   assert.match(groupHelp('Watu wako online lakini hakuna malipo','wotefy',false),/Live clients/);
   assert.match(groupHelp('Watu wako online lakini hakuna malipo','lubfy',false),/Trial/);
 });
+
+test('paid session sign-in follows the right group quote and keeps verification private',async()=>{
+  const text='A guest paid but sees sign in required while the timer is still running';
+  for(const platform of ['wotefy','lubfy']){
+    const g=new GroupDiscussion(platform);
+    const answer=groupHelp(text,platform,false);
+    assert.match(answer,/Active/);
+    g.restoreBotQuote('q',answer,1000);
+    const ask=text=>g.suggest({id:'a',member:'m',text,seenAt:1200},'q',true,async()=>undefined);
+    assert.match(await ask('Authorization required'),/second charge|amekatwa tena/);
+    assert.match(await ask('Active'),/privately|inbox/);
+  }
+});
