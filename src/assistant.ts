@@ -2490,6 +2490,43 @@ async function answer(
         'Our technical team will receive the report for review. Once you’re in a safe place, you can share the site name here.'),
         memory: { ...memory, language }, handoff: true, supportAlert: 'hardware_safety' };
     }
+    // A replacement for an existing site is not a request for catalogue alternatives.
+    const replacement = /\b(?:kifaa (?:kingine|kipya)|(?:another|new|replacement) (?:device|router|access point)|router (?:nyingine|mpya))\b/i.test(newest);
+    const choosing = !newSite && lastReply?.direction === 'outbound' &&
+      /kuhamisha mfumo.*dhamana|move your setup.*warranty replacement/i.test(lastReply.body);
+    const transfer = (choosing || replacement && /\b(?:mfumo|wotefy|lubfy|site|system|subscription)\b/i.test(newest)) &&
+      /(?:kuh?amish|nahamish|nihamish|hamish|\b(?:move|transfer|migrate)\b)/i.test(newest) &&
+      !/\b(?:salio|pesa|hela|balance|money|umiliki|ownership)\b/i.test(newest);
+    const broken = replacement && /\b(?:hitilafu|hitirafu|kimeharibika|hakifanyi kazi|faulty|broken)\b/i.test(newest) &&
+      /\b(?:kubadilish\w*|replace|swap)\b/i.test(newest);
+    const continued = !newSite && memory.support?.transferPending && supportSystemAnswer(newest);
+    const warranty = choosing && /\b(?:dhamana|warranty)\b/i.test(newest) && !transfer;
+    if (!photo && (transfer || continued || broken || warranty) && !priceWords.test(newest) && !quotationWords.test(newest)) {
+      const system = systemFrom(newest) || (!newSite && (memory.support?.system || memory.systemInUse || memory.system || memory.lastSupport?.system)) || undefined;
+      if (warranty) return {body:say(
+        'Timu itahitaji kukagua hitilafu na uthibitisho wa ununuzi kabla ya kuthibitisha dhamana. Kifaa ni modeli gani?',
+        'Support needs to review the fault and proof of purchase before confirming warranty coverage. What model is the device?'),
+        memory:{...memory,language,support:undefined,lastSupport:{system,problem:'Ombi la ukaguzi wa dhamana ya kifaa chenye hitilafu'}},
+        handoff:true,supportAlert:'handoff'};
+      if (broken && !transfer) return {body:say(
+        'Pole kwa hitilafu. Unataka kuhamisha mfumo wako kwenda kwenye kifaa ulicho nacho au unaulizia kubadilishiwa kifaa kwa dhamana?',
+        'Sorry about the fault. Do you want to move your setup to a device you already have, or ask about a warranty replacement?'),
+        memory:{...memory,language}};
+      const problem = continued ? memory.support?.problem : choosing
+        ? 'Kuhamisha mfumo kwenye kifaa kingine · ' + newest.slice(0, 240) : newest.slice(0, 320);
+      if (!system) return {body:say(
+        'Kabla ya kuhamisha mfumo kwenye kifaa kingine, tuhakiki kama kinaendana nao. Unatumia WoteFy au LubFy?',
+        'Before moving your setup, we need to check device compatibility. Are you using WoteFy or LubFy?'),
+        memory:{...memory,language,support:{problem,waitingFor:'system',transferPending:true}}};
+      const label = systemLabel(system);
+      memory.lastSupport = {system,problem};
+      delete memory.support;
+      delete memory.dashboardQuestion;
+      return {body:say(
+        `Timu ya ${label} itahitaji kuhakiki kama kifaa kingine kinaweza kutumika kwenye site yako. Usifute kifaa cha zamani bado. Nimepeleka ombi lako kwa timu. Kifaa kingine ni modeli gani?`,
+        `The ${label} team needs to check if the replacement can work at your site. Keep the old device registered for now. I’ve referred your request to support. What model is the replacement?`),
+        memory:{...memory,language},handoff:true,supportAlert:'handoff'};
+    }
     if (!photo && asksDirectCall(newest)) {
       return { body:say('Nimeelewa ungependa kuongea na mhudumu kwa simu. Sina namba ya simu iliyothibitishwa ya kukupa. Unaweza kuacha muda unaopatikana hapa WhatsApp ili timu ijue ombi lako.',
         'I understand you want to speak to support by phone. I don’t have a verified number to share. You can leave your preferred call time here on WhatsApp for the team.'),

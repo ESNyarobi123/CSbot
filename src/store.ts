@@ -116,6 +116,7 @@ export interface Conversation {
       appScope?: 'app' | 'device_setup_reminder';
       portalPreviewPending?: true;
       portalLinkPending?: true;
+      transferPending?: true;
       portalConnectivityCheck?: true;
       portalCheckClarified?: true;
       internetAccessCheck?: true;

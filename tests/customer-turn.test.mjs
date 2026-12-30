@@ -5659,3 +5659,26 @@ test('a continuing wallet loss is a new issue after an earlier guest checkout in
     assert.notEqual(reply.memory.support?.problem,old.problem);
   }
 });
+
+test('a failed device and a request to move the existing system do not become catalogue shopping',async()=>{
+  const first=await say('Habari nimegundua kimepata hitirafu je ? Naweza kubadilishiwa kwenye kifaa kingine',{systemInUse:'wotefy'});
+  assert.match(first.body,/kuhamisha.*dhamana/);
+  const history=[{direction:'outbound',body:first.body}];
+  const warranty=await say('Dhamana',structuredClone(first.memory),history);
+  assert.match(warranty.memory.lastSupport.problem,/dhamana/);
+  const short=await say('Ni kuhamisha tu',structuredClone(first.memory),history);
+  assert.match(short.memory.lastSupport.problem,/Kuhamisha mfumo/);
+  const q='Kifaa kingine ninacho swali ni kama inawezekanakuamishiwa mfumo wangu ulele';
+  const next=await say(q,first.memory);
+  assert.match(next.body,/WoteFy.*modeli/);
+  assert.equal(next.memory.lastSupport.problem,q);
+  assert.equal(next.handoff,true);
+  const move=await say('Can I transfer my site to a new router?');
+  assert.match(move.body,/WoteFy.*LubFy/);
+  const confirm=await say('LubFy',move.memory);
+  assert.equal(confirm.memory.lastSupport.system,'lubfy');
+  assert.match(confirm.memory.lastSupport.problem,/transfer my site/);
+  assert.equal(confirm.handoff,true);
+  const shop=await say('Nataka kununua kifaa kingine cha WiFi');
+  assert.doesNotMatch(shop.body,/kuhamisha|dhamana/);
+});
