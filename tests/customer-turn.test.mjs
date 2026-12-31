@@ -5741,3 +5741,22 @@ test('withdrawal before or after the amount noun keeps recipient follow-ups away
   assert.equal(pendingWithdrawalTurn('SMS haifiki kwa mpokeaji','pending_withdrawal_details'),undefined);
   assert.equal(pendingWithdrawalTurn('Hela haifiki kwa muhusika'),undefined);
 });
+
+test('seller balance deductions remain distinct from guest voucher checkout across name replies', async()=>{
+  const q='Some voucher sellers using the Lubfy system have reported that money has been deducted from their accounts. What is the problem?';
+  const r=await say(q);
+  assert.match(r.body,/LubFy.*Transactions/);
+  assert.doesNotMatch(r.body,/Snippe|voucher was not issued/);
+  for(const [memory,history] of [[r.memory,[]],[{language:'en'},[{direction:'inbound',body:q},{direction:'outbound',body:'Can you tell me which seller account this is about?'}]]]){
+    const next=await say('EXAMPLE',memory,history);
+    assert.equal(next.supportAlert,'payment_review');
+    assert.equal(next.memory.lastSupport.system,'lubfy');
+    assert.match(next.memory.lastSupport.checkResult,/EXAMPLE/);
+    assert.doesNotMatch(next.body,/EXAMPLE/);
+  }
+  const sw=await say('Wauzaji wa WoteFy wamekatwa pesa kwenye akaunti zao');
+  assert.match(sw.body,/Withdrawals/);
+  const {sellerReference,sellerBalanceReport}=await import('../dist/payment-help.js');
+  for(const t of ['OTP 123456','Asante','WoteFy','Nataka msaada','Hello']) assert.equal(sellerReference(t),undefined);
+  assert.equal(sellerBalanceReport('Guest account debited at checkout by a seller'),false);
+});

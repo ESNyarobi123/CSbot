@@ -27,7 +27,7 @@ import {
 } from './customer-text.js';
 import { joinObservation, voucherSalesMismatch, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, pendingCaseName, pendingCasePlatform, voucherPaymentPrompt, sellerAccessHelp, asksHowToCheck, asksNextSupportStep, asksSeparateSupportProcedure, confirmsActivePlanDuringDeviceCheck, connectivityScopeAnswer, connectivityScopeCheck, reportsMissingInternet, firstSupportStep, guestDevicePortalHelp, guestDevicePortalStep, guestPortalNavigation, guestPortalObservation, hardwareHazardOf, hardwareSafetyMessage, intermittentConnectionFollowup, paidSignInPrompt, paidSignInHelp, paidRejoinObservation, pendingDeviceFromHistory, pendingDeviceReply, portalOpenedManually, portalPreviewOpened, asksDirectCall, reportsUnansweredSupportCall, reportsWifiIssueAtDistance, requestsOmadaRecovery, restatesPortalProblem, somePhonesAffected, supportCheckHelp, supportCheckPending, supportFeedbackLanguage, supportIntake, supportIntroductionOnly, repeatsSupportReceipt, supportProgress, supportReceipt, supportResponseTime, supportSummary, supportSystemAnswer, wifiIssueAtDistanceCheck, wifiIssueAtDistanceObservation, wifiReachCheck, wifiReachReport, type SupportAlertStatus } from './support.js';
 import { customerResolvedIssue, supportConfirmation } from './admin-support.js';
-import { asksManualApproval, gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
+import { sellerBalanceReport, sellerReference, asksManualApproval, gatewayChange, guestDebitTurn, gatewaySetup, asksAboutPendingFunds, balanceComparisonFollowUp, balanceComparisonLabels, openWithdrawalCase, duplicatePaymentWithoutAccess, paidAccessStillMissing, paymentDetailsForReview, paymentDisputeDetails, asksWithdrawalHistory, paymentHelp, pendingFundsHelp, pendingStatusScreen, pendingWithdrawalTurn, reportedBalanceComparison, reportsPendingWithdrawal, reportsUnauthorizedPayment, voucherCheckoutContext, voucherCheckoutObservation, voucherPaymentStatus, withdrawalDestinationConcern, withdrawalFundsArrived, withdrawalScreenshotReply, withdrawalTrackingHelp } from './payment-help.js';
 import { extendCoverage, listedCapabilityQuestion, listedChoice, listedPosition, listedPositions, recommendListedAccessPoint } from './network-planning.js';
 // Kept exported here because the tests and the dashboard import them from the
 // conversation module; the definitions now live in customer-text.ts and support.ts.
@@ -1682,6 +1682,29 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const sellerPlatform = memory.sellerBalancePending || (previousRequest && sellerBalanceReport(previousRequest) &&
+      /which seller account|jina la muuzaji/i.test(lastReply?.body ?? '') && systemFrom(previousRequest));
+    delete memory.sellerBalancePending;
+    if (!photo && !newSite && sellerPlatform && !memory.handoffPending && !memory.documentRequest) {
+      const reference = sellerReference(newest);
+      if (reference) {
+        memory.lastSupport = {system:sellerPlatform,problem:'Taarifa ya kupungua kwa salio la muuzaji wa vocha.',
+          checkResult:'Jina lililotolewa kwa ufuatiliaji, halijathibitishwa: '+reference};
+        delete memory.support;
+        delete memory.dashboardQuestion;
+        return {body:say('Nimepeleka taarifa ya salio kwa timu ya malipo. Jina pekee halithibitishi akaunti. Muuzaji husika awasiliane nasi kwa faragha akiwa na tarehe na kiasi cha makato.',
+          'I’ve referred the reported deduction to the payments team. A name alone cannot verify an account. Please have the seller contact us privately with the date and amount.'),
+          memory:{...memory,language},handoff:true,supportAlert:'payment_review'};
+      }
+    }
+    const sellerSystem = systemFrom(newest) || memory.systemInUse || memory.system;
+    if (!photo && sellerSystem && sellerBalanceReport(newest) && !reportsUnauthorizedPayment(newest)) {
+      const view = sellerSystem === 'lubfy' ? '*Transactions*' : '*Withdrawals*';
+      return {body:say(
+        `Sababu ya kupungua kwa salio haiwezi kuthibitishwa bila kukagua miamala. Kila muuzaji aangalie tarehe na kiasi kwenye ${view} ya ${systemLabel(sellerSystem)}. Tuanzie jina la site au muuzaji mmoja. Usitume PIN au OTP.`,
+        `We need the transaction history to identify the cause. Each seller should check the date and amount in ${systemLabel(sellerSystem)} under ${view}. Which site or seller name should we start with? Please keep PINs and OTPs private.`),
+        memory:{...memory,language,sellerBalancePending:sellerSystem}};
+    }
     const salesView = !photo && salesViewTurn(newest, newSite ? undefined : memory.salesView,
       memory.systemInUse || memory.system || memory.support?.system, say);
     delete memory.salesView;

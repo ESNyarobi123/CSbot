@@ -647,3 +647,19 @@ export function guestDebitTurn(text: string, memory: Conversation['memory'], say
   memory.support = {...support, checkInstruction:body};
   return body;
 }
+
+// Distinguish an operator's balance from a guest paying for a voucher.
+export function sellerBalanceReport(text: string) {
+  return /\b(?:sellers?|resellers?|vendors?|wauzaji|muuzaji|mauzo ya wauzaji|mawakala|wakala)\b/i.test(text) &&
+    /\b(?:accounts?|wallets?|balances?|salio|akaunti?|pochi)\b/i.test(text) &&
+    /\b(?:deducted|debited|dropped|decreased|(?:wa|a|zi|i|li)(?:me|na|li)(?:katwa|punguzwa|pungua))\b/i.test(text) &&
+    !/\b(?:not (?:been )?(?:deducted|debited)|never deducted|withdraw\w*|kutoa|checkout|customer|guest|mteja|wateja|otp|pin)\b/i.test(text);
+}
+
+export function sellerReference(text: string) {
+  const value = text.trim().replace(/^(?:seller name|site name|jina la (?:site|muuzaji))\s*[:=]?\s+/i,'');
+  if (!/^[\p{L}][\p{L}.'’-]{1,28}(?: [\p{L}][\p{L}.'’-]{1,28}){0,2}$/u.test(value) ||
+      systemFrom(value) || /\b(?:hello|hi|thanks|yes|no|okay|ok|why|what|how|help|please|asante|habari|sawa|ndio|ndiyo|hapana|sijui|bado|nini|mbona|naomba|nataka|pin|otp|password|nenosiri|support)\b/i.test(value)) return;
+  if (value === text.trim() && !value.split(' ').every(word => /^\p{Lu}/u.test(word))) return;
+  return value;
+}

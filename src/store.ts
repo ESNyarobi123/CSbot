@@ -45,6 +45,7 @@ export interface Conversation {
     gatewaySetup?: string;
     gatewaySwitch?: { from: string; to: string; system?: 'wotefy' | 'lubfy'; confirm: boolean; checkingList?: boolean };
     paymentSettingsPending?: true;
+    sellerBalancePending?: 'wotefy' | 'lubfy';
     paymentHelp?: import('./payment-help.js').PaymentHelpContext;
     preferredName?: string;
     nameAddressedAt?: number;
