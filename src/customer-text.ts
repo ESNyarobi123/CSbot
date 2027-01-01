@@ -357,6 +357,8 @@ export function asksForLocalLanguage(text: string) {
 
 export function languagePreference(text: string): 'sw' | 'en' | undefined {
   const value = text.trim().replace(/[\p{S}\uFE0F]+$/u, '').trim();
+  const ability = /^(?:do you (?:know|speak|understand)|can you (?:understand|speak)|una(?:jua|elewa|ongea))\s+(kiswahili|swahili|english|kiingereza)[?!. ]*$/i.exec(value);
+  if (ability) return /swahili/i.test(ability[1]) ? 'sw' : 'en';
   const bare = bareLanguage.exec(value);
   const conversation = swLanguageChoice.exec(value) ?? enLanguageChoice.exec(value) ?? enStatedLanguage.exec(value);
   const requested = conversation && spokenLanguage.exec(value.slice(conversation[0].length));

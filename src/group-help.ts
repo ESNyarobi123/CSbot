@@ -6,7 +6,7 @@ import { deepseekJson } from './deepseek.js';
 import type { UnderstoodImage } from './brain.js';
 import { asksGuestCheckoutFee, earlyPackageDisconnect, messageLanguage, normalizedSmallTalk, symptomOf, systemFrom } from './customer-text.js';
 import { bindingFollowUp, bindingHelp, bindingQuestion, reportedCheckoutLimit, onlinePaymentMismatch, onlinePaymentGuide, asksGuestPaymentCheck, guestPaymentCheck, complimentaryVoucher, complimentaryVoucherHelp, dashboardHelp, dashboardTopic } from './dashboard-help.js';
-import { ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinCheck, paidSignInPrompt, paidSignInHelp, paidRejoinObservation } from './support.js';
+import { wifiReachCheck, wifiReachReport, ipScopeReply, connectivityScopeAnswer, connectivityScopeCheck, isolatedPhoneReport, asksReminderSetup, asksSessionNotification, sessionNotificationHelp, firstSupportStep, paidRejoinCheck, paidSignInPrompt, paidSignInHelp, paidRejoinObservation } from './support.js';
 
 export type GroupPlatform = 'wotefy' | 'lubfy';
 
@@ -161,6 +161,19 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
   if (statedSystem && statedSystem !== platform) return;
   const language = messageLanguage(text) ?? (/\bno (?:response|confirmation)\b/i.test(text) ? 'en' : 'sw');
   const say = (sw: string, en: string) => language === 'en' ? en : sw;
+  if (/\b(?:na|ne)no[ -]?station\s*m[25]\b/i.test(text) &&
+      /\b(?:access(?: point)? nzuri|inafaa|good (?:ap|access point)|can i use)\b/i.test(text)) {
+    return say('Unataka kuunganisha maeneo mawili au kusambaza Wi-Fi kwa simu? Kwa simu, ni muhimu kujua kama watumiaji wako upande mmoja au wamezunguka eneo lote.',
+      'Are you linking two locations or serving phones over Wi-Fi? For phones, are the users in one direction or spread around the site?');
+  }
+  if (wifiReachReport(text)) return wifiReachCheck(say);
+  if (/\b(?:mikrotik|routeros|microtick)\b/i.test(text) && /\b(?:speed limit|kikomo cha kasi)\b/i.test(text) &&
+      /\b(?:je|inafanya kazi|inawezekana|does|can|working)\b/i.test(text)) {
+    const scope = say('Unamaanisha kikomo cha kasi cha kifurushi au cha mteja mmoja?',
+      'Do you mean a speed limit on a package or on one client?');
+    return platform === 'wotefy' ? say('WoteFy hutumia Omada. Kwa MikroTik, unatumia LubFy au RouterOS moja kwa moja?',
+      'WoteFy uses Omada. For MikroTik, are you using LubFy or RouterOS directly?') : scope;
+  }
   const salesView = salesViewTurn(text,undefined,platform,say);
   if (salesView) return salesView.body;
   if (/\b(?:huyu |hii )?(?:ai|csbot|bot)\b/i.test(text) &&

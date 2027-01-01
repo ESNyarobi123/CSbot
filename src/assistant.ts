@@ -1682,6 +1682,44 @@ async function answer(
   if (!onlyDetect) {
     const language = memory.preferredLanguage ?? messageLanguage(newest) ?? memory.language ?? 'sw';
     const say = (sw: string, en: string) => language === 'en' ? en : sw;
+    const guestIp = /\bip\b/i.test(newest) &&
+      /\b(?:portal|vifurushi|packages|guest wi-?fi)\b/i.test(newest) &&
+      !/\b(?:admin|controller|static|binding|wan|dns|router|whitelist|allowlist)\b/i.test(newest);
+    if (!photo && guestIp) {
+      const system = systemFrom(newest) || memory.support?.system || memory.systemInUse || memory.system;
+      const guide = guestPortalNavigation('',system,say,true);
+      if (guide) {
+        const body = say('Kwa ukurasa wa vifurushi tumia kiungo cha portal cha site yako. ',
+          'For the packages page, use the guest portal link for your site. ') + guide.body;
+        return {body,memory:{...memory,language,dashboardQuestion:undefined,support:{system,problem:newest,
+          waitingFor:'check',checkInstruction:body,portalLinkPending:system?undefined:true}}};
+      }
+    }
+    const listedPlan = lastReply?.direction === 'outbound' &&
+      /^(?:Packages zinazopatikana kwa sasa|Currently available plans)/i.test(lastReply.body);
+    const subscription = memory.plan?.kind === 'subscription' && memory.system;
+    if (!photo && subscription && listedPlan) {
+      const choice = /^(?:(?:hiyo|hio|ile|ya|the|one|of|for|tzs|tsh|sh)\s+)*(\d[\d,]{2,10})(?:\s+(?:one|tu|mkuu))?[.! ]*$/i.exec(newest.trim());
+      if (choice) {
+        const amount = Number(choice[1].replaceAll(',',''));
+        const plans = await readPlans(subscription,'subscription').catch(()=>undefined);
+        const matches = plans?.items.filter(p=>p.price?.currency==='TZS' && p.price.amount===amount &&
+          /month|mwezi/i.test(p.billing_period ?? '') && lastReply.body.split('\n').some(line=>line.startsWith('• '+p.name+': '+money(p.price!)) && /MONTHLY|mwezi/i.test(line)));
+        if (matches?.length===1) {
+          const plan = matches[0];
+          return {body:say(`Mpango huo ni *${plan.name}*, ${money(plan.price!)} kwa mwezi. `,
+            `That is *${plan.name}*, ${money(plan.price!)} per month. `) + dashboardHelp('subscription_renewal',subscription,say),
+            memory:{...memory,language}};
+        }
+        return {body:say('Sijaweza kuthibitisha mpango mmoja kwa kiasi hicho. Unaona jina gani la mpango?',
+          'I could not verify a single plan at that amount. What plan name do you see?'),memory:{...memory,language}};
+      }
+    }
+    if (!photo && subscription && /\b(?:nisubiri|nitasubiri|wait until)\b/i.test(newest) &&
+        /\b(?:plan|mpango|subscription)\b/i.test(newest) && /\b(?:uishe|iishe|expires?|nitalipa)\b/i.test(newest)) {
+      return {body:say('Sawa, ukifika muda wa kulipa hakiki jina la mpango na kiasi kabla ya kuthibitisha.',
+        'Okay. When you renew, check the plan name and amount before confirming.'),memory:{...memory,language}};
+    }
     const sellerPlatform = memory.sellerBalancePending || (previousRequest && sellerBalanceReport(previousRequest) &&
       /which seller account|jina la muuzaji/i.test(lastReply?.body ?? '') && systemFrom(previousRequest));
     delete memory.sellerBalancePending;

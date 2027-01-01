@@ -5760,3 +5760,20 @@ test('seller balance deductions remain distinct from guest voucher checkout acro
   for(const t of ['OTP 123456','Asante','WoteFy','Nataka msaada','Hello']) assert.equal(sellerReference(t),undefined);
   assert.equal(sellerBalanceReport('Guest account debited at checkout by a seller'),false);
 });
+
+test('portal IP requests point to guest links rather than controller addresses',async()=>{
+  const a=await say('Msaada kuna simu inaconnect halafu haileti vifurushi naomba kama kuna IP unitumie');
+  assert.match(a.body,/WoteFy au LubFy/);
+  const b=await say('IP ya wotefy portal',a.memory);
+  assert.match(b.body,/Guest WiFi link/);
+  assert.doesNotMatch(b.body,/Inform URL/);
+  const c=await say('IP ya LubFy portal');
+  assert.match(c.body,/Open live portal/);
+});
+test('language capability after an English support link is not a ticket',async()=>{
+  const intro=await say('Hi SSDomada support, I need help with:');
+  const r=await say('Do you know swahili',intro.memory);
+  assert.equal(r.memory.preferredLanguage,'sw');
+  assert.equal(r.handoff,undefined);
+  assert.match((await say('Nataka nilipe plan yangu inaisha tar 3',{systemInUse:'lubfy'})).body,/Billing/);
+});

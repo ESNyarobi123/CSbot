@@ -676,3 +676,17 @@ test('a WoteFy quote for a non-Omada AP cannot silently include installation or 
   assert.equal(details.order,undefined);
   assert.equal(details.awaiting,undefined);
 });
+
+test('a quoted monthly subscription can be identified by verified price without opening the POS',async()=>{
+  const memory={system:'lubfy',plan:{kind:'subscription'}};
+  const chat={id:'playground',stage:'quoted',memory};
+  const history=[{direction:'outbound',body:'Packages zinazopatikana kwa sasa\n• LubFy Growth: TZS 15,000 · MONTHLY'}];
+  for(const text of ['Hiyo ya 15000','ile ya 15,000']){
+    const r=await customerTurn(client,chat,text,history);
+    assert.match(r.body,/LubFy Growth.*Billing/s);
+  }
+  const other=await customerTurn(client,chat,'Hiyo ya 25000',history);
+  assert.doesNotMatch(other.body,/LubFy Power/);
+  const wait=await customerTurn(client,chat,'Ok acha nisubiri muda Uishe plan itakuja nitalipa',history);
+  assert.doesNotMatch(wait.body,/MONTHLY/);
+});

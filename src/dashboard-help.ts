@@ -168,6 +168,7 @@ function speedTopic(text: string, pending?: DashboardQuestion): DashboardTopic |
 function subscriptionRenewal(text: string) {
   const account = accountPlan.test(text) || /\b(?:mfumo|billing (?:system|plan)|subscription)\b/i.test(text) || Boolean(systemFrom(text));
   if (!account || /\b(?:nimelipa|nimeshalipa|already paid|pending|vocha|vouchers?|guest (?:pass|plan|package)|(?:kifurushi|vifurushi) (?:vya|cha) (?:mteja|wateja)|router|access point|ufungaji|installation)\b/i.test(text)) return false;
+  if (/\b(?:nataka|nahitaji|naomba)\s+(?:ni|ku)lip(?:e|a|ie|ia)\b/i.test(text) && accountPlan.test(text)) return true;
   if (/\b(?:[iu]na|hu|[iu]ta)lip(?:iw|w)(?:aje|a (?:vipi|vp|je|namna gani))\b/i.test(text) &&
       !/\b(?:mteja|wateja|commission|kamisheni|wakala|withdrawal|payout)\b/i.test(text)) return true;
   return (paymentSteps.test(text) && payingPlan.test(text)) || renewalTerms.test(text) &&

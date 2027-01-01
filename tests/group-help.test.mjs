@@ -1097,3 +1097,16 @@ test('daily voucher revenue is distinct from missing customers and depends on th
   assert.match(groupHelp(q,'wotefy',false),/Revenue.*Voucher/);
   assert.match(groupHelp(q,'lubfy',false),/Leo.*binding/);
 });
+
+test('untagged reach reports and MikroTik limits distinguish equipment scope',()=>{
+  for(const p of ['wotefy','lubfy']){
+    assert.match(groupHelp('Wakuu mbona EAP 650 yangu haifiki ata mita 100 na eneo liko wazi',p,false),/jina la Wi-Fi/);
+    assert.match(groupHelp('WANAO TUMIA MIKROTIK JE SPEED LIMIT INAFANYA KAZI',p,false),p==='lubfy'?/kifurushi/:/RouterOS/);
+  }
+  assert.equal(groupHelp('mwenye eap 225 kuna 180k chapu','wotefy',false),undefined);
+});
+
+test('directional device advice establishes the intended use before suggesting a link',()=>{
+  assert.match(groupHelp('neno station m5 ni access nzuri kweli','wotefy',false),/maeneo mawili.*simu/);
+  assert.equal(groupHelp('NanoStation M5 inauzwa','lubfy',false),undefined);
+});
