@@ -29,7 +29,9 @@ export function withdrawalDestinationConcern(text: string) {
 }
 
 export function pendingWithdrawalTurn(text: string, question?: string, photo = false, completedPreviously = false) {
-  text = text.replace(/\bnk?metoa\b/gi, 'nimetoa').replace(/\b(?:ha|a)?ija(fika|ingia)\b/gi, 'haija$1');
+  text = text.replace(/\s+/g,' ').replace(/\b(zi|i)na\s*chukuwa\b/gi,'$1nachukua')
+    .replace(/\bnimewithdr[oa]w\b/gi,'nimefanya withdrawal')
+    .replace(/\bnk?metoa\b/gi, 'nimetoa').replace(/\b(?:ha|a)?ija(fika|ingia)\b/gi, 'haija$1');
   if (/\b(?:sms|otp|ujumbe)\s+(?:bado\s+)?haija(?:ingia|fika)\b|\bhaija(?:ingia|fika)\s+(?:sms|otp|ujumbe)\b/i.test(text)) return;
   if (/\b(?:nimetoa|nilitoa|nimeshatoa|tumetoa)\s+(?:pesa|fedha|salio|h?ela)\b/i.test(text) &&
       !/\b(?:sms|otp|ujumbe|mteja|mtu)\b/i.test(text)) {
@@ -44,16 +46,18 @@ export function pendingWithdrawalTurn(text: string, question?: string, photo = f
   if (/\bkutoa\s+(?:(?:hiyo|hizo|ile|zile) )?(?:pesa|fedha|h?ela)\b/i.test(text) &&
       /\b(?:imekaa|zimekaa|imekwama|zimekwama|imechelewa|zimechelewa)\b/i.test(text) &&
       /\b(?:m[u]?da mrefu|siku|tangu|bado)\b/i.test(text)) return 'report';
+  if (withdrawalDestinationConcern(text) && /\b(?:withdrawal|withdraw|nimetoa|nilitoa)\b/i.test(text)) return 'report';
   const missingCredit = /\bsijaona\s+(?:(?:pesa|fedha|h?era|h?ela)\b|(?:m[u]?amala|muhama)\s+wa\s+pesa\b)/i.test(text);
   const missingPayout = recipientMissing || /\b(?:sijapata (?:pesa|fedha|h?ela)|sijaipata|haifiki kwenye (?:cm|simu|laini))\b/i.test(text);
-  const late = missingPayout || /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|inachukua (?:muda|mda)|haijatoka|haijafika|haijaingia|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i.test(text) || missingCredit;
+  const late = missingPayout || /\b(?:inakawia|(?:i|zi|ya)nachelew[a-z]*|inakaa (?:muda|mda)|(?:i|zi)nachukua (?:muda|mda)|haijatoka|haijafika|haijaingia|h?azijaingia|sijapokea|hajapokea|delay\w*|tak(?:es?|ing) too long|hasn.t arrived|not received)\b/i.test(text) || missingCredit;
   const correctsPayment = /\b(?:si(?:o|yo) (?:kulipa|kulipia|malipo)|not (?:a |the )?(?:wi-?fi )?payment|not paying)\b/i;
   const reportedWithdrawal = payoutMention || /\b(?:ni|tu|a|wa)(?:me(?:sha)?|li|sha)\s*(?:toa\s+(?:pesa|fedha|salio|h?e[lr]a)|(?:fanya\s+)?withdraw(?:al)?|fanya\s+payout|omba\s+kutoa)\b|\bnm(?:e)?toa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nime|nili)ja[rl]ib(?:u)?\s+kutoa\s+(?:pesa|fedha|salio|h?e[lr]a)\b|\b(?:nilo|niliyo)\s+withdraw\b|\b(?:i|we) (?:(?:already )?withdrew|have (?:already )?withdrawn) (?:money|funds)\b|\b(?:i|we) (?:(?:have|already) )?(?:requested|submitted) (?:a |the |my |our )?(?:withdrawal|payout)\b/i.test(text);
   const notReceived = /\b(?:sijapokea|hajapokea|haija(?:fika|ingia|toka)|(?:haven.t|hasn.t|have not|has not|didn.t|did not) received?|(?:not|never) received|nothing (?:arrived|has arrived))\b/i;
   if ((ongoing || reportedWithdrawal || withdrawal.test(text)) && (notReceived.test(text) || missingCredit || missingPayout) &&
-      (completedPreviously && ongoing || /\b(?:completed|successful|imekamilika|yamekamilika)\b/i.test(text)) &&
-      !/\b(?:not completed|haijakamilika|bado pending|still pending)\b/i.test(text)) return 'completed_missing';
+      (completedPreviously && ongoing || /\b(?:completed?|successful|imekamilika|yamekamilika)\b/i.test(text)) &&
+      !/\b(?:not completed?|haijakamilika|bado pending|still pending)\b/i.test(text)) return 'completed_missing';
   const timing = /\b(?:naweza kupata|nitapata|nitapokea|inafika lini|itafika|itatoka|itatimia|lini|when (?:will|can|should)|how long|will (?:it|the (?:withdrawal|payout)) (?:arrive|reach|come through)|(?:can|will) i (?:get|receive))\b/i;
+  if (withdrawal.test(text) && pendingFunds.test(text) && /\bhow long\b/i.test(text)) return 'timing';
   if ((reportedWithdrawal || ongoing) && timing.test(text) && !correctsPayment.test(text)) return 'timing';
   if (reportedWithdrawal && /\b(?:nahitaji|nataka)\b.{0,45}\b(?:pesa|fedha|ela)\b.{0,45}\b(?:iingie|ziingie|ifike|zifikie)\b/i.test(text)) return 'urgent';
   if ((reportedWithdrawal || withdrawal.test(text) || ongoing) && (late || pendingFunds.test(text)) &&
@@ -99,6 +103,9 @@ export function withdrawalTrackingHelp(system: ReturnType<typeof systemFrom>, sa
   if (kind === 'completed_status') return say(
     'Umeona *Completed* kwenye ombi. Je, fedha zinaonekana kwenye akaunti au huduma ya simu ulikochagua kuzipokea?',
     'You’re seeing *Completed* on the request. Are the funds visible in the account or mobile money service you selected?');
+  if (kind === 'timing' && alreadyPending) return say(
+    'Sina muda uliothibitishwa wa kukamilika kwa ombi la *Pending*. Tuma tarehe na kiasi cha ombi ili timu ifuatilie.',
+    'I can’t confirm when the *Pending* withdrawal will finish. Send the request date and amount so the team can trace it.');
   if (kind === 'delay_question' && alreadyPending) return say(
     `Ombi bado linaonyesha *Pending*. Hali hiyo pekee haituelezi chanzo cha kuchelewa. Tuma tarehe na kiasi kama vinavyoonekana kwenye ${section}, ili timu ikague ombi husika.`,
     `You’re seeing *Pending*. That status alone doesn’t tell us why it’s delayed. Send the date and amount shown in ${section} so the team can check the request.`);

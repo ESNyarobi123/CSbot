@@ -5777,3 +5777,21 @@ test('language capability after an English support link is not a ticket',async()
   assert.equal(r.handoff,undefined);
   assert.match((await say('Nataka nilipe plan yangu inaisha tar 3',{systemInUse:'lubfy'})).body,/Billing/);
 });
+
+test('payout completion, delays, wrong recipient and response time retain their distinct meanings',async()=>{
+  const state={systemInUse:'lubfy'};
+  const r=await say('The withdraw money it says complete but I did not receive the money',{...state});
+  assert.equal(r.memory.withdrawalReportedStatus,'CompletedNotReceived');
+  const inquiry=await say('The transaction it says complete but I did not receive the money',{...state});
+  assert.match(inquiry.body,/withdrawal.*customer payment/i);
+  for(const text of ['Mbona nikitoa ela zina chukuwa muda kufika','Nikitoa hela inachukuwa muda muamala kufika kwenye laini yangu']){
+    assert.equal((await say(text,{...state})).memory.dashboardQuestion,'pending_withdrawal_details');
+  }
+  const wrong=await say('Habari nimewithdrow money kwa namba isiyo sahihi naomba msiitume huko kwingine',{...state});
+  assert.equal(wrong.memory.withdrawalDestinationConcern,true);
+  assert.match(wrong.body,/Siwezi kusimamisha/);
+  const timing=await say('How long does it take for u to to sort out a pending withdrawal transaction??!',{...state});
+  assert.match(timing.body,/Pending.*date and amount/i);
+  const eta=await say('When will I get the answers?',{handoffPending:true,lastSupport:{system:'lubfy',problem:'withdrawal'}});
+  assert.match(eta.body,/confirmed response time/);
+});

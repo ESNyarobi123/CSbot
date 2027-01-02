@@ -3014,6 +3014,13 @@ async function answer(
     }
     let withdrawalStatus = pendingWithdrawalTurn(newest, pendingDashboard, Boolean(photo),
       withdrawalReportedStatus === 'Completed' || withdrawalReportedStatus === 'CompletedNotReceived');
+    if (!withdrawalStatus && !pendingDashboard && !openPayout &&
+        /\b(?:transaction|money|funds)\b/i.test(newest) && /\b(?:did not|didn.t|haven.t|have not) receive(?:d)?\b/i.test(newest) &&
+        !/\b(?:sms|otp|voucher|receipt|code|email)\b/i.test(newest)) {
+      return {body:say('Hujaona pesa baada ya kutoa kwenye mfumo au unasubiri malipo ya mteja?',
+        'Was the missing money a withdrawal from your account or a customer payment you expected to receive?'),
+        memory:{...memory,language,missingCreditKindPending:true}};
+    }
     if (!photo && !unexpectedPayment && !withdrawalStatus && !pendingDashboard && !openPayout) {
       const line = newest.trim().replace(/[.! ]+$/, '');
       const debited = /\b(?:nimekatwa|nmekatwa|zimekatwa|imekatwa|imenikata)\b/i.test(line);
@@ -3320,11 +3327,14 @@ async function answer(
         memory.withdrawalReportedStatus = withdrawalStatus === 'completed_missing' ? 'CompletedNotReceived'
           : withdrawalStatus === 'completed_status' ? 'Completed'
           : withdrawalStatus === 'pending_status' || priorWithdrawalPending ||
-            withdrawalStatus === 'delay_question' && /\bpending\b/i.test(newest) ||
+            (withdrawalStatus === 'delay_question' || withdrawalStatus === 'timing') && /\bpending\b/i.test(newest) ||
             withdrawalStatus === 'report' && reportsPendingWithdrawal(newest)
             ? 'Pending' : withdrawalReportedStatus;
         if (withdrawalStatus === 'debit_confirmed' || withdrawalStatus === 'no_receipt' || destinationConcern && withdrawalStatus === 'report') {
-          const acknowledgment = withdrawalStatus === 'debit_confirmed' ? say(
+          const acknowledgment = destinationConcern && /\b(?:namba isiyo sahihi|wrong (?:recipient|number))\b/i.test(newest)
+            ? say('Umetaja namba isiyo sahihi. Siwezi kusimamisha muamala hapa. Wasiliana na timu ya malipo haraka ili ihakiki hali ya ombi. ',
+              'You reported an incorrect recipient. I cannot stop the transfer here. Contact payments support promptly to check the request. ')
+            : withdrawalStatus === 'debit_confirmed' ? say(
             'Nimeandika kuwa salio limekatwa. ', 'I’ve noted that your balance was debited. ') : withdrawalStatus === 'no_receipt' ? say(
             'Nimeandika kuwa hukupata SMS. ', 'I’ve noted that no SMS arrived. ') : '';
           return { body: acknowledgment + say(

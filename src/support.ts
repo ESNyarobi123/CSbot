@@ -199,7 +199,7 @@ export function supportResponseTime(text: string, memory: Conversation['memory']
   const asksTeamTime = /^(?:(?:(?:kwa|mpaka|hadi|itachukua|baada ya) )?muda gani|(?:mpaka |hadi )?lini|how long(?: will it take)?|when)(?:\s+(?:mkuu|boss|kaka|tafadhali|please))?[.!? ]*$/i.test(timingText);
   const followsSupport = /^(?:\*Ombi lako la msaada limepokelewa\*|\*Your support request has been received\*|Ombi lako lipo kwenye foleni ya timu\.|Your request is in the support queue\.|Sina muda uliothibitishwa wa timu|I don’t have a confirmed response time)/i.test(previousReply ?? '');
   const asksExplicitly = /\b(?:muda gani|lini|how long|when)\b/i.test(timingText) &&
-    /\b(?:timu (?:itanijibu|itajibu|itanisaidia)|mta(?:nijibu|nisaidia|tatua)|(?:support|the team) (?:reply|respond|get back to me)|(?:reply|respond) to (?:my|this) (?:support request|case))\b/i.test(timingText);
+    /\b(?:timu (?:itanijibu|itajibu|itanisaidia)|mta(?:nijibu|nisaidia|tatua)|(?:support|the team) (?:reply|respond|get back to me)|(?:get|receive) (?:the |an? )?(?:answers?|response|reply)|(?:reply|respond) to (?:my|this) (?:support request|case))\b/i.test(timingText);
   if (!asksExplicitly && !(asksTeamTime && followsSupport)) return;
   if (memory.supportUpdate?.status && memory.supportUpdate.status !== 'reopened') return;
   return say(
@@ -230,6 +230,7 @@ export function repeatsSupportReceipt(text:string, history:ReadonlyArray<{direct
 }
 
 export function supportFeedbackLanguage(text: string): 'sw' | 'en' | undefined {
+  if (/^(?:mbona|mbn) (?:bado )?(?:kmy|kimya|hamjanipa jibu juu ya changamoto yangu)[?! .]*$/i.test(text.trim())) return 'sw';
   const line = text.trim().replace(/\s+/g, ' ');
   const swahili = line.replace(/(?:\s+(?:mkuu|kaka|boss|tafadhali|hapa|bado))*[.!? ]*$/i, '');
   if (/^(?:mbona|mbn|kwanini|kwa nini) (?:(?:mko|mupo|mko tu|uko|upo|mmekaa|umekaa|wako|wapo|timu iko) )?ki?mya(?: sana| tu)?$/i.test(swahili)) return 'sw';

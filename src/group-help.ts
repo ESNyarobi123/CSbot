@@ -150,6 +150,40 @@ function recountsAnswer(text:string) {
     !/\b(?:naomba|fafanua|sijaelewa|mbona|sielewi|please|explain|why)\b/i.test(text);
 }
 
+// A model reference can come from a quoted recommendation, never a nearby unrelated speaker.
+function radioAdvice(text: string, platform: GroupPlatform, anchor = '') {
+  const model = /\b(?:eap[ -]?\d{3,4}|cudy|access point|ap)\b/i;
+  const source = model.test(text) ? text : anchor;
+  if (source && (!publicGroupText(source) || (systemFrom(source) && systemFrom(source)!==platform))) return;
+  const reach = /\b(?:mita|met(?:er|re)s?)\s+(?:ngapi|ngap)|\b(?:how far|what range)\b/i.test(text);
+  const english = /\b(?:how far|what range|can it|will it|does it)\b/i.test(text);
+  if (reach && model.test(source)) {
+    if (/\bcudy\b/i.test(source) && platform==='wotefy' && systemFrom(text)==='wotefy') {
+      return english ? 'WoteFy manages Omada devices. I cannot confirm direct Cudy support. Range also depends on the client and obstacles. What Cudy model is it, and are you using it as a router or access point?'
+        : 'WoteFy husimamia vifaa vya Omada. Sijathibitisha kuwa inaweza kusimamia Cudy moja kwa moja. Umbali hutegemea pia simu na vizuizi. Cudy ni modeli gani, na unataka kuitumia kama router au AP?';
+    }
+    const label = /\beap[ -]?\d{3,4}\b/i.exec(source)?.[0].toUpperCase() ?? 'AP';
+    return english ? `For ${label}, distance alone cannot guarantee coverage. Test with a phone at the farthest spot in both directions. How far is it, and are there walls or trees in between?`
+      : `Kwa ${label}, siwezi kukuhakikishia mita maalumu. Jaribu kupakua na kutuma faili kwa simu sehemu ya mbali zaidi. Unalenga mita ngapi, na kuna kuta au miti njiani?`;
+  }
+  const distance = /\bmita\s*(\d{1,4})\b/i.exec(text)?.[1];
+  const bandwidth = /\b(?:mbps\s*(\d{1,4})|(\d{1,4})\s*mbps)\b/i.exec(text);
+  if (distance && bandwidth && model.test(text) && /\b(?:inafaa|itafaa|usha[ul]i|ushauri)\b/i.test(text)) {
+    return `Kwa mita ${distance}, jaribu simu kwenye eneo la mbali zaidi kabla ya kuchagua AP. Kasi ya ${bandwidth[1] || bandwidth[2]} Mbps inagawanywa na wanaotumia kwa wakati mmoja. Wakati wa kilele ni wangapi, na wanatumia zaidi video au ujumbe?`;
+  }
+  if (/\b(?:rauta|router)s?\b/i.test(text) && /\bmbps ngapi\b/i.test(text) && /\b(?:lipia|kifurushi|utendaji)\b/i.test(text))
+    return 'Kasi ya kuchagua inategemea matumizi ya wakati mmoja. Pima kasi ya kupakua na kupakia eneo lako wakati wa kilele. Unatarajia watumiaji wangapi kwa wakati mmoja na router ni modeli gani?';
+  if (platform==='wotefy' && /\b(?:mesh\w*|mwshi|\w*jimeshi)\b/i.test(text) &&
+      /\b(?:mama|uplink|parent|root)\b/i.test(text) && /\b(?:\w*toa|\w*hamish\w*|\w*amisha|removed?|fails?|offline)\b/i.test(text) &&
+      (/\b(?:omada|eap\s*\d+|ap)\b/i.test(text+' '+anchor) || /\bmama\b.*\bmtoto\b/i.test(text))) {
+    const check = /\b(?:bado|still)\b/i.test(text);
+    if (check) return 'Kama bado kuna intaneti, fungua Omada Controller, chagua AP iliyobaki na angalia *Uplink*. Inaonyesha AP gani sasa? Hapo utaona kama imepata njia nyingine.';
+    return /\b(?:parent|removed|will|fails)\b/i.test(text)
+      ? 'With Mesh and Auto Failover enabled, Omada can select another reachable, compatible uplink AP. Check the remaining AP’s Uplink in the controller to see which path it uses.'
+      : 'Ndiyo, inawezekana ikiwa *Mesh* na *Auto Failover* zimewashwa na kuna AP nyingine inayofaa ndani ya mawimbi. Omada Controller inaweza kuichagua yenyewe. Angalia *Uplink* ya AP iliyobaki kuthibitisha imeungana na ipi.';
+  }
+}
+
 export function groupHelp(body: string, platform: GroupPlatform, addressedBot: boolean) {
   const text = body.replace(/(^|\s)@\d+\b/g, '$1').trim();
   const question = /\?|\b(?:jinsi|namna|nifanyeje|nawezaje|wapi|kwanini|kwa nini|mbona|how|where|why|naomba msaada|need help)\b/i.test(text);
@@ -166,6 +200,8 @@ export function groupHelp(body: string, platform: GroupPlatform, addressedBot: b
     return say('Unataka kuunganisha maeneo mawili au kusambaza Wi-Fi kwa simu? Kwa simu, ni muhimu kujua kama watumiaji wako upande mmoja au wamezunguka eneo lote.',
       'Are you linking two locations or serving phones over Wi-Fi? For phones, are the users in one direction or spread around the site?');
   }
+  const radio = radioAdvice(text,platform);
+  if (radio) return radio;
   if (wifiReachReport(text)) return wifiReachCheck(say);
   if (/\b(?:mikrotik|routeros|microtick)\b/i.test(text) && /\b(?:speed limit|kikomo cha kasi)\b/i.test(text) &&
       /\b(?:je|inafanya kazi|inawezekana|does|can|working)\b/i.test(text)) {
@@ -714,6 +750,15 @@ export class GroupDiscussion {
     if (statedSystem && statedSystem !== this.platform) return;
     const recent = this.turns.filter(line => line.seenAt >= turn.seenAt - contextAge && line.id !== turn.id);
     const previous = [...recent].reverse().find(line => line.member === turn.member || line.replyingTo === turn.member);
+    if (text && /^(?:hapo |hapa |hiyo )?(?:eap|ap) ni ipi?[?!. ]*$/i.test(text)) {
+      if (!addressedBot && !quotedId) return;
+      return 'Unataka kujua modeli ya AP au anwani yake ya IP?';
+    }
+    if (text && quotedId) {
+      const anchor = recent.find(line=>line.id===quotedId);
+      const radio = anchor && radioAdvice(text,this.platform,anchor.text);
+      if (radio) return radio;
+    }
     const implicit = !quotedId && !/@\d+/.test(turn.text) && previous?.bot &&
       turn.seenAt - previous.seenAt < 120_000 ? previous : undefined;
     const botQuote = recent.find(line => line.bot && line.id === quotedId) ?? implicit;

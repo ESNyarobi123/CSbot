@@ -1110,3 +1110,20 @@ test('directional device advice establishes the intended use before suggesting a
   assert.match(groupHelp('neno station m5 ni access nzuri kweli','wotefy',false),/maeneo mawili.*simu/);
   assert.equal(groupHelp('NanoStation M5 inauzwa','lubfy',false),undefined);
 });
+
+test('radio planning respects device scope, quoted recommendations and ambiguous model questions',async()=>{
+  const g=new GroupDiscussion('wotefy');
+  const never=async()=>assert.fail();
+  g.restoreQuote('q','Ni sahihi lakini ni bora utumie EAP225',100,'seller');
+  g.record({id:'new',text:'EAP650',member:'other',seenAt:110});
+  const ask=(text,id)=>g.suggest({id:'r',member:'customer',text,seenAt:130},id,false,never);
+  assert.match(await ask('inakava mita ngapi','q'),/EAP225/);
+  assert.equal(await ask('Hapo eap ni ip?'),undefined);
+  assert.match(groupHelp('Wawekezaji EAP650 ambao wanazo zinashika mita ngapi zauwakika','wotefy',false),/EAP650.*mita/);
+  assert.match(groupHelp('cudy vp inashika mita ngapi na je mfumo wa wotefy unakaa','wotefy',false),/Omada.*Cudy.*modeli/);
+  assert.match(groupHelp('naomba ushauli mita 70 nina router mbps 10 je nikiweka eap 110 itafaa','wotefy',false),/70.*10 Mbps.*wakati mmoja/);
+  const mesh='Swali langu ukimtoa mama yule mtoto atakae baki atajimeshi pekee yake kwa mwingine bila kumuunganisha nayule mama';
+  assert.match(groupHelp(mesh,'wotefy',false),/Auto Failover.*Uplink/);
+  assert.equal(groupHelp(mesh,'lubfy',false),undefined);
+  assert.equal(groupHelp('Nauza EAP225 mita 50','wotefy',false),undefined);
+});
